@@ -1,0 +1,7 @@
+DANH SÁCH CÁN BỘ, NHÂN VIÊN
+STT Họ và tên Chức vụ Phòng ban Lương cơ bản
+1 Phạm Đức Thắng Giám đốc Ban điều hành 45.000.000
+2 Đỗ Thị Quỳnh Như Kế toán trưởng Tài chính 28.500.000
+3 Huỳnh Tấn Phát Kỹ sư phần mềm Công nghệ 22.000.000
+4 Vũ Ngọc Ánh Chuyên viên nhân sự Hành chính 16.800.000
+5 Bùi Văn Nghĩa Lái xe Hậu cần 11.200.000

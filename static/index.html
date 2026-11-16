@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR tiếng Việt – PDF / Ảnh → Word</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --line: #dfe4ea; --text: #1d2733; --muted: #6b7785;
+    --accent: #0f6fde; --accent-d: #0b57b0; --ok: #1a8f4c; --warn: #b7791f; --err: #c53030;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .navlink { margin-left: auto; color: var(--accent-d); font-weight: 600; font-size: 14px; text-decoration: none; padding: 6px 10px; border-radius: 7px; }
+  .navlink:hover { background: #eef4fd; }
+  .navlink + .badge { margin-left: 0; }
+  .badge { margin-left: auto; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef1f5; color: var(--muted); white-space: nowrap; }
+  .badge.ready { background: #e3f6ea; color: var(--ok); }
+  .badge.loading { background: #fff4dc; color: var(--warn); }
+  .badge.error { background: #fde8e8; color: var(--err); }
+  main { display: grid; grid-template-columns: 370px 1fr; gap: 20px; padding: 20px 24px; max-width: 1600px; margin: 0 auto; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  #drop { border: 2px dashed #b9c3cf; border-radius: 10px; padding: 26px 14px; text-align: center; cursor: pointer; color: var(--muted); transition: .15s; }
+  #drop:hover, #drop.over { border-color: var(--accent); background: #f0f6ff; color: var(--accent-d); }
+  #drop strong { display: block; color: var(--text); margin-bottom: 4px; }
+  #fileList { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; }
+  #fileList li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #eef1f4; }
+  #fileList li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fileList button { border: 0; background: none; color: var(--err); cursor: pointer; font-size: 15px; padding: 0 4px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 5px; }
+  label small, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  select, input[type=text], input[type=number], textarea { width: 100%; padding: 8px 10px; border: 1px solid #c6ced8; border-radius: 7px; font: inherit; background: #fff; color: var(--text); }
+  textarea { resize: vertical; min-height: 74px; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; }
+  .check input { width: 16px; height: 16px; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-size: 13.5px; color: var(--accent-d); font-weight: 600; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn.primary { background: var(--accent); color: #fff; width: 100%; margin-top: 16px; }
+  .btn.primary:hover { background: var(--accent-d); }
+  .btn.ghost { background: #fff; border-color: #c6ced8; color: var(--text); }
+  .btn.word { background: #185abd; color: #fff; }
+  .btn.word:hover { background: #124a9c; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  #progressCard { display: none; margin-bottom: 16px; }
+  .bar { height: 10px; background: #e6eaef; border-radius: 99px; overflow: hidden; margin: 10px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .statusline { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+  .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .msg { padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-top: 10px; }
+  .msg.err { background: #fde8e8; color: var(--err); }
+  .msg.info { background: #eef4fd; color: #234a7d; }
+  .empty { color: var(--muted); text-align: center; padding: 60px 20px; }
+  .page { margin-bottom: 16px; padding: 0; overflow: hidden; }
+  .page-head { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; background: #fafbfc; flex-wrap: wrap; }
+  .page-head b { font-size: 14px; }
+  .tag { font-weight: 600; }
+  .tag.done { color: var(--ok); } .tag.running { color: var(--warn); } .tag.error, .tag.cancelled { color: var(--err); } .tag.pending { color: var(--muted); }
+  .page-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  @media (max-width: 1100px) { .page-body { grid-template-columns: 1fr; } }
+  .page-img { padding: 12px; border-right: 1px solid var(--line); background: #f0f2f5; max-height: 640px; overflow: auto; }
+  .page-img img { width: 100%; display: block; border: 1px solid var(--line); background: #fff; }
+  .page-img .ph { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 0; }
+  .page-text { padding: 12px 16px; max-height: 640px; overflow: auto; }
+  .page-text pre { margin: 0; white-space: pre-wrap; word-wrap: break-word; font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.5px; line-height: 1.55; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -1px; margin-right: 5px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .dlbox { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; font-size: 13.5px; }
+  .dlbox .actions { margin-top: 8px; }
+  .dlbox .btn { padding: 7px 12px; }
+  .agri-update { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .agri-update .btn { padding: 6px 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>OCR tiếng Việt – PDF / Ảnh → Word</h1>
+    <div class="sub">Vintern-1B-v3_5 hoặc Tesseract 5 · chạy hoàn toàn trên CPU của máy này</div>
+  </div>
+  <a id="ftLink" class="navlink" href="/finetune" style="display:none">Huấn luyện Tesseract →</a>
+  <div id="modelBadge" class="badge">Đang kiểm tra…</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Chọn file</h2>
+    <div id="drop">
+      <strong>Kéo thả file vào đây hoặc bấm để chọn</strong>
+      PDF, PNG, JPG, BMP, WEBP, TIFF – chọn được nhiều file
+    </div>
+    <input id="fileInput" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff">
+    <ul id="fileList"></ul>
+
+    <h2 style="margin-top:20px">2. Tuỳ chọn</h2>
+    <label>Model OCR</label>
+    <select id="engine">
+      <option value="tesseract" selected>Tesseract 5 – tessdata_best (tiếng Việt)</option>
+      <option value="vintern">Vintern-1B-v3_5</option>
+    </select>
+    <div id="engineNote" class="hint" style="margin-top:6px"></div>
+
+    <div id="dlBox" class="dlbox" style="display:none">
+      <div id="dlText">Vintern-1B-v3_5 chưa có trên máy. Tải một lần (khoảng 4 GB) là dùng được, không cần mạng nữa.</div>
+      <div id="dlBarWrap" class="bar" style="display:none"><div id="dlBar"></div></div>
+      <div id="dlDetail" class="hint"></div>
+      <div class="actions" style="margin-top:8px">
+        <button id="dlBtn" class="btn ghost">⬇ Tải Vintern (khoảng 4 GB)</button>
+        <button id="dlCancel" class="btn ghost" style="display:none">Dừng tải</button>
+      </div>
+      <div id="dlMsg"></div>
+    </div>
+
+    <div id="optVintern">
+    <label>Chế độ nhận dạng</label>
+    <select id="mode">
+      <option value="fast">Nhanh (greedy)</option>
+      <option value="quality">Kỹ hơn (beam search 3 – chậm hơn ~2–3 lần)</option>
+    </select>
+
+    <label>Độ chi tiết ảnh <small>– số ô 448px tối đa; model tự chọn lưới theo tỉ lệ ảnh</small></label>
+    <select id="maxNum">
+      <option value="4">Thấp – tối đa 4 ô (nhanh, ảnh ít chữ)</option>
+      <option value="6">Vừa – tối đa 6 ô</option>
+      <option value="9">Cao – tối đa 9 ô</option>
+      <option value="12">Rất cao – tối đa 12 ô (chậm nhất)</option>
+    </select>
+    <div class="hint" style="margin-top:6px">Trang A4 dọc luôn được chia 2×3 ô khi chọn từ 6 ô trở lên, nên chọn cao hơn không đọc kỹ hơn.</div>
+    </div>
+
+    <div id="optTess" style="display:none">
+    <label>Dữ liệu huấn luyện <small>– file .traineddata trong models\tessdata_best</small></label>
+    <select id="tessLang"><option value="vie_agri">vie_agri – Văn bản Agribank</option></select>
+    <div class="agri-update">
+      <span id="agriInfo" class="hint"></span>
+      <button id="agriBtn" class="btn ghost" type="button" title="Chọn file vie_agri.traineddata mới xuất từ phần huấn luyện">⬆ Cập nhật vie_agri.traineddata…</button>
+      <input id="agriFile" type="file" accept=".traineddata" hidden>
+    </div>
+    <div id="agriMsg"></div>
+    <label>Bố cục trang <small>– cách Tesseract chia vùng chữ</small></label>
+    <select id="psm">
+      <option value="3">Tự động (khuyên dùng)</option>
+      <option value="4">Một cột chữ</option>
+      <option value="6">Một khối văn bản đều</option>
+      <option value="11">Chữ rải rác (biển hiệu, hoá đơn…)</option>
+    </select>
+    <label class="check" style="margin-top:14px"><input id="joinLines" type="checkbox" checked> Nối các dòng bị ngắt trong cùng đoạn</label>
+    </div>
+
+    <label>Trang PDF cần xử lý <small>– để trống = tất cả</small></label>
+    <input id="pages" type="text" placeholder="ví dụ: 1-3,5">
+
+    <label class="check" style="margin-top:14px"><input id="pageBreak" type="checkbox" checked> Ngắt trang Word giữa các trang</label>
+
+    <details id="advVintern">
+      <summary>Nâng cao</summary>
+      <label>Câu lệnh (prompt) gửi cho model</label>
+      <textarea id="prompt"></textarea>
+      <div class="row2">
+        <div><label>Số token tối đa / trang</label><input id="maxTokens" type="number" min="64" max="4096" step="64" value="2048"></div>
+        <div><label>Phạt lặp từ</label><input id="repPen" type="number" min="1" max="3" step="0.05" value="1.1"></div>
+      </div>
+      <div class="hint" style="margin-top:8px">Gợi ý của tác giả model cho beam search: phạt lặp 2.5. Bấm đổi chế độ để tự điền giá trị phù hợp.</div>
+    </details>
+
+    <button id="startBtn" class="btn primary" disabled>Bắt đầu OCR</button>
+    <div id="formMsg"></div>
+  </section>
+
+  <section>
+    <div id="progressCard" class="card">
+      <div class="statusline"><b id="jobTitle"></b><span id="jobState"></span></div>
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="statusline"><span id="jobDetail"></span><span id="jobTime"></span></div>
+      <div class="actions">
+        <a id="downloadBtn" class="btn word" style="display:none">⬇ Tải file Word (.docx)</a>
+        <button id="cancelBtn" class="btn ghost" style="display:none">Dừng</button>
+        <span id="savedAt" class="hint"></span>
+      </div>
+      <div id="jobMsg"></div>
+    </div>
+    <div id="results"><div class="card empty">Chưa có kết quả. Chọn file PDF hoặc ảnh ở bên trái rồi bấm <b>Bắt đầu OCR</b>.<br><br><span class="hint">Vintern: khoảng 1–3 phút mỗi trang trên CPU. Tesseract: vài giây mỗi trang.</span></div></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let files = [];
+let jobId = null;
+let pollTimer = null;
+let modelReady = false;
+let promptTouched = false;
+let engineTouched = false;   // người dùng đã tự chọn model thì không tự đổi nữa
+let tessLangTouched = false; // tương tự cho dữ liệu huấn luyện Tesseract (mặc định vie_agri)
+let engines = [];
+
+function updateEngineUI() {
+  const id = $("engine").value;
+  const isTess = id === "tesseract";
+  $("optVintern").style.display = isTess ? "none" : "block";
+  $("advVintern").style.display = isTess ? "none" : "block";
+  $("optTess").style.display = isTess ? "block" : "none";
+  const info = engines.find((e) => e.id === id);
+  $("engineNote").textContent = info && !info.available ? info.note
+    : isTess ? "Nhanh (vài giây/trang), hợp với chữ in rõ nét. Bảng được xuất thành các dòng chữ, không dựng lại thành bảng."
+    : "Mô hình ngôn ngữ–thị giác: chậm hơn nhiều nhưng dựng lại được bảng và đọc được chữ khó hơn.";
+  updateStartBtn();
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = (s) => { s = Math.round(s); return s < 60 ? s + " giây" : Math.floor(s / 60) + " phút " + (s % 60) + " giây"; };
+const STATUS_VI = { pending: "Đang chờ", running: "Đang nhận dạng…", done: "Xong", cancelled: "Đã dừng", error: "Lỗi", queued: "Đang xếp hàng" };
+
+// ---------- model status ----------
+async function refreshStatus() {
+  const badge = $("modelBadge");
+  try {
+    const s = await (await fetch("/api/status")).json();
+    if (!promptTouched && !$("prompt").value) $("prompt").value = s.default_prompt;
+    modelReady = s.model === "ready";
+    engines = s.engines || [];
+    $("ftLink").style.display = s.finetune ? "" : "none";
+    const tessOk = engines.some((e) => e.id === "tesseract" && e.available);
+    renderDownload(s.vintern_download);
+    if (s.model === "missing") {   // bản cài không có Vintern, hoặc chưa tải model
+      badge.className = "badge " + (tessOk ? "ready" : "error");
+      const dl = s.vintern_download || {};
+      badge.textContent = !tessOk ? "Chưa có model nào – chạy tai_model.bat"
+        : dl.state === "running" ? "Tesseract sẵn sàng · đang tải Vintern"
+        : dl.can_download ? "Tesseract sẵn sàng · Vintern chưa tải" : "Tesseract sẵn sàng";
+    } else {
+      badge.className = "badge " + (s.model === "ready" ? "ready" : s.model === "error" ? "error" : "loading");
+      badge.textContent = s.model === "ready" ? `Vintern sẵn sàng · ${s.threads} luồng CPU`
+        : s.model === "error" ? "Lỗi nạp Vintern: " + (s.error || "") : "Đang nạp Vintern…";
+    }
+    for (const e of engines) {
+      const opt = $("engine").querySelector(`option[value="${e.id}"]`);
+      if (opt) { opt.disabled = !e.available; opt.textContent = e.name + (e.available ? "" : " – chưa dùng được"); }
+    }
+    const tess = engines.find((e) => e.id === "tesseract");
+    const langs = (tess && tess.langs) || [];
+    const sel = $("tessLang");
+    if (langs.length && langs.join() !== [...sel.options].map((o) => o.value).join()) {
+      const keep = sel.value;   // danh sách model đổi (vừa xuất model mới): dựng lại, giữ lựa chọn cũ
+      const labels = tess.lang_labels || {};
+      sel.innerHTML = langs.map((l) => `<option value="${esc(l)}">${esc(l)} – ${esc(labels[l] || "đã fine-tune")}</option>`).join("");
+      if (langs.includes(keep)) sel.value = keep;
+    }
+    if (!tessLangTouched && tess && tess.default_lang && langs.includes(tess.default_lang)) sel.value = tess.default_lang;
+    $("agriInfo").textContent = tess && tess.agri_updated
+      ? "vie_agri đang dùng bản lúc " + new Date(tess.agri_updated * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })
+      : "Chưa có vie_agri.traineddata";
+    const current = engines.find((e) => e.id === $("engine").value);
+    const other = engines.find((e) => e.available);
+    if (!engineTouched && current && !current.available && other) $("engine").value = other.id;
+    updateEngineUI();
+  } catch (e) {
+    badge.className = "badge error";
+    badge.textContent = "Mất kết nối tới server";
+    modelReady = false;
+  }
+  updateStartBtn();
+}
+setInterval(refreshStatus, 3000);
+refreshStatus();
+
+// ---------- tải model Vintern ----------
+let dlLast = null;   // {bytes, t} để tính tốc độ
+const fmtGB = (b) => (b / 1e9).toFixed(2).replace(".", ",") + " GB";
+function renderDownload(d) {
+  const box = $("dlBox");
+  if (!d || (!d.can_download && d.state !== "running")) { box.style.display = "none"; dlLast = null; return; }
+  box.style.display = "block";
+  const running = d.state === "running";
+  $("dlBtn").style.display = running ? "none" : "inline-flex";
+  $("dlBtn").textContent = d.bytes > 50e6 ? "⬇ Tải tiếp Vintern" : `⬇ Tải Vintern (${fmtGB(d.total)})`;
+  $("dlCancel").style.display = running ? "inline-flex" : "none";
+  $("dlBarWrap").style.display = running || d.bytes > 50e6 ? "block" : "none";
+  const pct = Math.min(100, (d.bytes / d.total) * 100);
+  $("dlBar").style.width = pct.toFixed(1) + "%";
+  let speed = "";
+  if (running) {
+    const now = Date.now();
+    if (dlLast && now > dlLast.t && d.bytes >= dlLast.bytes) {
+      const mbps = (d.bytes - dlLast.bytes) / 1048576 / ((now - dlLast.t) / 1000);
+      if (mbps > 0.05) speed = ` · ${mbps.toFixed(1).replace(".", ",")} MB/giây · còn khoảng ${fmtTime((d.total - d.bytes) / 1048576 / mbps)}`;
+    }
+    dlLast = { bytes: d.bytes, t: now };
+  } else dlLast = null;
+  const PHASE = { libs: "Bước 1/3: tải thư viện PyTorch, transformers…", extract: "Bước 2/3: giải nén thư viện (khoảng 1 phút)…",
+    model: "Bước 3/3: tải model Vintern-1B-v3_5…" };
+  $("dlText").textContent = running ? (PHASE[d.phase] || "Đang tải Vintern…") + " Vẫn dùng Tesseract bình thường trong lúc chờ."
+    : `Vintern-1B-v3_5 chưa có trên máy. Tải một lần (${fmtGB(d.total)}: thư viện + model) là dùng được, không cần mạng nữa.`;
+  $("dlDetail").textContent = running || d.bytes > 50e6 ? `${fmtGB(d.bytes)} / ${fmtGB(d.total)} (${pct.toFixed(0)}%)${speed}` : "";
+  $("dlMsg").innerHTML = d.state === "error" ? `<div class="msg err">Tải bị lỗi: ${esc(d.error || "")}<br>Kiểm tra mạng rồi bấm tải tiếp – phần đã tải được giữ lại.</div>`
+    : d.state === "cancelled" ? `<div class="msg info">Đã dừng tải. Bấm tải tiếp để tải nốt phần còn lại.</div>` : "";
+}
+$("dlBtn").onclick = async () => {
+  $("dlBtn").disabled = true;
+  try {
+    const res = await fetch("/api/vintern/download", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Lỗi không xác định");
+    renderDownload(data);
+  } catch (e) {
+    $("dlMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+  $("dlBtn").disabled = false;
+};
+$("dlCancel").onclick = async () => {
+  $("dlCancel").disabled = true;
+  try { renderDownload(await (await fetch("/api/vintern/download/cancel", { method: "POST" })).json()); } catch (e) {}
+  $("dlCancel").disabled = false;
+};
+
+// ---------- file picking ----------
+const drop = $("drop"), input = $("fileInput");
+const OK_EXT = /\.(pdf|png|jpe?g|bmp|webp|tiff?)$/i;
+drop.onclick = () => input.click();
+input.onchange = () => { addFiles(input.files); input.value = ""; };
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
+
+function addFiles(list) {
+  const bad = [];
+  for (const f of list) (OK_EXT.test(f.name) ? files : bad).push(f);
+  $("formMsg").innerHTML = bad.length ? `<div class="msg err">Bỏ qua file không hỗ trợ: ${esc(bad.map((f) => f.name).join(", "))}</div>` : "";
+  renderFiles();
+}
+function renderFiles() {
+  $("fileList").innerHTML = files.map((f, i) =>
+    `<li><span title="${esc(f.name)}">${esc(f.name)}</span><span>${(f.size / 1048576).toFixed(1)} MB <button data-i="${i}" title="Bỏ file">✕</button></span></li>`).join("");
+  $("fileList").querySelectorAll("button").forEach((b) => b.onclick = () => { files.splice(+b.dataset.i, 1); renderFiles(); });
+  updateStartBtn();
+}
+function isBusy() { return pollTimer !== null; }
+function updateStartBtn() {
+  const btn = $("startBtn");
+  const info = engines.find((e) => e.id === $("engine").value);
+  const waitModel = $("engine").value === "vintern" && !modelReady;
+  btn.disabled = !files.length || isBusy() || (info && !info.available);
+  btn.textContent = isBusy() ? "Đang xử lý…" : (!waitModel || !files.length ? "Bắt đầu OCR" : "Bắt đầu OCR (model đang nạp, sẽ tự chạy khi xong)");
+}
+
+// ---------- options ----------
+$("prompt").oninput = () => { promptTouched = true; };
+$("mode").onchange = () => { $("repPen").value = $("mode").value === "quality" ? "2.5" : "1.1"; };
+$("maxNum").value = "6";
+$("engine").onchange = () => { engineTouched = true; updateEngineUI(); };
+$("tessLang").onchange = () => { tessLangTouched = true; };
+
+// ---------- cập nhật vie_agri.traineddata ----------
+$("agriBtn").onclick = () => $("agriFile").click();
+$("agriFile").onchange = async () => {
+  const f = $("agriFile").files[0];
+  $("agriFile").value = "";
+  if (!f) return;
+  if (!/\.traineddata$/i.test(f.name)) { $("agriMsg").innerHTML = `<div class="msg err">Hãy chọn file .traineddata</div>`; return; }
+  $("agriBtn").disabled = true;
+  $("agriMsg").innerHTML = `<div class="msg info"><span class="spin"></span>Đang kiểm tra và cập nhật ${esc(f.name)}…</div>`;
+  const fd = new FormData();
+  fd.append("file", f, f.name);
+  fd.append("last_modified", String(f.lastModified || 0));
+  try {
+    const res = await fetch("/api/tessdata/vie_agri", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Lỗi không xác định");
+    $("agriMsg").innerHTML = `<div class="msg info">✔ Đã cập nhật vie_agri từ ${esc(f.name)}. Các lần OCR sau dùng dữ liệu mới (bản cũ lưu thành vie_agri.traineddata.bak).</div>`;
+    tessLangTouched = false;
+    refreshStatus();
+  } catch (e) {
+    $("agriMsg").innerHTML = `<div class="msg err">Không cập nhật được: ${esc(e.message)}</div>`;
+  }
+  $("agriBtn").disabled = false;
+};
+
+// ---------- submit ----------
+$("startBtn").onclick = async () => {
+  $("formMsg").innerHTML = "";
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f, f.name));
+  fd.append("engine", $("engine").value);
+  fd.append("psm", $("psm").value);
+  fd.append("tess_lang", $("tessLang").value);
+  fd.append("join_lines", $("joinLines").checked ? "true" : "false");
+  fd.append("prompt", $("prompt").value);
+  fd.append("max_num", $("maxNum").value);
+  fd.append("num_beams", $("mode").value === "quality" ? "3" : "1");
+  fd.append("max_new_tokens", $("maxTokens").value || "2048");
+  fd.append("repetition_penalty", $("repPen").value || "1.1");
+  fd.append("pages", $("pages").value);
+  fd.append("page_break", $("pageBreak").checked ? "true" : "false");
+  $("startBtn").disabled = true;
+  try {
+    const res = await fetch("/api/jobs", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Lỗi không xác định");
+    jobId = data.id;
+    $("results").innerHTML = "";
+    renderJob(data);
+    pollTimer = setInterval(poll, 1000);
+  } catch (e) {
+    $("formMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+  updateStartBtn();
+};
+
+$("cancelBtn").onclick = async () => {
+  if (!jobId) return;
+  $("cancelBtn").disabled = true;
+  await fetch(`/api/jobs/${jobId}/cancel`, { method: "POST" });
+};
+
+async function poll() {
+  try {
+    const res = await fetch(`/api/jobs/${jobId}`);
+    if (!res.ok) throw new Error("Server không còn giữ tác vụ này (có thể app đã được khởi động lại).");
+    const job = await res.json();
+    renderJob(job);
+    if (["done", "cancelled", "error"].includes(job.status)) stopPolling();
+  } catch (e) {
+    $("jobMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    if (!/fetch/i.test(e.message)) stopPolling();
+  }
+}
+function stopPolling() { clearInterval(pollTimer); pollTimer = null; updateStartBtn(); }
+
+// ---------- render ----------
+function renderJob(job) {
+  $("progressCard").style.display = "block";
+  const total = job.pages.length;
+  const done = job.pages.filter((p) => p.status === "done").length;
+  const running = job.pages.find((p) => p.status === "running");
+  const maxTok = +$("maxTokens").value || 2048;
+  const frac = running ? Math.min(running.tokens / maxTok, 0.95) : 0;
+  const finished = ["done", "cancelled", "error"].includes(job.status);
+  $("barFill").style.width = (finished && job.status === "done" ? 100 : ((done + frac) / total) * 100).toFixed(1) + "%";
+  $("barFill").style.background = job.status === "error" ? "var(--err)" : job.status === "done" ? "var(--ok)" : "var(--accent)";
+  $("jobTitle").textContent = job.name + (total > 1 ? ` (${total} trang)` : "") + " · " + job.engine_name;
+  $("jobState").innerHTML = job.status === "queued" ? `Đang xếp hàng (vị trí ${job.queue_position})${modelReady || job.engine !== "vintern" ? "" : " – chờ nạp model"}`
+    : job.status === "running" ? `<span class="spin"></span>Đang xử lý`
+    : job.status === "done" ? "✔ Hoàn tất" : job.status === "cancelled" ? "Đã dừng" : "Lỗi";
+  $("jobDetail").textContent = running ? `Trang ${job.pages.indexOf(running) + 1}/${total}` + (running.tokens ? ` · ${running.tokens} token` : "")
+    + (running.seconds > 3 && running.tokens > 10 ? ` · ${(running.tokens / running.seconds).toFixed(1)} token/giây` : "")
+    : `${done}/${total} trang đã xong`;
+  $("jobTime").textContent = job.elapsed ? "Thời gian: " + fmtTime(job.elapsed) : "";
+  $("cancelBtn").style.display = finished ? "none" : "inline-flex";
+  if (!finished) $("cancelBtn").disabled = false;
+  const dl = $("downloadBtn");
+  if (job.has_docx) {
+    dl.style.display = "inline-flex";
+    dl.href = `/api/jobs/${job.id}/docx`;
+    $("savedAt").textContent = "Đã lưu sẵn tại thư mục outputs\\" + job.docx_name;
+  } else { dl.style.display = "none"; $("savedAt").textContent = ""; }
+  $("jobMsg").innerHTML = job.error ? `<div class="msg err">${esc(job.error)}</div>`
+    : job.status === "cancelled" && job.has_docx ? `<div class="msg info">Đã dừng giữa chừng – file Word chứa phần đã nhận dạng được.</div>` : "";
+
+  const box = $("results");
+  job.pages.forEach((p, i) => {
+    let el = $("page-" + i);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "card page"; el.id = "page-" + i;
+      el.innerHTML = `<div class="page-head"><b>${esc(p.label)}</b><span class="meta"></span></div>
+        <div class="page-body"><div class="page-img"><div class="ph">Ảnh trang sẽ hiện khi bắt đầu xử lý</div></div>
+        <div class="page-text"><pre></pre></div></div>`;
+      box.appendChild(el);
+    }
+    const meta = (p.status === "done" ? (p.tokens ? ` · ${p.tokens} token` : "") + ` · ${p.seconds < 10 ? p.seconds.toFixed(1) + " giây" : fmtTime(p.seconds)}` : "")
+      + (p.truncated ? ` · <span class="tag error" title="Tăng 'Số token tối đa / trang' trong mục Nâng cao rồi chạy lại">⚠ chạm giới hạn token, có thể thiếu phần cuối</span>` : "");
+    el.querySelector(".meta").innerHTML = `<span class="tag ${p.status}">${p.status === "running" ? '<span class="spin"></span>' : ""}${STATUS_VI[p.status] || p.status}</span>${meta}`;
+    const pre = el.querySelector("pre");
+    if (pre.textContent !== p.text) {
+      const view = el.querySelector(".page-text");
+      const stick = view.scrollTop + view.clientHeight >= view.scrollHeight - 30;
+      pre.textContent = p.text;
+      if (p.status === "running" && stick) view.scrollTop = view.scrollHeight;
+    }
+    const imgBox = el.querySelector(".page-img");
+    if (p.has_preview && !imgBox.querySelector("img")) {
+      imgBox.innerHTML = `<a href="/api/jobs/${job.id}/preview/${i}" target="_blank" title="Mở ảnh cỡ lớn"><img src="/api/jobs/${job.id}/preview/${i}" alt="Trang ${i + 1}"></a>`;
+    }
+  });
+}
+</script>
+</body>
+</html>

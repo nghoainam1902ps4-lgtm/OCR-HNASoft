@@ -1,0 +1,86 @@
+[
+  {
+    "name": "01_times",
+    "desc": "Times New Roman 13,5pt, văn bản hành chính",
+    "group": "Ảnh sạch",
+    "file": "01_times.png"
+  },
+  {
+    "name": "02_arial",
+    "desc": "Arial 12,5pt, tin kinh tế nhiều con số",
+    "group": "Ảnh sạch",
+    "file": "02_arial.png"
+  },
+  {
+    "name": "03_tahoma_nho",
+    "desc": "Tahoma 8,5pt (chữ nhỏ), văn miêu tả",
+    "group": "Ảnh sạch",
+    "file": "03_tahoma_nho.png"
+  },
+  {
+    "name": "04_times_nghieng",
+    "desc": "Times New Roman nghiêng 13,5pt",
+    "group": "Ảnh sạch",
+    "file": "04_times_nghieng.png"
+  },
+  {
+    "name": "05_courier",
+    "desc": "Courier New 11,5pt (đều nét như máy chữ)",
+    "group": "Ảnh sạch",
+    "file": "05_courier.png"
+  },
+  {
+    "name": "06_in_hoa",
+    "desc": "CHỮ IN HOA đậm có dấu",
+    "group": "Ảnh sạch",
+    "file": "06_in_hoa.png"
+  },
+  {
+    "name": "07_bieu_mau",
+    "desc": "Biểu mẫu: họ tên, địa chỉ, số, mã, tiền",
+    "group": "Bố cục",
+    "file": "07_bieu_mau.png"
+  },
+  {
+    "name": "08_bang",
+    "desc": "Bảng 6 hàng x 5 cột có kẻ khung",
+    "group": "Bố cục",
+    "file": "08_bang.png"
+  },
+  {
+    "name": "09_hai_cot",
+    "desc": "Hai cột chữ cạnh nhau (đọc hết cột trái rồi cột phải)",
+    "group": "Bố cục",
+    "file": "09_hai_cot.png"
+  },
+  {
+    "name": "10_a4_day_chu",
+    "desc": "Trang A4 kín chữ (4 đoạn, ~470 từ), Times 11,5pt",
+    "group": "Bố cục",
+    "file": "10_a4_day_chu.png"
+  },
+  {
+    "name": "11_scan_mo_nhieu",
+    "desc": "Như 01 nhưng mờ + nhiễu hạt + lệch 1,2° + JPEG nén mạnh",
+    "group": "Ảnh xấu",
+    "file": "11_scan_mo_nhieu.jpg"
+  },
+  {
+    "name": "12_phan_giai_thap",
+    "desc": "Như 02 nhưng thu nhỏ còn 55% (khoảng 80 dpi)",
+    "group": "Ảnh xấu",
+    "file": "12_phan_giai_thap.png"
+  },
+  {
+    "name": "13_anh_chup_nghieng",
+    "desc": "Chụp bằng điện thoại: nghiêng 4°, ánh sáng không đều, hơi mờ",
+    "group": "Ảnh xấu",
+    "file": "13_anh_chup_nghieng.jpg"
+  },
+  {
+    "name": "14_tuong_phan_thap",
+    "desc": "Chữ xám nhạt trên nền xám (bản photo mờ)",
+    "group": "Ảnh xấu",
+    "file": "14_tuong_phan_thap.png"
+  }
+]

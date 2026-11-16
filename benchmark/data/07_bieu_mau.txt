@@ -1,0 +1,11 @@
+Họ và tên: Nguyễn Thị Thanh Hương
+Ngày sinh: 23/08/1994
+Giới tính: Nữ
+Số căn cước công dân: 048194006721
+Địa chỉ thường trú: Số 127 đường Nguyễn Văn Linh, phường Nam Dương, quận Hải Châu, thành phố Đà Nẵng
+Số điện thoại: 0905 123 456
+Thư điện tử: huong.nguyen@example.com
+Mã số thuế: 0401234567
+Số tài khoản: 0071000123456 tại Ngân hàng Á Châu, chi nhánh Đà Nẵng
+Số tiền: 12.750.000 đồng (Mười hai triệu bảy trăm năm mươi nghìn đồng)
+Hợp đồng số: 45/2026/HĐLĐ-KT ký ngày 02/01/2026

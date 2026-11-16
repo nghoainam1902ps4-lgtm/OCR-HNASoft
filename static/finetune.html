@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Huấn luyện Tesseract tiếng Việt</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --line: #dfe4ea; --text: #1d2733; --muted: #6b7785;
+    --accent: #0f6fde; --accent-d: #0b57b0; --ok: #1a8f4c; --warn: #b7791f; --err: #c53030;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .navlink { margin-left: auto; color: var(--accent-d); font-weight: 600; font-size: 14px; text-decoration: none; padding: 6px 10px; border-radius: 7px; }
+  .navlink:hover { background: #eef4fd; }
+  .badge { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef1f5; color: var(--muted); white-space: nowrap; }
+  .badge.running { background: #fff4dc; color: var(--warn); }
+  .badge.done { background: #e3f6ea; color: var(--ok); }
+  .badge.error, .badge.cancelled { background: #fde8e8; color: var(--err); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 20px; padding: 20px 24px; max-width: 1600px; margin: 0 auto; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  .sticky { position: sticky; top: 16px; }
+  @media (max-width: 1100px) { .sticky { position: static; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .card .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 5px; }
+  label small, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  select, input[type=text], input[type=number], input[type=file] { width: 100%; padding: 8px 10px; border: 1px solid #c6ced8; border-radius: 7px; font: inherit; background: #fff; color: var(--text); }
+  input[type=file] { padding: 6px; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; margin: 10px 0 0; }
+  .check input { width: 16px; height: 16px; margin: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 600px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 15px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 14px; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-d); }
+  .btn.ghost { background: #fff; border-color: #c6ced8; color: var(--text); }
+  .btn.ghost:hover { background: #f4f7fa; }
+  .btn.danger { background: #fff; border-color: #efc4c4; color: var(--err); }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #edf0f3; vertical-align: middle; }
+  th { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td .btn + .btn { margin-left: 6px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 14px 0 4px; flex-wrap: wrap; }
+  .tabs button { border: 0; background: none; padding: 9px 12px; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button.on { color: var(--accent-d); border-bottom-color: var(--accent); }
+  .tab { display: none; } .tab.on { display: block; }
+  .msg { padding: 9px 12px; border-radius: 8px; font-size: 13.5px; margin-top: 10px; }
+  .msg.err { background: #fde8e8; color: var(--err); }
+  .msg.info { background: #eef4fd; color: #234a7d; }
+  .msg.warn { background: #fff4dc; color: #7a5212; }
+  .msg.ok { background: #e3f6ea; color: #14633a; }
+  .fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; }
+  .fonts .check { margin: 4px 0 0; font-size: 13.5px; }
+  pre.log { margin: 10px 0 0; background: #111923; color: #d6e2ee; border-radius: 8px; padding: 10px 12px; height: 380px; overflow: auto;
+            font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+  .bar { height: 10px; background: #e6eaef; border-radius: 99px; overflow: hidden; margin: 10px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.indet > div { width: 30%; animation: ind 1.3s ease-in-out infinite; }
+  @keyframes ind { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .statusline { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+  .better { color: var(--ok); font-weight: 600; } .worse { color: var(--err); font-weight: 600; }
+  details summary { cursor: pointer; font-size: 13.5px; color: var(--accent-d); font-weight: 600; margin-top: 12px; }
+  details .hint { margin-top: 6px; line-height: 1.55; }
+  code { background: #f0f2f5; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+  /* xem / sửa mẫu */
+  #viewer { position: fixed; inset: 0; background: rgba(20, 28, 38, .55); display: none; z-index: 10; padding: 24px; }
+  #viewer.on { display: flex; justify-content: center; }
+  .vbox { background: var(--card); border-radius: 12px; width: min(1200px, 100%); display: flex; flex-direction: column; max-height: 100%; }
+  .vhead { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .vhead h3 { margin: 0; font-size: 16px; }
+  .vhead input[type=text] { width: 240px; }
+  .vbody { overflow: auto; padding: 8px 18px; }
+  .vfoot { padding: 10px 18px; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+  .sample { padding: 10px 0; border-bottom: 1px solid #edf0f3; }
+  .sample img { max-width: 100%; max-height: 90px; display: block; border: 1px solid var(--line); background: #fff; margin-bottom: 6px; }
+  .sample .row { display: flex; gap: 8px; align-items: center; }
+  .sample input { font-size: 16px; font-family: "Segoe UI", system-ui, sans-serif; }
+  .sample .id { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sample.saved input { border-color: var(--ok); background: #f3fbf6; }
+  .sample.dirty input { border-color: var(--warn); }
+  .sample .note { font-size: 12.5px; color: var(--err); margin-top: 4px; }
+  .sample .ocr { font-size: 14.5px; margin-top: 5px; color: #3c4653; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .sample .ocr .lbl { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sample .ocr .txt { font-family: "Segoe UI", system-ui, sans-serif; word-break: break-word; }
+  .sample .ocr mark { background: #ffd9d6; color: #a1150b; border-radius: 2px; padding: 0 1px; }
+  .sample .ocr .gap { background: #ffd9d6; color: #a1150b; border-radius: 2px; padding: 0 2px; font-size: 11px; vertical-align: 1px; }
+  .sample .err-hi { color: var(--err); font-weight: 600; } .sample .err-lo { color: var(--warn); font-weight: 600; } .sample .err-ok { color: var(--ok); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Huấn luyện Tesseract tiếng Việt</h1>
+    <div class="sub">Fine-tune model <code>vie</code> (tessdata_best) bằng dữ liệu của bạn · chạy trên CPU</div>
+  </div>
+  <a class="navlink" href="/">← Về trang OCR</a>
+  <div id="taskBadge" class="badge">Chưa chạy gì</div>
+</header>
+
+<main>
+  <div class="col">
+    <div id="unavailable" class="msg err" style="display:none"></div>
+
+    <!-- 1. Dữ liệu -->
+    <section class="card">
+      <h2>1. Dữ liệu</h2>
+      <p class="lead">Mỗi mẫu là ảnh <b>một dòng chữ</b> kèm đúng dòng chữ đó. Các bộ dữ liệu nằm trong <code>finetune\data\</code>.</p>
+      <table>
+        <thead><tr><th>Bộ dữ liệu</th><th class="num">Số dòng</th><th></th></tr></thead>
+        <tbody id="dsBody"><tr><td colspan="3" class="empty">Đang tải…</td></tr></tbody>
+      </table>
+
+      <div class="tabs" id="addTabs">
+        <button data-tab="tImport" class="on">Nhập dataset có sẵn</button>
+        <button data-tab="tCut">Cắt từ tài liệu</button>
+        <button data-tab="tSynth">Sinh từ phông chữ</button>
+      </div>
+
+      <div id="tImport" class="tab on">
+        <div class="tabs" id="srcTabs" style="margin-top:6px">
+          <button data-tab="tPath" class="on">Đường dẫn trên máy</button>
+          <button data-tab="tZip">Tải lên file .zip</button>
+        </div>
+        <div id="tPath" class="tab on">
+          <label>Thư mục dataset hoặc file nhãn <small>– vd <code>D:\dataset_hoadon</code> hoặc <code>D:\dataset_hoadon\labels.tsv</code></small></label>
+          <input id="impPath" type="text" placeholder="D:\dataset\labels.tsv">
+          <label>Thư mục chứa ảnh <small>– chỉ cần khi đường dẫn ảnh trong file nhãn không tính từ thư mục của file nhãn</small></label>
+          <input id="impRoot" type="text" placeholder="(để trống)">
+        </div>
+        <div id="tZip" class="tab">
+          <label>File .zip chứa dataset</label>
+          <input id="impZip" type="file" accept=".zip">
+          <label>Tên file nhãn trong zip <small>– để trống: tự nhận</small></label>
+          <input id="impLabel" type="text" placeholder="labels.tsv">
+        </div>
+        <div class="grid2">
+          <div><label>Tên bộ dữ liệu</label><input id="impName" type="text" value="real"></div>
+          <div><label>&nbsp;</label><label class="check"><input id="impAppend" type="checkbox"> Thêm vào bộ đã có cùng tên</label></div>
+        </div>
+        <details>
+          <summary>Các định dạng nhận được</summary>
+          <div class="hint">
+            <b>Thư mục</b>: ảnh + file chữ cùng tên (<code>a.jpg</code> + <code>a.txt</code> hoặc <code>a.gt.txt</code>), thư mục con cũng được quét.<br>
+            <b>.tsv / .txt</b>: mỗi dòng <code>đường_dẫn_ảnh</code> + phím Tab + <code>chữ</code>.<br>
+            <b>.csv</b>: có tiêu đề, cột ảnh <code>image / file / file_name / path</code>, cột chữ <code>text / label / gt / transcription</code>.<br>
+            <b>.jsonl / .json</b>: bản ghi <code>{"image": "...", "text": "..."}</code>.<br>
+            File nhãn phải lưu mã UTF-8 (Excel: Save As → <i>CSV UTF-8</i>). Dataset gốc không bị sửa.
+          </div>
+        </details>
+        <div class="actions"><button id="impBtn" class="btn primary">Nhập dữ liệu</button></div>
+      </div>
+
+      <div id="tCut" class="tab">
+        <label>File PDF hoặc ảnh tài liệu thật <small>– chọn được nhiều file</small></label>
+        <input id="cutFiles" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp">
+        <div class="grid2">
+          <div><label>Tên bộ dữ liệu</label><input id="cutName" type="text" value="real"></div>
+          <div><label>Cách tìm dòng</label>
+            <select id="cutPsm"><option value="3">Tự động</option><option value="4">Một cột</option><option value="6">Một khối văn bản</option></select></div>
+        </div>
+        <div class="msg info">App cắt từng dòng và ghi sẵn <b>bản nháp</b> đáp án do Tesseract đọc – bản nháp có lỗi. Cắt xong, bấm <b>Xem / sửa</b> ở bộ dữ liệu để sửa từng dòng cho khớp ảnh.</div>
+        <div class="actions"><button id="cutBtn" class="btn primary">Cắt thành từng dòng</button></div>
+      </div>
+
+      <div id="tSynth" class="tab">
+        <div class="grid3">
+          <div><label>Tên bộ dữ liệu</label><input id="synName" type="text" value="synth"></div>
+          <div><label>Số dòng</label><input id="synCount" type="number" min="10" max="50000" step="100" value="2000"></div>
+          <div><label>Tỉ lệ CHỮ IN HOA (%)</label><input id="synUpper" type="number" min="0" max="100" step="5" value="15"></div>
+        </div>
+        <label>Phông chữ <small>– không chọn phông nào = dùng tất cả</small></label>
+        <div class="fonts" id="synFonts"></div>
+        <label class="check"><input id="synClean" type="checkbox"> Ảnh sạch (không làm mờ, nhiễu, lệch)</label>
+        <div class="actions"><button id="synBtn" class="btn primary">Sinh dữ liệu</button></div>
+      </div>
+      <div id="addMsg"></div>
+    </section>
+
+    <!-- 2. Chuẩn bị -->
+    <section class="card">
+      <h2>2. Chuẩn bị dữ liệu huấn luyện</h2>
+      <p class="lead">Chọn các bộ dữ liệu sẽ dùng. Mỗi bộ được để riêng khoảng 10% làm <b>tập kiểm tra</b> (model không học những dòng này). Nên giữ bộ chung <code>times_arial</code> để model không quên chữ in thông thường.</p>
+      <div id="prepSets"></div>
+      <div id="prepState"></div>
+      <div class="actions"><button id="prepBtn" class="btn primary">Chuẩn bị dữ liệu</button></div>
+    </section>
+
+    <!-- 3. Huấn luyện -->
+    <section class="card">
+      <h2>3. Huấn luyện</h2>
+      <p class="lead">Model mới học tiếp từ model gốc <code>vie</code> hoặc từ một model đã fine-tune (vd <code>vie_ft</code> đã học phông Times/Arial). Trên máy này khoảng 9 vòng lặp mỗi giây. Đặt tên mới để không ghi đè model đang dùng.</p>
+      <div class="grid2">
+        <div><label>Tên model</label><input id="trName" type="text" value="vie_ft2" list="ckptList"><datalist id="ckptList"></datalist></div>
+        <div><label>Học từ model <small>– điểm xuất phát của model mới</small></label><select id="trFrom"><option value="vie">vie – model gốc</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Học tới vòng <small id="trEta"></small></label><input id="trIter" type="number" min="100" step="500" value="5000"></div>
+        <div><label>Tốc độ học</label><input id="trLr" type="number" min="0.00001" max="0.01" step="0.00005" value="0.0001"></div>
+      </div>
+      <label class="check"><input id="trFresh" type="checkbox"> Học lại từ đầu (xoá kết quả cũ của tên này)</label>
+      <div id="trNote" class="hint" style="margin-top:6px"></div>
+      <div class="actions"><button id="trBtn" class="btn primary">Bắt đầu huấn luyện</button></div>
+      <table style="margin-top:14px">
+        <thead><tr><th>Model đang huấn luyện</th><th>Học từ</th><th class="num">Đã học tới vòng</th><th class="num">Lỗi khi học (tốt nhất)</th><th>Cập nhật</th></tr></thead>
+        <tbody id="ckBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 4. Đo, xuất -->
+    <section class="card">
+      <h2>4. Đo, xuất và dùng thử</h2>
+      <p class="lead">Đo trên tập kiểm tra, xuất model để dùng trong trang OCR, rồi chấm trên bộ benchmark 14 ảnh cả trang.</p>
+      <div class="grid2">
+        <div><label>Model</label><select id="evName"></select></div>
+      </div>
+      <div class="actions">
+        <button id="evBtn" class="btn ghost">Đo trên tập kiểm tra</button>
+        <button id="exBtn" class="btn primary">Xuất model (dùng trong app)</button>
+        <button id="bmBtn" class="btn ghost">Chấm benchmark 14 ảnh</button>
+      </div>
+      <div id="evResult"></div>
+      <h2 style="margin-top:22px; font-size:15px">Model đã xuất <small class="hint">– trong <code>models\tessdata_best\</code>, hiện ở ô “Dữ liệu huấn luyện” của trang OCR</small></h2>
+      <table>
+        <thead><tr><th>Model</th><th class="num">Dung lượng</th><th>Cập nhật</th><th></th></tr></thead>
+        <tbody id="mdBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <!-- Bảng tiến trình -->
+  <div class="col sticky">
+    <section class="card">
+      <div class="statusline"><b id="tkTitle" style="color:var(--text)">Chưa chạy việc nào</b><span id="tkState"></span></div>
+      <div class="bar" id="tkBar"><div></div></div>
+      <div class="statusline"><span id="tkDetail"></span><span id="tkTime"></span></div>
+      <div class="actions" style="margin-top:8px"><button id="tkCancel" class="btn danger small" style="display:none">Dừng</button>
+        <span class="hint">Mỗi lúc chạy một việc. Đóng trang không dừng việc đang chạy.</span></div>
+      <pre class="log" id="tkLog"></pre>
+    </section>
+  </div>
+</main>
+
+<div id="viewer">
+  <div class="vbox">
+    <div class="vhead">
+      <h3 id="vTitle"></h3>
+      <input id="vSearch" type="text" placeholder="Tìm chữ hoặc tên file…">
+      <label class="check" style="margin:0"><input id="vBad" type="checkbox"> Chỉ dòng có ký tự model không biết</label>
+      <label class="check" style="margin:0" id="vOcrLbl" title="Bấm “So với OCR” ở bảng bộ dữ liệu trước"><input id="vOcr" type="checkbox"> Chỉ dòng lệch với OCR (lệch nhiều trước)</label>
+      <button id="vClose" class="btn ghost small" style="margin-left:auto">Đóng</button>
+    </div>
+    <div class="vbody" id="vBody"></div>
+    <div class="vfoot">
+      <span>Sửa chữ cho khớp ảnh, <b>Enter</b> để lưu và sang dòng sau. Mẫu xoá được chuyển vào <code>finetune\trash\</code>.</span>
+      <span><button id="vPrev" class="btn ghost small">‹ Trước</button> <span id="vPage"></span> <button id="vNext" class="btn ghost small">Sau ›</button></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = (s) => { s = Math.round(s); return s < 60 ? s + " giây" : Math.floor(s / 60) + " phút " + (s % 60) + " giây"; };
+const fmtDate = (t) => t ? new Date(t * 1000).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "";
+const SPEED = 9; // vòng lặp mỗi giây trên máy này
+
+let ov = null;            // /api/ft/overview
+let task = null;          // việc gần nhất
+let logNext = 0;          // dòng nhật ký kế tiếp cần lấy
+let taskTimer = null;
+let prepChecked = null;   // các bộ dữ liệu người dùng đã chọn ở bước 2
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* không phải JSON */ }
+  if (!res.ok) throw new Error((data && data.detail) || `Lỗi ${res.status}`);
+  return data;
+}
+const postJSON = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+// Chỉ dựng lại khi nội dung đổi: tránh nút bị thay mới mỗi lần làm tươi (bấm trượt, mất tick đang chọn)
+function setHTML(id, html) { const el = $(id); if (el.dataset.html === html) return false; el.innerHTML = html; el.dataset.html = html; return true; }
+function showMsg(el, text, kind = "err") { $(el).innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ""; }
+
+// ---------- tabs ----------
+function wireTabs(barId) {
+  const bar = $(barId);
+  bar.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    bar.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); $(x.dataset.tab).classList.toggle("on", x === b); });
+  });
+}
+wireTabs("addTabs"); wireTabs("srcTabs");
+
+// ---------- tổng quan ----------
+async function refresh() {
+  try { ov = await api("/api/ft/overview"); } catch (e) { return; }
+  $("unavailable").style.display = ov.available ? "none" : "block";
+  $("unavailable").textContent = ov.available ? "" : "Không dùng được phần huấn luyện: " + ov.reason;
+
+  // bộ dữ liệu
+  const dsNew = setHTML("dsBody", ov.datasets.length ? ov.datasets.map((d) => `<tr>
+      <td><b>${esc(d.name)}</b></td><td class="num">${d.count.toLocaleString("vi-VN")}</td>
+      <td style="text-align:right"><button class="btn ghost small" data-review="${esc(d.name)}" title="Cho model đọc lại từng dòng, tìm đáp án nghi sai">So với OCR</button><button class="btn ghost small" data-view="${esc(d.name)}">Xem / sửa</button><button class="btn danger small" data-del="${esc(d.name)}">Xoá</button></td></tr>`).join("")
+    : `<tr><td colspan="3" class="empty">Chưa có bộ dữ liệu nào – thêm ở bên dưới.</td></tr>`);
+  if (dsNew) $("dsBody").querySelectorAll("[data-view]").forEach((b) => b.onclick = () => openViewer(b.dataset.view));
+  if (dsNew) $("dsBody").querySelectorAll("[data-review]").forEach((b) => b.onclick = () => reviewDataset(b.dataset.review));
+  if (dsNew) $("dsBody").querySelectorAll("[data-del]").forEach((b) => b.onclick = () => deleteDataset(b.dataset.del));
+
+  // phông
+  if (!$("synFonts").children.length) {
+    $("synFonts").innerHTML = ov.fonts.map((f) => `<label class="check"><input type="checkbox" value="${esc(f)}"> ${esc(f)}</label>`).join("");
+  }
+
+  // bước 2
+  const names = ov.datasets.map((d) => d.name);
+  if (prepChecked === null) prepChecked = new Set(ov.lists.datasets.length ? ov.lists.datasets : names);
+  const psNew = setHTML("prepSets", names.length ? names.map((n) => `<label class="check"><input type="checkbox" value="${esc(n)}" ${prepChecked.has(n) ? "checked" : ""}> ${esc(n)} <span class="hint">(${ov.datasets.find((d) => d.name === n).count} dòng)</span></label>`).join("")
+    : `<div class="empty">Chưa có bộ dữ liệu.</div>`);
+  if (psNew) $("prepSets").querySelectorAll("input").forEach((i) => i.onchange = () => { i.checked ? prepChecked.add(i.value) : prepChecked.delete(i.value); renderPrepState(); });
+  renderPrepState();
+
+  // bước 3
+  setHTML("ckptList", ov.checkpoints.map((c) => `<option value="${esc(c.name)}">`).join(""));
+  const fromSel = $("trFrom"), fromKeep = fromSel.value;
+  setHTML("trFrom", ov.sources.map((n) => `<option value="${esc(n)}">${esc(n)} – ${n === ov.base ? "model gốc" : "đã fine-tune"}</option>`).join(""));
+  if (ov.sources.includes(fromKeep)) fromSel.value = fromKeep;
+  setHTML("ckBody", ov.checkpoints.length ? ov.checkpoints.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.source || ov.base)}</td>
+      <td class="num">${c.iteration.toLocaleString("vi-VN")}</td><td class="num">${c.best_bcer == null ? "–" : c.best_bcer.toFixed(2) + "%"}</td><td>${fmtDate(c.updated)}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">Chưa huấn luyện model nào.</td></tr>`);
+  renderTrainNote();
+
+  // bước 4
+  const sel = $("evName"), keep = sel.value;
+  const evNames = [...new Set([...ov.checkpoints.map((c) => c.name), ...ov.models.filter((m) => !m.base).map((m) => m.name)])];
+  setHTML("evName", evNames.map((n) => `<option>${esc(n)}</option>`).join("") || `<option value="">(chưa có model)</option>`);
+  if (evNames.includes(keep)) sel.value = keep;
+  const mdNew = setHTML("mdBody", ov.models.map((m) => `<tr><td><b>${esc(m.name)}</b> ${m.base ? '<span class="hint">– model gốc</span>' : ""}</td>
+      <td class="num">${m.size_mb} MB</td><td>${fmtDate(m.updated)}</td>
+      <td style="text-align:right">${m.base ? "" : `<button class="btn danger small" data-delmodel="${esc(m.name)}">Xoá</button>`}</td></tr>`).join(""));
+  if (mdNew) $("mdBody").querySelectorAll("[data-delmodel]").forEach((b) => b.onclick = () => deleteModel(b.dataset.delmodel));
+
+  // việc mới bắt đầu từ chỗ khác (tab khác) hoặc lần đầu mở trang: lấy nhật ký về
+  if (ov.task && (!task || ov.task.id !== task.id)) pollTask(true);
+  updateButtons();
+}
+
+function renderPrepState() {
+  const l = ov.lists, chosen = [...prepChecked].sort();
+  if (!l.updated) { showMsg("prepState", "Chưa chuẩn bị lần nào.", "warn"); return; }
+  const same = chosen.join() === [...l.datasets].sort().join();
+  const txt = `Lần chuẩn bị gần nhất (${fmtDate(l.updated)}): ${l.train.toLocaleString("vi-VN")} dòng huấn luyện, ${l.eval.toLocaleString("vi-VN")} dòng kiểm tra, từ bộ ${l.datasets.join(", ") || "–"}.`;
+  if (!same) showMsg("prepState", txt + " Lựa chọn đã đổi – bấm Chuẩn bị dữ liệu trước khi huấn luyện.", "warn");
+  else if (l.stale) showMsg("prepState", txt + " Dữ liệu đã được sửa sau đó – nên chuẩn bị lại.", "warn");
+  else showMsg("prepState", txt, "ok");
+}
+
+function renderTrainNote() {
+  const name = $("trName").value.trim();
+  const c = ov && ov.checkpoints.find((x) => x.name === name);
+  const it = +$("trIter").value || 0;
+  const todo = c && !$("trFresh").checked ? Math.max(0, it - c.iteration) : it;
+  $("trEta").textContent = todo ? `– khoảng ${fmtTime(todo / SPEED)}` : "";
+  const from = $("trFrom").value || "vie";
+  const resuming = c && !$("trFresh").checked;
+  $("trFrom").disabled = !!resuming;   // học tiếp thì điểm xuất phát đã cố định
+  const fromTxt = (f) => f === (ov ? ov.base : "vie") ? "model gốc <code>vie</code>" : `model đã fine-tune <code>${esc(f)}</code>`;
+  $("trNote").innerHTML = from === name ? `<span class="worse">Muốn học tiếp ${esc(name)} thì để ô “Học từ model” là vie và nhập số vòng lớn hơn.</span>`
+    : !c ? `Model mới <b>${esc(name)}</b>: bắt đầu từ ${fromTxt(from)}.`
+    : $("trFresh").checked ? `Sẽ xoá kết quả cũ của <b>${esc(name)}</b> và học lại từ ${fromTxt(from)}.`
+    : it <= c.iteration ? `<span class="worse">${esc(name)} đã học tới vòng ${c.iteration.toLocaleString("vi-VN")} – nhập số lớn hơn để học tiếp, hoặc tick “Học lại từ đầu”.</span>`
+    : `Học tiếp <b>${esc(name)}</b> từ vòng ${c.iteration.toLocaleString("vi-VN")} (model này bắt đầu từ ${fromTxt(c.source || "vie")}; ô “Học từ model” chỉ dùng khi tạo model mới hoặc học lại từ đầu).`;
+}
+["trName", "trIter"].forEach((id) => $(id).oninput = renderTrainNote);
+$("trFresh").onchange = renderTrainNote;
+$("trFrom").onchange = renderTrainNote;
+
+function updateButtons() {
+  const busy = task && task.status === "running";
+  const off = !ov || !ov.available || busy;
+  ["impBtn", "cutBtn", "synBtn", "prepBtn", "trBtn", "evBtn", "exBtn", "bmBtn"].forEach((id) => $(id).disabled = off);
+  if (ov && !$("evName").value) ["evBtn", "exBtn", "bmBtn"].forEach((id) => $(id).disabled = true);
+}
+
+// ---------- chạy việc ----------
+async function run(fn, msgEl) {
+  showMsg(msgEl, "");
+  try {
+    const t = await fn();
+    task = t; logNext = 0; $("tkLog").textContent = "";
+    pollTask(true);
+  } catch (e) { showMsg(msgEl, e.message); }
+}
+
+$("impBtn").onclick = () => run(async () => {
+  const fd = new FormData();
+  fd.append("name", $("impName").value.trim());
+  fd.append("append", $("impAppend").checked ? "true" : "false");
+  if ($("tZip").classList.contains("on")) {
+    const f = $("impZip").files[0];
+    if (!f) throw new Error("Chưa chọn file .zip");
+    fd.append("file", f); fd.append("label", $("impLabel").value.trim());
+    return api("/api/ft/import/zip", { method: "POST", body: fd });
+  }
+  if (!$("impPath").value.trim()) throw new Error("Chưa nhập đường dẫn dataset.");
+  fd.append("source", $("impPath").value.trim()); fd.append("root", $("impRoot").value.trim());
+  return api("/api/ft/import/path", { method: "POST", body: fd });
+}, "addMsg");
+
+$("cutBtn").onclick = () => run(async () => {
+  const files = [...$("cutFiles").files];
+  if (!files.length) throw new Error("Chưa chọn file tài liệu.");
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f, f.name));
+  fd.append("name", $("cutName").value.trim()); fd.append("psm", $("cutPsm").value);
+  return api("/api/ft/cut", { method: "POST", body: fd });
+}, "addMsg");
+
+$("synBtn").onclick = () => run(() => postJSON("/api/ft/synth", {
+  name: $("synName").value.trim(), count: +$("synCount").value, upper: (+$("synUpper").value || 0) / 100,
+  fonts: [...$("synFonts").querySelectorAll("input:checked")].map((i) => i.value), clean: $("synClean").checked,
+}), "addMsg");
+
+$("prepBtn").onclick = () => run(() => postJSON("/api/ft/lstmf", { datasets: [...prepChecked] }), "prepState");
+$("trBtn").onclick = () => run(() => postJSON("/api/ft/train", {
+  name: $("trName").value.trim(), iterations: +$("trIter").value, lr: +$("trLr").value, fresh: $("trFresh").checked,
+  source: $("trFrom").disabled ? "vie" : $("trFrom").value,
+}), "trNote");
+$("evBtn").onclick = () => run(() => postJSON("/api/ft/eval", { name: $("evName").value }), "evResult");
+$("exBtn").onclick = () => run(() => postJSON("/api/ft/export", { name: $("evName").value }), "evResult");
+$("bmBtn").onclick = () => run(() => postJSON("/api/ft/benchmark", { name: $("evName").value }), "evResult");
+$("tkCancel").onclick = async () => {
+  if (!confirm("Dừng việc đang chạy?" + (task && task.kind === "train" ? "\nHuấn luyện dừng ở lần lưu gần nhất; chạy lại cùng tên và số vòng sẽ học tiếp." : ""))) return;
+  await api("/api/ft/task/cancel", { method: "POST" });
+};
+
+async function deleteDataset(name) {
+  if (!confirm(`Xoá bộ dữ liệu "${name}"?\nThư mục được chuyển vào finetune\\trash\\ (khôi phục được bằng cách chép lại vào finetune\\data\\).`)) return;
+  try { await api(`/api/ft/datasets/${encodeURIComponent(name)}`, { method: "DELETE" }); prepChecked?.delete(name); refresh(); }
+  catch (e) { alert(e.message); }
+}
+async function deleteModel(name) {
+  if (!confirm(`Xoá model "${name}" khỏi models\\tessdata_best\\?\nFile được chuyển vào finetune\\trash\\models\\. Kết quả huấn luyện dở (nếu có) vẫn giữ, xuất lại được.`)) return;
+  try { await api(`/api/ft/models/${encodeURIComponent(name)}`, { method: "DELETE" }); refresh(); }
+  catch (e) { alert(e.message); }
+}
+
+// ---------- theo dõi việc đang chạy ----------
+const KIND_DONE = { review: "So xong", import: "Nhập xong", cut: "Cắt xong", synth: "Sinh xong", lstmf: "Chuẩn bị xong", train: "Huấn luyện xong", eval: "Đo xong", export: "Xuất xong", benchmark: "Chấm xong" };
+async function pollTask(force) {
+  clearTimeout(taskTimer);
+  let t;
+  try { t = await api(`/api/ft/task?since=${logNext}`); } catch (e) { taskTimer = setTimeout(pollTask, 3000); return; }
+  if (!t) return;
+  const wasRunning = task && task.id === t.id && task.status === "running";
+  if (!task || task.id !== t.id) { logNext = 0; $("tkLog").textContent = ""; t = await api(`/api/ft/task?since=0`); }
+  task = t;
+  const log = $("tkLog"), stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+  if (t.lines.length) log.textContent += t.lines.join("\n") + "\n";
+  logNext = t.next;
+  if (stick) log.scrollTop = log.scrollHeight;
+  renderTask(t);
+  if (t.status === "running") taskTimer = setTimeout(pollTask, 1000);
+  else if (wasRunning || force) { onTaskDone(t, log.textContent); refresh(); }
+  updateButtons();
+}
+
+function renderTask(t) {
+  $("tkTitle").textContent = t.title;
+  const st = { running: "Đang chạy", done: "✔ " + (KIND_DONE[t.kind] || "Xong"), error: "Lỗi", cancelled: "Đã dừng" }[t.status];
+  $("tkState").textContent = st;
+  $("taskBadge").className = "badge " + t.status;
+  $("taskBadge").textContent = t.status === "running" ? "Đang chạy: " + t.title : st;
+  $("tkCancel").style.display = t.status === "running" ? "" : "none";
+  const bar = $("tkBar");
+  const det = t.kind === "train" && t.target;
+  bar.classList.toggle("indet", t.status === "running" && !det);
+  bar.firstElementChild.style.width = det ? Math.min(100, (t.iteration / t.target) * 100).toFixed(1) + "%" : (t.status === "running" ? "" : "100%");
+  bar.firstElementChild.style.background = t.status === "error" || t.status === "cancelled" ? "var(--err)" : t.status === "done" ? "var(--ok)" : "var(--accent)";
+  $("tkDetail").textContent = det ? `Vòng ${t.iteration.toLocaleString("vi-VN")} / ${t.target.toLocaleString("vi-VN")}` + (t.bcer != null ? ` · lỗi khi học ${t.bcer.toFixed(2)}%` : "") : "";
+  const left = det && t.status === "running" && t.iteration ? ` · còn khoảng ${fmtTime(Math.max(0, t.target - t.iteration) / SPEED)}` : "";
+  $("tkTime").textContent = fmtTime(t.elapsed) + left;
+}
+
+// ---------- đọc kết quả từ nhật ký ----------
+function onTaskDone(t, text) {
+  if (t.status !== "done") return;
+  if (t.kind === "lstmf") {
+    const m = text.match(/ft\.py train --iterations (\d+)/);
+    if (m) { $("trIter").value = m[1]; renderTrainNote(); }
+  }
+  if (["import", "cut", "synth"].includes(t.kind)) {
+    const m = text.match(/vao .*[\\/]data[\\/]([A-Za-z0-9_-]+)/);
+    if (m && prepChecked) prepChecked.add(m[1]);
+    showMsg("addMsg", t.kind === "cut" ? "Cắt xong. Bấm Xem / sửa ở bộ dữ liệu để sửa bản nháp đáp án trước khi huấn luyện." : "Xong – xem chi tiết ở nhật ký bên phải.", t.kind === "cut" ? "warn" : "ok");
+  }
+  if (t.kind === "train") { $("evName").value = t.title.match(/'([^']+)'/)?.[1] || $("evName").value; }
+  if (t.kind === "eval") renderEval(text);
+  if (t.kind === "review") { const name = t.title.match(/'([^']+)'/)?.[1]; if (name) openViewer(name, true); }
+  if (t.kind === "export") {
+    const name = t.title.match(/'([^']+)'/)?.[1];
+    $("evResult").innerHTML = `<div class="msg ok">Đã xuất <b>${esc(name)}</b>. Mở <a href="/" target="_blank">trang OCR</a>, chọn Model OCR = Tesseract, rồi ở ô “Dữ liệu huấn luyện” chọn <b>${esc(name)} – đã fine-tune</b>.</div>`;
+  }
+  if (t.kind === "benchmark") renderBenchmark(text, t.title.match(/'([^']+)'/)?.[1]);
+}
+
+function cmp(base, ft) {
+  if (ft == null || base == null) return "";
+  return ft < base - 0.005 ? "better" : ft > base + 0.005 ? "worse" : "";
+}
+
+function renderEval(text) {
+  // Cột model: "goc (vie)", có thể có "nguon (vie_ft)", rồi "fine-tune (ten)". Ô của cột cuối tô xanh/đỏ so với cột liền trước.
+  let cols = [];
+  const rows = [];
+  const KIND = { goc: "Gốc", nguon: "Nguồn", "fine-tune": "Mới" };
+  for (const line of text.split("\n")) {
+    if (/Bo du lieu\s+So dong/.test(line)) cols = [...line.matchAll(/(goc|nguon|fine-tune) \(([^)]+)\)/g)].map((m) => `${KIND[m[1]]}: ${m[2]}`);
+    const m = line.match(/^\s{2}(\S.*?)\s+(\d+)\s+(CER\s+[\d.]+%.*)$/);
+    if (m) rows.push({ name: m[1], n: m[2], vals: [...m[3].matchAll(/CER\s+([\d.]+)%\s+WER\s+([\d.]+)%/g)].map((x) => [+x[1], +x[2]]) });
+  }
+  if (!rows.length || !cols.length) return;
+  const last = cols.length - 1;
+  const cell = (r, i, k) => {
+    const v = r.vals[i]?.[k];
+    const cls = i === last && i > 0 ? cmp(r.vals[i - 1]?.[k], v) : "";
+    return `<td class="num ${cls}">${v == null ? "–" : v.toFixed(2) + "%"}</td>`;
+  };
+  $("evResult").innerHTML = `<table style="margin-top:14px"><thead><tr><th>Tập kiểm tra</th><th class="num">Số dòng</th>` +
+    cols.map((c) => `<th class="num">${esc(c)} – CER</th><th class="num">WER</th>`).join("") + `</tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.name === "tat ca" ? "<b>Tất cả</b>" : esc(r.name)}</td><td class="num">${r.n}</td>` +
+      cols.map((_, i) => cell(r, i, 0) + cell(r, i, 1)).join("") + `</tr>`).join("") +
+    `</tbody></table><div class="hint" style="margin-top:6px">CER = tỉ lệ ký tự sai, WER = tỉ lệ từ sai, càng thấp càng tốt. Cột model mới tô xanh/đỏ khi tốt hơn/kém hơn cột liền trước` +
+    (cols.length > 2 ? " (tức là so với model nguồn nó học tiếp từ đó)" : "") +
+    `. Tập kiểm tra cùng nguồn với dữ liệu huấn luyện nên chưa nói được model có tốt hơn trên tài liệu khác.</div>`;
+}
+
+function renderBenchmark(text, model) {
+  const res = {};
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\[(tesseract|tesseract_ft)\] (\S+): CER ([\d.]+)%\s+WER ([\d.]+)%/);
+    if (m) (res[m[2]] ??= {})[m[1]] = { cer: +m[3], wer: +m[4] };
+  }
+  const cases = Object.keys(res);
+  if (!cases.length) return;
+  const avg = (k) => { const v = cases.map((c) => res[c][k]?.cer).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const f = (x) => x == null ? "–" : x.toFixed(1) + "%";
+  const a0 = avg("tesseract"), a1 = avg("tesseract_ft");
+  $("evResult").innerHTML = `<table style="margin-top:14px"><thead><tr><th>Ảnh benchmark</th><th class="num">Gốc vie – CER</th><th class="num">${esc(model)} – CER</th></tr></thead><tbody>` +
+    cases.map((c) => { const b = res[c].tesseract?.cer, t = res[c].tesseract_ft?.cer; return `<tr><td><code>${esc(c)}</code></td><td class="num">${f(b)}</td><td class="num ${cmp(b, t)}">${f(t)}</td></tr>`; }).join("") +
+    `<tr><td><b>Trung bình</b> <span class="hint">(từ số đã làm tròn)</span></td><td class="num"><b>${f(a0)}</b></td><td class="num ${cmp(a0, a1)}"><b>${f(a1)}</b></td></tr></tbody></table>
+    <div class="hint" style="margin-top:6px">Báo cáo đầy đủ: <code>benchmark\\KET_QUA.md</code>. 12/14 ảnh dùng phông Times New Roman hoặc Arial; <code>03_tahoma_nho</code> và <code>05_courier</code> cho biết model có kém đi ở phông khác không.</div>`;
+}
+
+// ---------- xem / sửa mẫu ----------
+const PAGE = 40;
+let vName = "", vOffset = 0, vTotal = 0, vTimer = null;
+function reviewDataset(name) {
+  if (task && task.status === "running") { alert("Đang có việc chạy, chờ xong rồi bấm lại."); return; }
+  run(() => api(`/api/ft/datasets/${encodeURIComponent(name)}/review`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), "addMsg");
+}
+
+// Tô chỗ khác nhau giữa đáp án và chữ OCR (so từng ký tự theo dãy con chung dài nhất)
+function diffHTML(ref, hyp) {
+  const a = [...ref], b = [...hyp];
+  if (a.length * b.length > 250000) return esc(hyp);
+  const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0, out = "", extra = "", gap = false;
+  const flush = () => { if (extra) { out += `<mark>${esc(extra)}</mark>`; extra = ""; } if (gap) { out += `<span class="gap" title="OCR thiếu chữ có trong đáp án">∧</span>`; gap = false; } };
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { flush(); out += esc(b[j]); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { extra += b[j]; j++; }
+    else { gap = true; i++; }
+  }
+  flush();
+  return out;
+}
+const errClass = (e) => e === 0 ? "err-ok" : e > 0.1 ? "err-hi" : "err-lo";
+const errText = (e) => e === 0 ? "khớp" : "lệch " + Math.round(e * 100) + "%";
+
+function openViewer(name, ocrOnly = false) {
+  vName = name; vOffset = 0; $("vSearch").value = ""; $("vBad").checked = false; $("vOcr").checked = ocrOnly;
+  $("vTitle").textContent = "Bộ dữ liệu: " + name;
+  $("viewer").classList.add("on");
+  loadSamples();
+}
+$("vClose").onclick = () => { $("viewer").classList.remove("on"); refresh(); };
+$("viewer").onclick = (e) => { if (e.target === $("viewer")) $("vClose").onclick(); };
+$("vSearch").oninput = () => { clearTimeout(vTimer); vTimer = setTimeout(() => { vOffset = 0; loadSamples(); }, 300); };
+$("vBad").onchange = () => { vOffset = 0; loadSamples(); };
+$("vOcr").onchange = () => { vOffset = 0; loadSamples(); };
+$("vPrev").onclick = () => { vOffset = Math.max(0, vOffset - PAGE); loadSamples(); };
+$("vNext").onclick = () => { if (vOffset + PAGE < vTotal) { vOffset += PAGE; loadSamples(); } };
+
+async function loadSamples() {
+  const q = new URLSearchParams({ offset: vOffset, limit: PAGE, q: $("vSearch").value, bad: $("vBad").checked, ocr: $("vOcr").checked });
+  let d;
+  try { d = await api(`/api/ft/datasets/${encodeURIComponent(vName)}/samples?${q}`); }
+  catch (e) { $("vBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  vTotal = d.total;
+  $("vOcr").disabled = !d.review; if (!d.review) $("vOcr").checked = false;
+  $("vOcrLbl").title = d.review ? `Đã cho ${d.review.model} đọc lại ${d.review.lines} dòng` : "Bấm “So với OCR” ở bảng bộ dữ liệu trước";
+  const model = d.review?.model || "";
+  $("vPage").textContent = d.total ? `${vOffset + 1}–${Math.min(vOffset + PAGE, d.total)} / ${d.total.toLocaleString("vi-VN")}` : "0 dòng";
+  $("vPrev").disabled = vOffset === 0; $("vNext").disabled = vOffset + PAGE >= d.total;
+  const base = `/api/ft/datasets/${encodeURIComponent(vName)}`;
+  $("vBody").innerHTML = d.items.length ? d.items.map((s) => `<div class="sample" data-id="${esc(s.id)}">
+      <img loading="lazy" src="${base}/image?id=${encodeURIComponent(s.id)}" alt="">
+      <div class="row"><input type="text" value="${esc(s.text)}" data-orig="${esc(s.text)}">
+        <button class="btn ghost small" data-act="save">Lưu</button><button class="btn danger small" data-act="del">Xoá</button></div>
+      ${s.ocr != null ? `<div class="ocr"><span class="lbl">${esc(model)} đọc:</span><span class="txt">${diffHTML(s.text, s.ocr)}</span>
+        <span class="lbl ${errClass(s.err)}" data-err>${errText(s.err)}</span><button class="btn ghost small" data-act="use" title="Chép chữ OCR vào ô đáp án (chưa lưu)">Dùng chữ này</button></div>` : ""}
+      <div class="row"><span class="id">${esc(s.id)}</span></div><div class="note"></div></div>`).join("")
+    : `<div class="empty" style="padding:30px 0">Không có dòng nào.</div>`;
+  $("vBody").scrollTop = 0;
+  $("vBody").querySelectorAll(".sample").forEach((el) => {
+    const inp = el.querySelector("input");
+    inp.oninput = () => el.classList.toggle("dirty", inp.value !== inp.dataset.orig);
+    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); saveSample(el, true); } };
+    el.querySelector('[data-act="save"]').onclick = () => saveSample(el, false);
+    el.querySelector('[data-act="del"]').onclick = () => deleteSample(el);
+    const use = el.querySelector('[data-act="use"]');
+    if (use) use.onclick = () => { inp.value = el.querySelector(".ocr .txt").textContent.replace(/∧/g, ""); inp.oninput(); inp.focus(); };
+  });
+}
+
+async function saveSample(el, next) {
+  const inp = el.querySelector("input"), note = el.querySelector(".note");
+  try {
+    if (inp.value !== inp.dataset.orig) {
+      const r = await api(`/api/ft/datasets/${encodeURIComponent(vName)}/samples?id=${encodeURIComponent(el.dataset.id)}`,
+        { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: inp.value }) });
+      inp.dataset.orig = inp.value;
+      const ocrTxt = el.querySelector(".ocr .txt"), errEl = el.querySelector("[data-err]");
+      if (ocrTxt && r.err != null) {
+        ocrTxt.innerHTML = diffHTML(inp.value, ocrTxt.textContent.replace(/∧/g, ""));
+        errEl.className = "lbl " + errClass(r.err); errEl.textContent = errText(r.err);
+      }
+      note.textContent = r.unknown.length ? "Có ký tự model không biết: " + r.unknown.join(" ") + " – dòng này sẽ bị bỏ khi huấn luyện." : "";
+    }
+    el.classList.remove("dirty"); el.classList.add("saved");
+    if (next) { const n = el.nextElementSibling?.querySelector("input"); if (n) { n.focus(); n.select(); } }
+  } catch (e) { note.textContent = e.message; }
+}
+async function deleteSample(el) {
+  try {
+    await api(`/api/ft/datasets/${encodeURIComponent(vName)}/samples?id=${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" });
+    el.remove(); vTotal--; $("vPage").textContent = `${vTotal.toLocaleString("vi-VN")} dòng`;
+  } catch (e) { el.querySelector(".note").textContent = e.message; }
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("viewer").classList.contains("on")) $("vClose").onclick(); });
+
+refresh();
+setInterval(() => { if (!$("viewer").classList.contains("on")) refresh(); }, 4000);
+</script>
+</body>
+</html>

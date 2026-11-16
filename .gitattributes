@@ -1,0 +1,7 @@
+* text=auto
+*.bat text eol=crlf
+*.iss text eol=crlf
+*.traineddata binary
+*.png binary
+*.jpg binary
+*.pdf binary

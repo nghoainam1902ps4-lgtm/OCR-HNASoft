@@ -1,0 +1,38 @@
+# Môi trường Python và file sinh ra khi chạy
+.venv/
+__pycache__/
+*.pyc
+uploads/
+outputs/
+
+# Bản dựng bộ cài (dựng lại bằng tao_bo_cai.bat)
+build/
+dist/
+
+# Model Vintern (3,5 GB) và thư viện tải về trong app – tải lại bằng download_model.py / nút «Tải Vintern»
+models/Vintern-1B-v3_5/
+models/tai_vintern.log
+vintern_libs/
+vintern_libs.tmp/
+
+# Dữ liệu Tesseract: chỉ giữ bản gốc vie và bản fine-tune vie_agri (bộ cài cần 2 file này)
+models/tessdata_best/*
+!models/tessdata_best/vie.traineddata
+!models/tessdata_best/vie_agri.traineddata
+
+# Huấn luyện: KHÔNG đưa dữ liệu văn bản Agribank (PDF gốc, ảnh dòng, nhãn), checkpoint, kết quả lên kho
+finetune/DATASET/
+finetune/data/
+finetune/pdf/
+finetune/trash/
+finetune/langdata/
+finetune/work/*
+!finetune/work/danh_gia_trang/
+finetune/work/danh_gia_trang/*
+!finetune/work/danh_gia_trang/*.py
+
+# Công cụ / máy cá nhân
+.claude/
+*.log
+Thumbs.db
+desktop.ini
