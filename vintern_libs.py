@@ -24,7 +24,6 @@ MANIFEST = BASE_DIR / "vintern_wheels.json"
 LIBS_DIR = BASE_DIR / "vintern_libs"
 TMP_DIR = BASE_DIR / "vintern_libs.tmp"
 WHEEL_DIR = TMP_DIR / "wheels"
-SITE_TMP = TMP_DIR / "site"
 MARKER = LIBS_DIR / "DA_CAI_XONG.json"
 
 # File trong wheel không cần lúc chạy (giống PACKAGE_SKIP của bộ cài): bỏ đi đỡ ~800 MB ổ đĩa
@@ -136,6 +135,21 @@ def _extract(wheel_path: Path, site: Path) -> None:
                 shutil.copyfileobj(src, dst, 1 << 20)
 
 
+MAX_PATH = 259   # giới hạn đường dẫn đầy đủ của Windows (không bật "long paths"): 260 gồm ký tự kết thúc
+
+
+def check_path_length(m: Optional[dict] = None) -> None:
+    """File dài nhất trong thư viện Vintern (numpy.libs\\libopenblas64__...dll ~110 ký tự) mà đặt vào thư mục
+    quá sâu thì Windows không giải nén/nạp được. Báo trước kèm cách xử lý. 'max_rel' do build ghi vào manifest."""
+    m = m or manifest() or {}
+    longest = len(str(LIBS_DIR)) + 1 + int(m.get("max_rel", 120))
+    if longest > MAX_PATH:
+        raise RuntimeError(
+            f"Thu muc app qua sau ({longest} ky tu, Windows chi cho {MAX_PATH}). Hay chep ca thu muc OCR-TiengViet "
+            f"ra gan o dia (vd D:\\OCR-TiengViet hoac C:\\OCR-TiengViet) roi bam Tai Vintern lai."
+        )
+
+
 def install(log: Callable[[str], None] = print) -> Path:
     """Tải + giải nén toàn bộ wheel trong manifest vào vintern_libs/. Chạy lại được nếu bị ngắt."""
     m = manifest()
@@ -143,6 +157,7 @@ def install(log: Callable[[str], None] = print) -> Path:
         raise RuntimeError("Thieu vintern_wheels.json - ban cai nay khong tai duoc thu vien Vintern.")
     if installed():
         return LIBS_DIR
+    check_path_length(m)   # trước khi tải: thư mục quá sâu thì báo ngay, đỡ tải 240 MB rồi mới lỗi
     WHEEL_DIR.mkdir(parents=True, exist_ok=True)
     wheels = m["wheels"]
     log(f"Tai {len(wheels)} goi thu vien ({total_bytes() / 1048576:.0f} MB)...")
@@ -151,14 +166,14 @@ def install(log: Callable[[str], None] = print) -> Path:
         log(f"  [{i}/{len(wheels)}] {w['filename']} ({w['size'] / 1048576:.1f} MB)")
         paths.append(_download(w, log))
     log("Giai nen thu vien...")
-    shutil.rmtree(SITE_TMP, ignore_errors=True)  # lần trước bị ngắt giữa chừng thì giải nén lại từ đầu
-    SITE_TMP.mkdir(parents=True)
-    for p in paths:
-        _extract(p, SITE_TMP)
-    (SITE_TMP / MARKER.name).write_text(json.dumps(
-        {"python": m.get("python"), "wheels": [w["filename"] for w in wheels]}, indent=1), encoding="utf-8")
+    # Giải nén thẳng vào vintern_libs (không qua thư mục tạm, để đường dẫn ngắn). File đánh dấu ghi SAU CÙNG:
+    # bị ngắt giữa chừng thì chưa có file này, lần sau giải nén lại từ đầu.
     shutil.rmtree(LIBS_DIR, ignore_errors=True)
-    SITE_TMP.replace(LIBS_DIR)
+    LIBS_DIR.mkdir(parents=True)
+    for p in paths:
+        _extract(p, LIBS_DIR)
+    MARKER.write_text(json.dumps(
+        {"python": m.get("python"), "wheels": [w["filename"] for w in wheels]}, indent=1), encoding="utf-8")
     shutil.rmtree(TMP_DIR, ignore_errors=True)
     log(f"Da cai thu vien Vintern vao {LIBS_DIR}")
     return LIBS_DIR

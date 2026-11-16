@@ -1,6 +1,7 @@
 """Dựng bộ cài đặt (một file Setup .exe) cho app OCR tiếng Việt.
 
-    .venv\\Scripts\\python.exe installer\\build_installer.py            gom file + biên dịch Setup
+    .venv\\Scripts\\python.exe installer\\build_installer.py            gom file + tạo dist\\OCR-TiengViet.zip
+    .venv\\Scripts\\python.exe installer\\build_installer.py --setup    như trên, thêm biên dịch Setup .exe (Inno Setup)
     .venv\\Scripts\\python.exe installer\\build_installer.py --stage    chỉ gom file vào build\\stage
     .venv\\Scripts\\python.exe installer\\build_installer.py --portable thêm bản chạy thử build\\portable
     .venv\\Scripts\\python.exe installer\\build_installer.py --refresh-finetune
@@ -184,19 +185,27 @@ def write_vintern_manifest(dists: dict[str, metadata.Distribution], dest: Path) 
 
     cache = Path(__file__).with_name("vintern_wheels.json")
     want = {name: d.version for name, d in dists.items()}
+    data = None
     try:
         old = json.loads(cache.read_text(encoding="utf-8"))
         if {w["name"]: w["version"] for w in old["wheels"]} == want:
-            shutil.copy2(cache, dest)
+            data = old
             log(f"  danh sach wheel: dung ban luu {cache.name} ({len(want)} goi)")
-            return
     except (OSError, ValueError, KeyError):
         pass
-    log(f"  hoi PyPI / download.pytorch.org cho {len(want)} goi...")
-    wheels = [_wheel_for(dists[name]) for name in sorted(dists)]
-    data = {"python": f"{sys.version_info.major}.{sys.version_info.minor}", "wheels": wheels}
-    cache.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    shutil.copy2(cache, dest)
+    if data is None:
+        log(f"  hoi PyPI / download.pytorch.org cho {len(want)} goi...")
+        wheels = [_wheel_for(dists[name]) for name in sorted(dists)]
+        data = {"python": f"{sys.version_info.major}.{sys.version_info.minor}", "wheels": wheels}
+    # Đường dẫn tương đối dài nhất sau khi giải nén (app kiểm tra trước khi tải: Windows giới hạn 260 ký tự)
+    data["max_rel"] = max(
+        (len(rel.as_posix()) for d in dists.values() for rel in d.files or []
+         if not rel.as_posix().startswith("..") and not any(fnmatch.fnmatch(rel.as_posix(), p) for p in PACKAGE_SKIP)),
+        default=0)
+    text = json.dumps(data, indent=1, ensure_ascii=False)
+    cache.write_text(text, encoding="utf-8")
+    dest.write_text(text, encoding="utf-8")
+    log(f"  duong dan tuong doi dai nhat sau khi giai nen: {data['max_rel']} ky tu")
 
 
 def copy_dists(dists: dict[str, metadata.Distribution], dest: Path) -> None:
@@ -432,8 +441,46 @@ def stage() -> None:
     log("  goi cua Vintern:", ", ".join(sorted(vintern)))
 
 
+LAUNCHER = "OCR-TiengViet.exe"   # python.exe đổi tên: chữ ký số của Python Software Foundation vẫn hợp lệ
+
+# Chạy khi bấm đúp OCR-TiengViet.exe (khởi động tương tác, không có script) thì mở app OCR thay vì cửa sổ Python.
+# Nằm trong Lib\site-packages nên Python tự nạp (module sitecustomize). Có đối số (-m, -c, tên script) thì không làm gì.
+SITECUSTOMIZE = r'''"""Bam dup OCR-TiengViet.exe (khong co doi so) thi mo app OCR thay vi cua so Python."""
+import sys
+
+if sys.argv == [""]:
+    import os
+    import traceback
+
+    app_dir = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "app")
+    try:
+        os.chdir(app_dir)
+        sys.argv = [os.path.join(app_dir, "app.py")]
+        import runpy
+
+        runpy.run_path(sys.argv[0], run_name="__main__")
+    except SystemExit:
+        pass
+    except BaseException:
+        traceback.print_exc()
+        try:
+            input("\nApp bi loi. Nhan Enter de dong cua so nay...")
+        except EOFError:
+            pass
+    os._exit(0)
+'''
+PTH_LINES = ["DLLs", "Lib", "Lib\\site-packages", "app", "import site"]   # app\ = thư mục có app.py
+
+
 def make_portable(dest: Path) -> Path:
-    """Ghép build\\stage thành đúng bố cục thư mục mà bộ cài tạo ra (dùng để chạy thử).
+    r"""Ghép build\stage thành bản chạy được ngay (cũng là bố cục của file .zip):
+
+        OCR-TiengViet.exe                            python.exe đổi tên (có chữ ký số): bấm đúp là mở app
+        python311.dll, DLLs\, Lib\, python311._pth   Python và thư viện (Lib\site-packages)
+        app\                                         mã nguồn app; app\tools\tesseract, app\models\tessdata_best
+
+    Lối vào là file .exe có chữ ký chứ không phải .bat: file .zip tải từ web làm mọi file mang dấu
+    "tải từ Internet", và Smart App Control chặn bấm đúp .bat/.lnk mang dấu đó nhưng cho chạy .exe có chữ ký.
     Thư mục cũ đang bị khoá (app thử còn chạy, Explorer đang mở...) thì dùng tên khác."""
     if dest.exists():
         try:
@@ -443,13 +490,64 @@ def make_portable(dest: Path) -> Path:
 
             log(f"  [chu y] {dest} dang bi khoa - dung thu muc khac")
             dest = dest.with_name(f"{dest.name}_{time.strftime('%H%M%S')}")
-    shutil.copytree(STAGE / "app", dest)
-    shutil.copytree(STAGE / "runtime", dest / "runtime")
-    shutil.copytree(STAGE / "sp-core", dest / "runtime" / "Lib" / "site-packages", dirs_exist_ok=True)
-    shutil.copytree(STAGE / "tesseract", dest / "tools" / "tesseract")
-    shutil.copytree(STAGE / "tessdata", dest / "models" / "tessdata_best")
+    shutil.copytree(STAGE / "runtime", dest)
+    (dest / "python.exe").rename(dest / LAUNCHER)
+    (dest / "pythonw.exe").unlink(missing_ok=True)
+    ver = f"{sys.version_info.major}{sys.version_info.minor}"
+    (dest / f"python{ver}._pth").write_text("\n".join(PTH_LINES) + "\n", encoding="ascii")
+    shutil.copytree(STAGE / "sp-core", dest / "Lib" / "site-packages", dirs_exist_ok=True)
+    (dest / "Lib" / "site-packages" / "sitecustomize.py").write_text(SITECUSTOMIZE, encoding="utf-8")
+    skip = set(UNINSTALL_FILES) | {"run_app.bat", "tai_model.bat"}   # .bat bị Smart App Control chặn khi tải từ web
+    shutil.copytree(STAGE / "app", dest / "app", ignore=lambda _d, names: [n for n in names if n in skip])
+    shutil.copytree(STAGE / "tesseract", dest / "app" / "tools" / "tesseract")
+    shutil.copytree(STAGE / "tessdata", dest / "app" / "models" / "tessdata_best")
     log(f"Ban chay thu: {dest}  ({size_mb(dest):.0f} MB)")
     return dest
+
+
+ZIP_ROOT = "OCR-TiengViet"
+GUIDE = """OCR tiếng Việt – bản chạy không cần cài đặt
+=============================================
+
+1. Nếu tải file .zip này từ trình duyệt: bấm chuột phải vào file .zip -> Properties -> tick
+   «Unblock» (nếu có) -> OK, RỒI MỚI giải nén. Sau đó giải nén toàn bộ ra một thư mục bất kỳ
+   (không chạy trực tiếp trong cửa sổ .zip). Nên giải nén gần ổ đĩa (ví dụ D:\\OCR-TiengViet):
+   Windows giới hạn đường dẫn 260 ký tự, thư mục quá sâu thì không giải nén được thư viện Vintern.
+2. Bấm đúp OCR-TiengViet.exe để mở app (trình duyệt tự mở http://127.0.0.1:8686).
+   Đóng cửa sổ đen = tắt app.
+3. Dùng Tesseract (dữ liệu vie_agri – Văn bản Agribank) được ngay, không cần mạng.
+   Muốn dùng Vintern: bấm nút «Tải Vintern» trong app (khoảng 4 GB, cần mạng).
+4. Gỡ bỏ: xoá thư mục này. File Word đã xuất nằm trong app\\outputs.
+
+Không cần quyền quản trị và không ghi gì vào hệ thống.
+
+Nếu Windows báo "An Application Control policy has blocked this file" (Smart App Control):
+file đang mang dấu «tải từ Internet». Xoá thư mục đã giải nén, Unblock file .zip như bước 1 rồi
+giải nén lại. Hãy bấm đúp trực tiếp OCR-TiengViet.exe (không qua lối tắt hay file .bat).
+"""
+
+
+def make_zip() -> Path:
+    """Nén bản chạy được ngay (make_portable) thành dist\\OCR-TiengViet.zip.
+
+    Không có file .exe nào do mình tự dựng: OCR-TiengViet.exe là python.exe có chữ ký số của nhà phát hành
+    Python, nên máy bật Smart App Control vẫn chạy được mà không cần ký số bộ cài."""
+    import zipfile
+
+    DIST.mkdir(exist_ok=True)
+    out = DIST / "OCR-TiengViet.zip"
+    out.unlink(missing_ok=True)
+    src = make_portable(BUILD / "zipsrc")   # bản sạch, chưa từng chạy (không có __pycache__, uploads...)
+    log(f"\nNen {out.name} (deflate muc 9)...")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for f in sorted(p for p in src.rglob("*") if p.is_file()):
+            if "__pycache__" in f.parts or f.suffix == ".pyc":
+                continue
+            zf.write(f, f"{ZIP_ROOT}/{f.relative_to(src).as_posix()}")
+        zf.writestr(f"{ZIP_ROOT}/HUONG_DAN.txt", GUIDE.replace("\n", "\r\n").encode("utf-8-sig"))
+    shutil.rmtree(src, ignore_errors=True)
+    log(f"Da tao: {out}  ({out.stat().st_size / 1048576:.0f} MB)")
+    return out
 
 
 def find_iscc() -> Path:
@@ -474,13 +572,42 @@ def compile_setup() -> None:
 
 
 def smoke_test() -> None:
-    """Chạy thử bản portable bằng chính Python/thư viện của bộ cài (installer\\kiem_tra_ban_cai.py)."""
-    log("\nChay thu ban cai (Python + thu vien cua bo cai, khong dung .venv)...")
+    """Chạy thử bản chạy-ngay bằng chính Python/thư viện của nó (installer\\kiem_tra_ban_cai.py), rồi bấm đúp
+    OCR-TiengViet.exe (không đối số) xem app có tự mở không."""
+    import json
+    import time
+    import urllib.request
+
+    log("\nChay thu ban dong goi (Python + thu vien cua chinh no, khong dung .venv)...")
     portable = make_portable(BUILD / "portable")
-    proc = subprocess.run([str(portable / "runtime" / "python.exe"), str(Path(__file__).with_name("kiem_tra_ban_cai.py"))],
-                          cwd=str(portable))
+    exe = portable / LAUNCHER
+    proc = subprocess.run([str(exe), str(Path(__file__).with_name("kiem_tra_ban_cai.py"))], cwd=str(portable))
     if proc.returncode != 0:
-        raise SystemExit("Chay thu THAT BAI - khong bien dich bo cai. Xem loi o tren.")
+        raise SystemExit("Chay thu THAT BAI - khong tao file nen. Xem loi o tren.")
+
+    # Bấm đúp OCR-TiengViet.exe = chạy không đối số: sitecustomize phải mở app
+    port = "8697"
+    env = dict(os.environ, OCR_PORT=port, OCR_NO_BROWSER="1")
+    app = subprocess.Popen([str(exe)], cwd=str(portable), env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+    ok = False
+    try:
+        for _ in range(40):
+            time.sleep(1)
+            if app.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:  # noqa: S310
+                    ok = bool(json.load(r).get("engines"))
+                break
+            except OSError:
+                continue
+    finally:
+        app.kill()
+        app.wait()
+    log(f"  [{'OK' if ok else 'LOI'}] bam dup {LAUNCHER} (khong doi so) -> app tu mo")
+    if not ok:
+        raise SystemExit("Bam dup OCR-TiengViet.exe khong mo duoc app - khong tao file nen.")
 
 
 if __name__ == "__main__":
@@ -494,4 +621,6 @@ if __name__ == "__main__":
     elif "--portable" in args:
         make_portable(BUILD / "portable")
     if "--stage" not in args:
-        compile_setup()
+        make_zip()
+        if "--setup" in args:   # bộ cài .exe (chưa ký số nên Smart App Control chặn) – mặc định chỉ tạo .zip
+            compile_setup()

@@ -72,29 +72,49 @@ Cách dễ nhất là dùng trang web: bấm **Huấn luyện Tesseract →** �
 .venv\Scripts\python.exe finetune\ft.py check
 ```
 
-## Đóng gói thành file cài đặt
+## Đóng gói thành file nén (chạy không cần cài đặt)
 
-**Bấm đúp `tao_bo_cai.bat`** ở thư mục gốc (khoảng 1–3 phút). Script này:
+**Bấm đúp `tao_bo_cai.bat`** ở thư mục gốc (khoảng 1–2 phút) để tạo `dist\OCR-TiengViet.zip` (khoảng 96 MB). Script này:
 
 1. Xuất lại model fine-tune `vie_agri` nếu checkpoint (`finetune\work\checkpoints\vie_agri_checkpoint`) mới hơn file `models\tessdata_best\vie_agri.traineddata`. Nếu lúc đó đang huấn luyện (`lstmtraining` đang chạy), script hỏi có xuất từ checkpoint giữa chừng không; mặc định dùng bản đã xuất trước đó.
 2. Gom app, Python, thư viện, Tesseract và dữ liệu tiếng Việt vào `build\stage`.
-3. **Chạy thử** bản đó bằng chính Python và thư viện của bộ cài (`installer\kiem_tra_ban_cai.py`): OCR bằng Tesseract một ảnh PNG, một PDF và một PDF scan 300 dpi, rồi xuất Word. Thiếu gói nào (ví dụ `numpy` – chỉ có khi đã tải Vintern) thì dừng, **không** tạo Setup.
-4. Biên dịch bằng Inno Setup ra `dist\OCR-TiengViet-Setup.exe`, sau đó mở thư mục `dist`.
+3. **Chạy thử** bản đóng gói bằng chính Python và thư viện của nó (`installer\kiem_tra_ban_cai.py`): OCR bằng Tesseract một ảnh PNG, một PDF và một PDF scan 300 dpi, rồi xuất Word; sau đó bấm đúp `OCR-TiengViet.exe` (không đối số) xem app có tự mở không. Lỗi chỗ nào (ví dụ thiếu `numpy`, vốn chỉ có khi đã tải Vintern) thì dừng, **không** tạo file nén.
+4. Nén thành `dist\OCR-TiengViet.zip`, rồi mở thư mục `dist`.
 
-Chạy tay: `.venv\Scripts\python.exe installer\build_installer.py --refresh-finetune` (bỏ `--refresh-finetune` nếu không muốn xuất lại model).
+Chạy tay: `.venv\Scripts\python.exe installer\build_installer.py --refresh-finetune --test` (bỏ `--refresh-finetune` nếu không muốn xuất lại model, bỏ `--test` để bỏ qua bước chạy thử). Thêm `--setup` nếu muốn dựng thêm bộ cài `dist\OCR-TiengViet-Setup.exe` bằng Inno Setup 6 (xem mục dưới).
 
-`dist\OCR-TiengViet-Setup.exe` (khoảng 70 MB) chứa app, Python, Tesseract và dữ liệu tiếng Việt (`vie` và `vie_agri`). **Không chứa Vintern** – cả thư viện (PyTorch, transformers…) lẫn model. Muốn đóng thêm model Tesseract khác thì sửa `TESSDATA_BUNDLE` trong `installeruild_installer.py`.
+### Người dùng làm gì
 
-Để bộ cài nhẹ, script bỏ những phần app không dùng: 25 DLL của Tesseract chỉ dành cho công cụ huấn luyện (ICU, pango, cairo… 44 MB, giữ đúng các DLL mà `tesseract.exe` nạp, dò bằng gói `pefile`), bộ phân tích bố cục của PyMuPDF (50 MB), thư mục test và file `.pyi`. Nén LZMA2 từ điển 256 MB. Việc build cần mạng lần đầu (hoặc khi đổi phiên bản thư viện trong `.venv`) để hỏi PyPI / download.pytorch.org địa chỉ và sha256 của từng wheel; kết quả lưu đệm ở `installerintern_wheels.json`.
+1. Giải nén `OCR-TiengViet.zip` ra một thư mục (nên gần ổ đĩa, ví dụ `D:\OCR-TiengViet`: Windows giới hạn đường dẫn 260 ký tự). Tải từ trình duyệt thì chuột phải file `.zip` → *Properties* → tick *Unblock* → OK **trước khi** giải nén.
+2. Bấm đúp **`OCR-TiengViet.exe`**: app mở trong trình duyệt. Đóng cửa sổ đen là tắt app. Không cần quyền quản trị, không ghi gì vào hệ thống; gỡ bỏ bằng cách xoá thư mục (file Word đã xuất nằm trong `app\outputs`).
+3. Tesseract với dữ liệu `vie_agri` dùng được ngay, không cần mạng. Muốn dùng Vintern thì bấm nút **Tải Vintern** trong app (xem dưới).
 
-- Bộ cài không hỏi chọn model: cài là dùng được Tesseract ngay, **không cần mạng**. Dung lượng sau khi cài khoảng 0,25 GB.
-- Chỉ cài cho tài khoản đang dùng (vào `%LOCALAPPDATA%\Programs\OCR-TiengViet`), **không cần quyền quản trị**, không hiện hộp thoại UAC.
-- Mở app lên thì model **Tesseract** với dữ liệu **`vie_agri` – Văn bản Agribank** được chọn sẵn. Nút **⬆ Cập nhật vie_agri.traineddata…** (dưới ô *Dữ liệu huấn luyện*) cho chọn file `.traineddata` mới xuất từ phần huấn luyện (tên file nào cũng được): app chạy thử file đó với Tesseract, hợp lệ thì thay `models\tessdata_best\vie_agri.traineddata` (bản cũ giữ thành `vie_agri.traineddata.bak`) và hiện ngày giờ của bản đang dùng.
-- Máy chưa có Vintern thì app hiện nút **Tải Vintern (khoảng 4 GB)**, gồm 3 bước: tải thư viện (~240 MB, đúng các wheel ghi trong `vintern_wheels.json`, kiểm sha256), giải nén vào thư mục `vintern_libs`, tải model 3,5 GB từ Hugging Face. Có thanh tiến độ và nút *Dừng tải*; tải dở thì bấm tải tiếp, phần đã tải được giữ lại. Tải xong app tự nạp model, sau đó Vintern chạy không cần mạng. Sau khi tải, app chiếm khoảng 4,6 GB.
-- Cài im lặng: `OCR-TiengViet-Setup.exe /VERYSILENT`.
-- Gỡ cài đặt (mục **Gỡ cài đặt** trong Start menu, hoặc `go_cai_dat.bat` trong thư mục cài) xoá app và model, giữ lại thư mục `outputs` chứa các file Word đã xuất. Trên máy bật Smart App Control, trình gỡ mặc định `unins000.exe` bị chặn nên `go_cai_dat.bat` tự chuyển sang xoá trực tiếp.
-- File Setup **chưa có chữ ký số**. Windows SmartScreen có thể hiện cảnh báo "Windows protected your PC" (bấm *More info* → *Run anyway*). Máy bật Smart App Control thì xét từng file và không đoán trước được: trên máy dùng để đóng gói, bản dựng đầu tiên chạy được còn bản dựng lại ngay sau đó bị chặn. Muốn chạy chắc chắn ở mọi máy thì phải ký file bằng chứng thư ký mã (code signing).
-- Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài lại từ đầu*, Tesseract, và Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e`).
+### Vì sao là file .zip với `OCR-TiengViet.exe`, không phải bộ cài
+
+Máy bật **Smart App Control** chỉ cho chạy file có chữ ký số hợp lệ hoặc có uy tín trên đám mây của Microsoft. Bộ cài Inno Setup và trình gỡ do mình tự dựng không có chữ ký, mỗi lần dựng lại là một file mới nên không bao giờ có uy tín, và bị chặn. Tải `.zip` từ web thì mọi file giải nén ra còn mang dấu «tải từ Internet», khi đó bấm đúp `.bat` hay `.lnk` cũng bị chặn ("Dangerous file extension from the web"). Vì vậy bản `.zip` chỉ chứa các file chạy được dưới Smart App Control, và lối vào là:
+
+- `OCR-TiengViet.exe` – chính là `python.exe` của Python Software Foundation đổi tên (chữ ký số vẫn hợp lệ, đã kiểm tra bằng `Get-AuthenticodeSignature`). Khi bấm đúp không có đối số, `Lib\site-packages\sitecustomize.py` (do script build sinh ra) mở app thay vì cửa sổ Python.
+- Không có file `.bat`/`.lnk` nào ở thư mục gốc. Làm lối tắt thì chuột phải `OCR-TiengViet.exe` → *Send to* → *Desktop*; lối tắt dạng này có thể vẫn bị chặn nếu file còn mang dấu «tải từ Internet» (khi đó Unblock `.zip` rồi giải nén lại).
+- Bố cục: `OCR-TiengViet.exe`, `python311.dll`, `DLLs\`, `Lib\`, `python311._pth` (Python) và `app\` (mã nguồn; `app\tools\tesseract`, `app\models\tessdata_best`).
+
+Đã kiểm tra trên máy bật Smart App Control: giải nén vào thư mục có dấu tiếng Việt, gắn dấu «tải từ Internet» lên mọi file, bấm đúp `OCR-TiengViet.exe` → app mở, OCR bằng Tesseract, tải Vintern (thư viện → model) rồi OCR bằng Vintern đều chạy.
+
+### Nội dung và cách giảm dung lượng
+
+`dist\OCR-TiengViet.zip` chứa app, Python, Tesseract và dữ liệu tiếng Việt (`vie` và `vie_agri`). **Không chứa Vintern** – cả thư viện (PyTorch, transformers…) lẫn model. Muốn đóng thêm dữ liệu Tesseract khác thì sửa `TESSDATA_BUNDLE` trong `installer\build_installer.py`.
+
+Để file nhẹ, script bỏ những phần app không dùng: 25 DLL của Tesseract chỉ dành cho công cụ huấn luyện (ICU, pango, cairo… 44 MB, giữ đúng các DLL mà `tesseract.exe` nạp, dò bằng gói `pefile`), bộ phân tích bố cục của PyMuPDF (50 MB), thư mục test và file `.pyi`. Việc build cần mạng lần đầu (hoặc khi đổi phiên bản thư viện trong `.venv`) để hỏi PyPI / download.pytorch.org địa chỉ và sha256 của từng wheel; kết quả lưu đệm ở `installer\vintern_wheels.json`.
+
+### Trong app
+
+- Mở app lên thì model **Tesseract** với dữ liệu **`vie_agri` – Văn bản Agribank** được chọn sẵn. Nút **⬆ Cập nhật vie_agri.traineddata…** (dưới ô *Dữ liệu huấn luyện*) cho chọn file `.traineddata` mới xuất từ phần huấn luyện (tên file nào cũng được): app chạy thử file đó với Tesseract, hợp lệ thì thay `app\models\tessdata_best\vie_agri.traineddata` (bản cũ giữ thành `vie_agri.traineddata.bak`) và hiện ngày giờ của bản đang dùng.
+- Máy chưa có Vintern thì app hiện nút **Tải Vintern (khoảng 4 GB)**, gồm 3 bước: tải thư viện (~240 MB, đúng các wheel ghi trong `vintern_wheels.json`, kiểm sha256), giải nén vào `app\vintern_libs`, tải model 3,5 GB từ Hugging Face. Có thanh tiến độ và nút *Dừng tải*; tải dở thì bấm tải tiếp, phần đã tải được giữ lại. Tải xong app tự nạp model, sau đó Vintern chạy không cần mạng. Thư mục đặt app quá sâu (đường dẫn dài nhất sau giải nén vượt 259 ký tự) thì app báo ngay trước khi tải và chỉ cách chép ra gần ổ đĩa. Sau khi tải, app chiếm khoảng 4,6 GB.
+
+### Bộ cài Setup.exe (tuỳ chọn, máy không bật Smart App Control)
+
+`build_installer.py --setup` dựng thêm `dist\OCR-TiengViet-Setup.exe` (khoảng 70 MB) bằng Inno Setup 6: cài cho tài khoản đang dùng (`%LOCALAPPDATA%\Programs\OCR-TiengViet`), không cần quyền quản trị, có Start menu và trình gỡ (`go_cai_dat.bat` khi `unins000.exe` bị chặn). File này **chưa có chữ ký số**: SmartScreen có thể báo "Windows protected your PC" (bấm *More info* → *Run anyway*) và Smart App Control sẽ chặn hẳn; muốn chạy chắc chắn ở mọi máy thì phải ký bằng chứng thư ký mã (code signing). Cài im lặng: `OCR-TiengViet-Setup.exe /VERYSILENT`.
+
+Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài lại từ đầu*, Tesseract bản đầy đủ của UB Mannheim, và (chỉ khi dùng `--setup`) Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e`).
 
 ## Cấu trúc
 

@@ -1,6 +1,6 @@
 """Chạy thử bản cài (build\\portable) bằng ĐÚNG Python và thư viện của bộ cài, trước khi biên dịch Setup.
 
-    build\\portable\\runtime\\python.exe installer\\kiem_tra_ban_cai.py
+    build\\portable\\OCR-TiengViet.exe installer\\kiem_tra_ban_cai.py
 
 build_installer.py --test gọi file này. Đi qua đường xử lý thật của app (_run_job) với Tesseract cho:
 ảnh PNG, PDF chữ vector, PDF scan 300 dpi (có bước làm sạch trang scan), rồi xuất Word.
