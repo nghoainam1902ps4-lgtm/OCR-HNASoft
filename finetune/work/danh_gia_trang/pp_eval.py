@@ -14,7 +14,7 @@ raw = {}
 SEL = os.environ.get('SEL', '')
 pe.pages = {k: v for k, v in pe.pages.items() if SEL in k[0]}
 for (pdf, pno) in pe.pages:
-    with pe.pymupdf.open(str(pe.ROOT / "finetune" / pdf)) as doc:
+    with pe.pymupdf.open(str(pe.ROOT / "finetune" / pdf.replace("pdf/", "pdf_goc8/", 1))) as doc:
         pg = doc[pno - 1]
         dpi = pe.dpi_of(pg)
         pix = pg.get_pixmap(dpi=dpi, colorspace=pe.pymupdf.csRGB, alpha=False)
@@ -49,7 +49,7 @@ def run(key, v):
     if v.startswith("r") and v[1:4].isdigit():
         R, v = int(v[1:4]), v[5:]
         if dpi < 200:
-            with pe.pymupdf.open(str(pe.ROOT / "finetune" / pdf)) as doc:
+            with pe.pymupdf.open(str(pe.ROOT / "finetune" / pdf.replace("pdf/", "pdf_goc8/", 1))) as doc:
                 pix = doc[pno - 1].get_pixmap(dpi=R, colorspace=pe.pymupdf.csRGB, alpha=False)
             a, dpi = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3), R
     img, d2 = prep(a, dpi, v)

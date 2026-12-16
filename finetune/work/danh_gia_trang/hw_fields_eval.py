@@ -28,7 +28,7 @@ def extract(text):
             f"{norm_num(nd.group(1))}/{norm_num(nd.group(2))}/{nd.group(3).strip('.,;')}" if nd else "?")
 
 pages = {}
-for f in sorted((ROOT / "finetune" / "pdf").glob("*.pdf")):
+for f in sorted((ROOT / "finetune" / "pdf_goc8").glob("*.pdf")):
     key = re.match(r"\d+", f.name).group(0)
     with pymupdf.open(str(f)) as doc:
         pg = doc[0]; nat, dpi = scan_dpi(pg)

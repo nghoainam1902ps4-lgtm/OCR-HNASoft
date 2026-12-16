@@ -24,6 +24,7 @@ models/tessdata_best/*
 finetune/DATASET/
 finetune/data/
 finetune/pdf/
+finetune/pdf_goc8/
 finetune/trash/
 finetune/langdata/
 finetune/work/*
@@ -36,3 +37,6 @@ finetune/work/danh_gia_trang/*
 *.log
 Thumbs.db
 desktop.ini
+
+# VietOCR (bo doc thu hai de gan nhan du lieu chu in)
+finetune/vietocr_libs/

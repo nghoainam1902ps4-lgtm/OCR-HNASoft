@@ -84,7 +84,7 @@ if __name__ == "__main__":
     models = sys.argv[1:]
     render = {}
     for (pdf, pno) in pages:
-        with pymupdf.open(str(ROOT / "finetune" / pdf)) as doc:
+        with pymupdf.open(str(ROOT / "finetune" / pdf.replace("pdf/", "pdf_goc8/", 1))) as doc:
             pg = doc[pno - 1]
             dpi = dpi_of(pg)
             pix = pg.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
