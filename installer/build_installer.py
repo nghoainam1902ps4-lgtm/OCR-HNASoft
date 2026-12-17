@@ -45,6 +45,7 @@ ISS = Path(__file__).with_name("ocr_tieng_viet.iss")
 
 APP_FILES = [
     "app.py", "docx_export.py", "download_model.py", "ocr_engine.py", "tesseract_engine.py", "vintern_libs.py",
+    "nd30_docx.py",                            # xuất Word theo thể thức Nghị định 30
     "spell_correct.py", "chinhta_worker.py",   # sửa chính tả (ChinhtaAI không kèm; thiếu thì tuỳ chọn bị tắt)
     "run_app.bat", "tai_model.bat", "README.md", "requirements.txt",
 ]

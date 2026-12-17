@@ -34,6 +34,7 @@ import spell_correct
 import tesseract_engine
 import vintern_libs
 from docx_export import build_docx
+from nd30_docx import PageInput, build_docx_nd30
 from download_model import MODEL_DIR as VINTERN_DIR
 from download_model import vintern_complete
 
@@ -122,6 +123,7 @@ class Page:
     truncated: bool = False   # chạm giới hạn token => có thể thiếu phần cuối trang
     careful: bool = False     # đã đọc kỹ (đọc nhiều lần rồi bỏ phiếu)
     model: str = ""           # model Tesseract thật sự dùng cho trang (có thể là bản cho quét thô)
+    layout: Optional[dict] = None   # vị trí các dòng chữ (Tesseract) – để xuất Word theo thể thức NĐ 30
     confidence: float = 0.0   # độ tin cậy trung bình Tesseract báo cho lần đọc đầu (0 = không đo)
     scan_dpi: int = 0         # độ phân giải gốc nếu trang PDF là ảnh scan
     stage: str = ""           # bước đang chạy trong trang (vd "spell" = đang sửa chính tả)
@@ -351,11 +353,11 @@ def _run_job(job: Job):
                 first = None
                 if mode != "on":
                     first = tesseract_engine.ocr_result(ocr_image, dpi=ocr_dpi, **ocr_opts)
-                    page.text, page.confidence = first.text, first.confidence
+                    page.text, page.confidence, page.layout = first.text, first.confidence, first.layout
                 if mode == "on" or (mode == "auto" and tesseract_engine.needs_careful(first)):
                     page.stage = "careful"
                     page.careful = True
-                    page.text, doubts = tesseract_engine.ocr_careful(
+                    page.text, doubts, page.layout = tesseract_engine.ocr_careful(
                         ocr_image, dpi=ocr_dpi, line_height=first.line_height if first else 0.0, **ocr_opts)
                     page.stage = ""
                 ocr_text = page.text
@@ -773,13 +775,24 @@ def preview(job_id: str, idx: int):
 
 
 @app.get("/api/jobs/{job_id}/docx")
-def download_docx(job_id: str):
+def download_docx(job_id: str, kieu: str = ""):
+    """kieu=nd30: file Word căn chỉnh theo thể thức Nghị định 30 (dựng khi tải, lưu cạnh file thường)."""
     job = _get_job(job_id)
     if not job.docx_path or not job.docx_path.exists():
         raise HTTPException(404, "Chưa có file Word.")
+    path = job.docx_path
+    if kieu == "nd30":
+        path = path.with_name(path.stem + "_ND30.docx")
+        if not path.exists():
+            pages = [PageInput(spell_correct.mark(p.text, p.fixes) if p.fixes else p.text, p.layout)
+                     for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
+            try:
+                build_docx_nd30(pages, path)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(500, f"Không căn chỉnh được theo thể thức: {exc}") from exc
     return FileResponse(
-        job.docx_path,
-        filename=job.docx_path.name,
+        path,
+        filename=path.name,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
 

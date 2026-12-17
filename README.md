@@ -62,6 +62,33 @@ Kết quả lần đo gần nhất: [benchmark/KET_QUA.md](benchmark/KET_QUA.md)
 
 Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đáp án gõ tay) vào `benchmark\data\` rồi chạy lại lệnh trên.
 
+## Word căn chỉnh theo Nghị định 30
+
+Với Tesseract, cạnh nút **Tải file Word (.docx)** có nút **Word căn chỉnh theo NĐ 30**: cùng nội dung, nhưng trình bày
+theo thể thức văn bản hành chính của Nghị định 30/2020/NĐ-CP (cùng các thông số add-in Word VBTM dùng khi
+«Chuẩn hoá toàn văn bản»):
+
+- A4, lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman; nội dung cỡ 14, căn đều, thụt đầu dòng 10 mm,
+  cách đoạn 6 pt, giãn dòng 1,15; số trang giữa đầu trang, bỏ ở trang đầu, mỗi văn bản đánh lại từ 1.
+- **Khối tiêu đề** dựng lại thành bảng không viền: tên cơ quan (cơ quan cấp trên chữ thường cỡ 12, cơ quan ban hành
+  in đậm, đường kẻ ngắn bên dưới) | quốc hiệu đậm, tiêu ngữ đậm gạch chân; số/ký hiệu, trích yếu «V/v» | địa danh,
+  ngày tháng in nghiêng. Chữ trên dấu «CÔNG VĂN ĐẾN» và ghi chú tay phía trên được tách ra một dòng chữ nhỏ ở đầu trang.
+- Tên loại văn bản và trích yếu in đậm giữa trang, đường kẻ ngắn bên dưới; thẩm quyền ban hành của quyết định
+  (vd «BAN THƯỜNG VỤ …») đậm giữa trang; «Kính gửi» giữa trang; căn cứ, «Xét đề nghị» in nghiêng; Chương, Mục giữa
+  trang đậm; Điều, mục La Mã in đậm.
+- **Khối chữ ký** thành bảng không viền: «Nơi nhận:» (12, đậm nghiêng) và các dòng nơi nhận (11) | quyền hạn, chức vụ
+  (đậm), khoảng trống để ký, họ tên (đậm); không bị tách sang hai trang. Văn bản nhiều trang được nối liền (đoạn bị ngắt giữa
+  hai trang nối lại, bỏ số trang cũ); phụ lục sau chữ ký sang trang mới.
+
+**Chỉ định dạng, không sửa chữ.** Khối tiêu đề và khối chữ ký được tách cột theo VỊ TRÍ chữ trên trang mà Tesseract trả
+về (văn bản OCR đã nối dòng thì hai cột trộn vào nhau), nên chữ trong hai khối này lấy từ lần đọc OCR, chưa qua sửa
+chính tả. Bảng biểu vẫn ra thành dòng chữ như file thường; mẫu đơn, bảng kê nên dùng file thường.
+
+Thử ngày 17/12/2026 trên 24 văn bản (20 văn bản công đoàn, hành chính 150 dpi và 4 văn bản Agribank 300 dpi), chuyển
+sang PDF bằng Word rồi so bằng mắt với bản gốc: khối tiêu đề đặt đúng cột ở cả 24 (vài văn bản còn ký tự rác do chữ
+viết tay, con dấu đè chữ); khối chữ ký nhận ra ở cả 24, nhưng 5 văn bản thiếu cột người ký và 2 văn bản thiếu họ tên
+vì Tesseract không đọc được chữ bị chữ ký, con dấu đè; 2 văn bản lẫn chữ trong con dấu vào dòng chức vụ.
+
 ## Sửa chính tả sau OCR (thử nghiệm)
 
 Tuỳ chọn **Sửa chính tả bằng AI (ChinhtaAI)** trong phần Tesseract chạy thêm một bước sau OCR: bộ soát chính tả
@@ -238,6 +265,7 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `dictionaries/` | Từ điển nghiệp vụ cho bước sửa chính tả (`agribank.txt`) |
 | `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
+| `nd30_docx.py` | Xuất .docx theo thể thức Nghị định 30 (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
 | `static/index.html` | Giao diện |
 | `download_model.py` | Tải model về `models/` (model đã đủ file thì bỏ qua, không dùng mạng): `download_model.py vintern`, `download_model.py tesseract`, hoặc không ghi gì để tải cả hai |
 | `run_app.bat`, `tai_model.bat` | Mở app / tải model (bấm đúp) |

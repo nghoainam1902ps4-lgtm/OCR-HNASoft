@@ -191,6 +191,7 @@
       <div class="statusline"><span id="jobDetail"></span><span id="jobTime"></span></div>
       <div class="actions">
         <a id="downloadBtn" class="btn word" style="display:none">⬇ Tải file Word (.docx)</a>
+        <a id="downloadNd30Btn" class="btn word" style="display:none" title="Khổ A4, lề, phông chữ, cỡ chữ theo Nghị định 30/2020/NĐ-CP; khối tiêu đề (cơ quan – quốc hiệu, số – ngày tháng) và khối chữ ký (nơi nhận – người ký) dựng lại thành bảng không viền. Chỉ định dạng, không sửa chữ. Hợp với văn bản hành chính; bảng biểu, mẫu đơn nên dùng file thường.">⬇ Word căn chỉnh theo NĐ 30</a>
         <button id="cancelBtn" class="btn ghost" style="display:none">Dừng</button>
         <span id="savedAt" class="hint"></span>
       </div>
@@ -488,8 +489,11 @@ function renderJob(job) {
   if (job.has_docx) {
     dl.style.display = "inline-flex";
     dl.href = `/api/jobs/${job.id}/docx`;
+    const nd = $("downloadNd30Btn");
+    nd.href = `/api/jobs/${job.id}/docx?kieu=nd30`;
+    nd.style.display = job.engine === "tesseract" ? "inline-flex" : "none";
     $("savedAt").textContent = "Đã lưu sẵn tại thư mục outputs\\" + job.docx_name;
-  } else { dl.style.display = "none"; $("savedAt").textContent = ""; }
+  } else { dl.style.display = "none"; $("downloadNd30Btn").style.display = "none"; $("savedAt").textContent = ""; }
   $("jobMsg").innerHTML = job.error ? `<div class="msg err">${esc(job.error)}</div>`
     : job.status === "cancelled" && job.has_docx ? `<div class="msg info">Đã dừng giữa chừng – file Word chứa phần đã nhận dạng được.</div>` : "";
 

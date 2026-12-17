@@ -58,15 +58,24 @@ def main() -> int:
         app._run_job(job)
         p = job.pages[0]
         ok = job.status == "done" and len(p.text.strip()) > 50 and job.docx_path and job.docx_path.is_file()
+        nd30 = None
+        if ok:   # file Word căn chỉnh theo Nghị định 30 (nút thứ hai trong app)
+            try:
+                nd30 = app.build_docx_nd30([app.PageInput(p.text, p.layout)],
+                                           job.docx_path.with_name(job.docx_path.stem + "_ND30.docx"))
+            except Exception as exc:  # noqa: BLE001
+                ok, job.error = False, f"Word NĐ 30 loi: {exc}"
         if label.startswith("PDF scan") and p.scan_dpi < 200:
             ok = False
             job.error = (job.error or "") + f" (khong nhan ra trang scan: scan_dpi={p.scan_dpi})"
         print(f"  [{'OK' if ok else 'LOI'}] {label}: {time.time() - t:.1f}s, {len(p.text)} ky tu"
               + (f", scan {p.scan_dpi} dpi" if p.scan_dpi else "") + f", model {p.model}"
-            + (", doc ky" if p.careful else "") + (f" - {job.error}" if not ok else ""))
+            + (", doc ky" if p.careful else "") + (", Word ND30 co" if nd30 else "") + (f" - {job.error}" if not ok else ""))
         failed += not ok
         if job.docx_path:
             job.docx_path.unlink(missing_ok=True)
+        if nd30:
+            nd30.unlink(missing_ok=True)
     shutil.rmtree(app.UPLOAD_DIR, ignore_errors=True)
     print(f"  Vintern: {'co thu vien' if app.VINTERN_LIBS else 'chua tai (dung - ban cai khong kem)'}"
           f", nut tai: {'co' if app._vintern_downloadable() else 'KHONG'}")

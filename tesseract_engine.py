@@ -220,6 +220,7 @@ class OcrResult:
     text: str
     confidence: float      # độ tin cậy trung bình (0–100) của các từ có chữ cái; 0 nếu trang không có chữ
     line_height: float     # chiều cao dòng trung vị (điểm ảnh); 0 nếu không có dòng
+    layout: Optional[dict] = None   # vị trí các dòng chữ (xem _layout_from_tsv)
 
 
 def _text_from_tsv(rows: list[list[str]]) -> str:
@@ -236,6 +237,23 @@ def _text_from_tsv(rows: list[list[str]]) -> str:
         out.append(c[11].strip())
         prev = line
     return "".join(out)
+
+
+def _layout_from_tsv(rows: list[list[str]], size: tuple[int, int]) -> dict:
+    """Vị trí các dòng chữ trên trang (điểm ảnh của ảnh đã đưa vào Tesseract), theo thứ tự Tesseract đọc:
+    {"width", "height", "lines": [{"top", "bottom", "words": [[trái, phải, chữ], ...]}]}.
+    Dùng để tách khối tiêu đề / khối chữ ký hai cột khi xuất Word theo thể thức (nd30_docx.py)."""
+    lines: dict[tuple, dict] = {}
+    for c in rows:
+        key = tuple(c[1:5])
+        if c[0] == "4":
+            top, h = int(c[7]), int(c[9])
+            lines.setdefault(key, {"words": []}).update(top=top, bottom=top + h)
+        elif c[0] == "5" and c[11].strip():
+            left, w = int(c[6]), int(c[8])
+            lines.setdefault(key, {"words": []})["words"].append([left, left + w, c[11].strip()])
+    out = [v for v in lines.values() if v["words"] and "top" in v]
+    return {"width": size[0], "height": size[1], "lines": out}
 
 
 def ocr_result(
@@ -283,6 +301,7 @@ def ocr_result(
         text=reflow(text) if join_lines else text,
         confidence=sum(confs) / len(confs) if confs else 0.0,
         line_height=float(heights[len(heights) // 2]) if heights else 0.0,
+        layout=_layout_from_tsv(rows, image.size),
     )
 
 
@@ -374,11 +393,11 @@ def _vote(text: str, others: list[str]) -> tuple[str, list[tuple[int, int, str]]
 def ocr_careful(
     image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG,
     line_height: float = 0.0,
-) -> tuple[str, list[tuple[int, int, str]]]:
+) -> tuple[str, list[tuple[int, int, str]], Optional[dict]]:
     """Đọc trang quét thô bốn lần (bản xoá kẻ dọc + ba bản làm mờ / phóng to) rồi bỏ phiếu từng từ.
 
     Ở 150 dpi đen trắng, dấu mũ chỉ còn vài điểm ảnh nên mô hình hay đọc thừa dấu (Trâm→Trầm, tôi→tối);
-    mỗi cách xử lý ảnh sai ở chỗ khác nhau. Trả về (văn bản, chỗ các lần đọc không khớp nhau)."""
+    mỗi cách xử lý ảnh sai ở chỗ khác nhau. Trả về (văn bản, chỗ các lần đọc không khớp nhau, vị trí các dòng chữ của lần đọc chính)."""
     from PIL import ImageFilter
 
     gray = image.convert("L")
@@ -396,8 +415,10 @@ def ocr_careful(
         (scaled(gray.filter(ImageFilter.GaussianBlur(1)), 2), scale(2)),
     ]
     with ThreadPoolExecutor(len(runs)) as pool:
-        texts = list(pool.map(lambda r: unicodedata.normalize("NFC", ocr(r[0], psm, r[1], join_lines, lang)), runs))
-    return _vote(texts[0], texts[1:])
+        results = list(pool.map(lambda r: ocr_result(r[0], psm, r[1], join_lines, lang), runs))
+    texts = [unicodedata.normalize("NFC", r.text) for r in results]
+    text, doubts = _vote(texts[0], texts[1:])
+    return text, doubts, results[0].layout
 
 
 def _ssl_context():
