@@ -78,6 +78,23 @@
   .dlbox .btn { padding: 7px 12px; }
   .agri-update { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .agri-update .btn { padding: 6px 10px; font-size: 13px; }
+  dialog#dictDlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(560px, 94vw); color: var(--text); }
+  dialog#dictDlg::backdrop { background: rgba(20, 30, 45, .35); }
+  .dict-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .dict-head h2 { margin: 0; font-size: 16px; }
+  .dict-head button { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+  .dict-body { padding: 14px 18px; }
+  .dict-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .dict-tabs button { flex: 1; padding: 8px; border: 1px solid #c6ced8; background: #fff; border-radius: 7px; font: inherit; font-size: 14px; cursor: pointer; }
+  .dict-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .dict-add { display: flex; gap: 8px; margin: 8px 0; }
+  .dict-add .btn { padding: 8px 14px; }
+  #dictList { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  #dictList li { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid #eef1f4; font-size: 14px; }
+  #dictList li:last-child { border-bottom: 0; }
+  #dictList button { border: 0; background: none; color: var(--err); cursor: pointer; font-size: 13px; }
+  .dict-empty { color: var(--muted); padding: 16px; text-align: center; font-size: 13.5px; }
+  body.has-dict .fix-ok, body.has-dict .fix-review { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -161,6 +178,7 @@
     </select>
     <div class="hint">Tự động: đọc một lần, trang nào độ tin cậy thấp (bản quét mờ, đen trắng thô, có dấu chìm) thì đọc thêm và tô vàng chỗ các lần đọc không khớp nhau. Trang đó chậm hơn khoảng 2 lần.</div>
     <label class="check" style="margin-top:10px"><input id="spellFix" type="checkbox"> Sửa chính tả bằng AI (ChinhtaAI)</label>
+    <div id="dictLink" style="display:none; margin-top:6px"><a href="#" id="openDict" class="hint" style="color:var(--accent-d); font-weight:600">📖 Quản lý từ điển</a> <span id="dictCount" class="hint"></span></div>
     <div id="spellNote" class="hint">Tự sửa lỗi chắc chắn (tô xanh), đánh dấu chỗ nghi ngờ (tô vàng) để bạn xem lại. Lần đầu mất khoảng 30–60 giây để nạp mô hình.</div>
     </div>
 
@@ -201,6 +219,17 @@
   </section>
 </main>
 
+<dialog id="dictDlg">
+  <div class="dict-head"><h2>📖 Quản lý từ điển</h2><button type="button" id="dictClose" title="Đóng">×</button></div>
+  <div class="dict-body">
+    <div class="dict-tabs"><button type="button" data-k="dung" class="on">Từ đúng <span id="nDung"></span></button><button type="button" data-k="sai">Từ sai <span id="nSai"></span></button></div>
+    <div id="dictGuide" class="hint"></div>
+    <div class="dict-add"><input type="text" id="dictWord" placeholder="Nhập từ hoặc cụm từ" maxlength="200"><button type="button" class="btn ghost" id="dictAdd">Thêm</button></div>
+    <input type="text" id="dictSearch" placeholder="Tìm trong danh sách…">
+    <ul id="dictList"></ul>
+    <div id="dictMsg" class="hint" style="margin-top:8px"></div>
+  </div>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 let files = [];
@@ -240,6 +269,10 @@ async function refreshStatus() {
     $("ftLink").style.display = s.finetune ? "" : "none";
     const tessOk = engines.some((e) => e.id === "tesseract" && e.available);
     renderDownload(s.vintern_download);
+    const dictOk = !!(s.dictionary && s.dictionary.available);
+    $("dictLink").style.display = dictOk ? "" : "none";
+    document.body.classList.toggle("has-dict", dictOk);
+    if (dictOk && s.dictionary.main_count) $("dictCount").textContent = `(từ điển chính ${s.dictionary.main_count.toLocaleString("vi-VN")} từ)`;
     const sp = s.spell || {};
     $("spellFix").disabled = !sp.available;
     if (!sp.available) { $("spellFix").checked = false; $("spellNote").textContent = sp.note || "Chưa có bộ sửa chính tả."; }
@@ -459,7 +492,7 @@ function highlightFixes(text, fixes) {
     if (f.start < cur) continue;
     const tip = f.applied ? `OCR đọc: «${f.wrong}» – đã sửa thành «${f.right}»` : f.category === "ocr" ? `Đọc không chắc, lần đọc khác ra: «${f.right}»` : `Có thể là: «${f.right}»`;
     html += esc(text.slice(cur, f.start))
-      + `<span class="${f.applied ? "fix-ok" : "fix-review"}" title="${esc(tip)}">${esc(text.slice(f.start, f.end))}</span>`;
+      + `<span class="${f.applied ? "fix-ok" : "fix-review"}" data-wrong="${esc(f.wrong)}" title="${esc(tip)}">${esc(text.slice(f.start, f.end))}</span>`;
     cur = f.end;
   }
   return html + esc(text.slice(cur));
@@ -535,6 +568,67 @@ function renderJob(job) {
     }
   });
 }
+
+// ---------- từ điển (bản .NET): từ đúng tudung.txt, từ sai tusai.txt – như "Quản lý từ điển AI" của VBTM ----------
+let dictKind = "dung", dictData = { dung: [], sai: [] };
+const DICT_GUIDE = {
+  dung: "Từ đúng luôn được giữ nguyên: không bị sửa, không bị tô vàng (tên riêng, thuật ngữ, từ địa phương…).",
+  sai: "Từ sai luôn bị tô vàng để xem lại. Viết «từ sai => từ đúng» (vd: «tổ chưc => tổ chức») để app tự sửa.",
+};
+function renderDict() {
+  document.querySelectorAll(".dict-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === dictKind));
+  $("nDung").textContent = `(${dictData.dung.length})`;
+  $("nSai").textContent = `(${dictData.sai.length})`;
+  $("dictGuide").textContent = DICT_GUIDE[dictKind];
+  $("dictWord").placeholder = dictKind === "sai" ? "từ sai  hoặc  từ sai => từ đúng" : "Nhập từ hoặc cụm từ đúng";
+  const q = $("dictSearch").value.trim().toLowerCase();
+  const items = dictData[dictKind].filter((w) => !q || w.toLowerCase().includes(q));
+  $("dictList").innerHTML = items.length
+    ? items.map((w) => `<li><span>${esc(w)}</span><button type="button" data-w="${esc(w)}">Xoá</button></li>`).join("")
+    : `<li class="dict-empty">${q ? "Không có từ nào khớp." : "Chưa có từ nào."}</li>`;
+}
+async function dictCall(body) {
+  const r = await fetch("/api/tu-dien", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  dictData = { dung: d.dung || [], sai: d.sai || [] };
+  return d;
+}
+async function openDict(kind, word) {
+  dictKind = kind || dictKind;
+  $("dictMsg").textContent = "";
+  $("dictWord").value = word || "";
+  $("dictSearch").value = "";
+  try { await dictCall(); } catch (e) { $("dictMsg").textContent = "Không đọc được từ điển: " + e.message; }
+  renderDict();
+  if (!$("dictDlg").open) $("dictDlg").showModal();
+  $("dictWord").focus();
+}
+async function dictEdit(word, remove) {
+  try {
+    const d = await dictCall({ loai: dictKind, tu: word, xoa: !!remove });
+    $("dictMsg").textContent = !d.changed ? (remove ? "Không có từ này." : "Từ này đã có.")
+      : (remove ? `Đã xoá «${word}».` : `Đã thêm «${word}».`) + " Áp dụng từ lần sửa chính tả sau.";
+    if (!remove) $("dictWord").value = "";
+  } catch (e) { $("dictMsg").textContent = "Lỗi: " + e.message; }
+  renderDict();
+}
+$("openDict").addEventListener("click", (e) => { e.preventDefault(); openDict(); });
+$("dictClose").addEventListener("click", () => $("dictDlg").close());
+document.querySelectorAll(".dict-tabs button").forEach((b) => b.addEventListener("click", () => { dictKind = b.dataset.k; $("dictMsg").textContent = ""; renderDict(); }));
+$("dictSearch").addEventListener("input", renderDict);
+$("dictAdd").addEventListener("click", () => { const w = $("dictWord").value.trim(); if (w) dictEdit(w, false); });
+$("dictWord").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("dictAdd").click(); } });
+$("dictList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-w]");
+  if (b && confirm(`Xoá «${b.dataset.w}» khỏi danh sách ${dictKind === "sai" ? "từ sai" : "từ đúng"}?`)) dictEdit(b.dataset.w, true);
+});
+// Bấm vào chỗ tô xanh / vàng trong kết quả: mở từ điển với từ OCR gốc, sẵn sàng thêm vào «Từ đúng».
+$("results").addEventListener("click", (e) => {
+  if (!document.body.classList.contains("has-dict")) return;
+  const sp = e.target.closest(".fix-ok, .fix-review");
+  if (sp && sp.dataset.wrong) openDict("dung", sp.dataset.wrong);
+});
 </script>
 </body>
 </html>

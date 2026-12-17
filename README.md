@@ -208,6 +208,72 @@ Cách dễ nhất là dùng trang web: bấm **Huấn luyện Tesseract →** �
 .venv\Scripts\python.exe finetune\ft.py check
 ```
 
+## Bản .NET Framework (tuỳ chọn, không cần Python)
+
+Ngoài bản Python (`dist\OCR-TiengViet.zip`, đủ tính năng), có bản C# cho .NET Framework 4.7.2 trở lên:
+`dist\OCR-TiengViet-NET.zip` (147 MB, không kèm và không gọi Python). Người dùng tải **một trong hai**; giao diện web
+giống nhau (bản .NET mở ở cổng 8687 để chạy song song được với bản Python ở 8686).
+
+| | Bản Python | Bản .NET |
+|---|---|---|
+| Tesseract, tự chọn `vie_agri`/`vie_agri150`, tự đọc kỹ | có | có (cùng luật, cùng ngưỡng) |
+| Sửa chính tả | ChinhtaAI của VBTM (chép thư mục vào `tools\ChinhtaAI`) | mô hình ProtonX chạy trong app (ONNX Runtime), kèm sẵn |
+| Từ điển nghiệp vụ `dictionaries\` | có | có |
+| Từ điển tiếng Việt của VBTM (79.000 từ) + từ đúng / từ sai của người dùng, quản lý trên giao diện | dùng qua ChinhtaAI | có (`dotnet\tu_dien\`) |
+| Word thường, Word căn chỉnh NĐ 30 | có | có |
+| Vintern, trang huấn luyện Tesseract | có | không |
+| Đọc PDF | PyMuPDF | PDFium (`dotnet\native\pdfium.dll`, bản chromium/8206 của bblanchon/pdfium-binaries) |
+| Ảnh WEBP | có | không (PDF, PNG, JPG, BMP, TIFF) |
+| Cần | Python đóng kèm | Windows 10 (1803+) / 11 64-bit: có sẵn .NET Framework 4.7.2+; thư viện Visual C++ 2022 kèm trong gói |
+
+Mã nguồn: `dotnet\OcrCore` (thư viện; ứng dụng C# .NET 4.7.2 khác tham chiếu được `OcrCore.dll`) và `dotnet\OcrApp`
+(máy chủ web + dòng lệnh `OCR-TiengViet.exe --ocr file.pdf --chinh-ta --nd30 ket_qua.docx`). Dựng gói:
+`.venv\Scripts\python.exe installer\build_dotnet.py` (cần .NET SDK, Visual Studio 2022 / Build Tools để lấy thư viện
+Visual C++ được phép phân phối kèm, và mô hình `models\protonx`; biên dịch, gom file, chạy thử dòng lệnh và giao diện
+web – có sửa chính tả – rồi mới nén).
+
+### Sửa chính tả ProtonX trong bản .NET
+
+- Mô hình: [protonx-models/protonx-tc-v1.4](https://huggingface.co/protonx-models/protonx-tc-v1.4) (T5, 62,5 triệu
+  tham số), **giấy phép ProtonX v1.4-NC: chỉ dùng phi thương mại** (`models\protonx\LICENSE.md`). Chuyển sang ONNX int8
+  (~95 MB) bằng `installer\protonx_onnx.py`; `models\protonx\` không đưa lên kho (dựng lại bằng kịch bản này).
+- Viết lại bằng C#: bộ tách từ (`T5Tokenizer.cs`, cùng bảng chuẩn hoá SentencePiece), giải mã tham lam
+  (`T5Onnx.cs`), các luật sau mô hình của ProtonX – giữ tên riêng / số, cụm cố định, ngày tháng bằng chữ
+  (`ProtonxRules.cs`, chép từ `phrase_rules.py`, mã MIT). Bản float32 cho kết quả **giống hệt** pipeline Python của
+  ProtonX trên 353 dòng thử (từng token, từng câu).
+- Dòng dài được chia thành đoạn ≤ 40 từ (mô hình chỉ viết ra tối đa 128 token). So bản OCR với câu mô hình viết lại:
+  khác dấu → tự sửa (trong tên riêng thì tô vàng); khác chữ → tự sửa khi từ OCR không phải âm tiết tiếng Việt và lệch
+  1–2 chữ (`1ý` → `lý`, `llội` → `Hội`), còn lại tô vàng; thêm/bớt từ, số, chữ viết tắt, tiếng nước ngoài, thuật ngữ
+  trong từ điển nghiệp vụ: không đụng tới.
+- Từ điển (như VBTM, thư mục `tu_dien\`): `tudien.txt` (từ điển chính của VBTM, ~79.000 từ), `tudung.txt` (từ đúng:
+  không bao giờ sửa / tô vàng), `tusai.txt` (từ sai: luôn tô vàng; viết `từ sai => từ đúng` thì tự sửa). Từ điển dùng để:
+  không đổi một từ đúng thành từ không có trong từ điển; tự sửa khi từ mới ghép với từ bên cạnh thành từ có trong từ điển
+  (`thi xã` → `thị xã`, `Chính phù` → `Chính phủ`); khi cả từ OCR lẫn từ mới đều đúng mà không từ ghép nào phân xử
+  (`gói` / `gối`, `rao` / `rào`) thì chỉ tô vàng; gợi ý từ gần nhất (tô vàng) cho từ không có trong từ điển mà mô hình
+  để nguyên. Quản lý trên giao diện: «📖 Quản lý từ điển» (dưới ô sửa chính tả), hoặc bấm vào chữ tô xanh / vàng trong
+  kết quả để thêm từ OCR gốc vào «Từ đúng».
+- Kết quả (17/12/2026, 29 trang có đáp án, số từ sai – càng ít càng tốt):
+
+| | 14 ảnh mẫu | 8 trang Agribank (dùng để chọn luật) | 7 trang Agribank (kiểm chứng) |
+|---|---|---|---|
+| OCR (bản .NET) | 39 | 155 | 91 |
+| + ChinhtaAI (bản Python) | 31 | 146 | 83 |
+| + ProtonX, chưa có từ điển | 30 | 144 | 77 |
+| + ProtonX + từ điển VBTM (bản .NET hiện tại) | **25** | 145 | 79 |
+
+  Có từ điển: tổng số từ sai gần như không đổi (249 so với 251) nhưng chỗ tự sửa **sai** giảm từ 5 xuống 1 – các chỗ
+  phân vân chuyển sang tô vàng. Tự sửa 52 chỗ: 42 chỗ chắc chắn đúng, 1 chỗ sai (tên riêng «Thy» → «Thụy»), 9 chỗ không
+  đối chiếu được với đáp án. Tốc độ khoảng 1 giây mỗi trang, nạp mô hình dưới 1 giây.
+
+So với bản Python ở phần OCR (cùng 15 trang PDF và 14 ảnh có đáp án, không sửa chính tả):
+
+- 14 ảnh: văn bản **giống hệt** từng ký tự (cùng cách xử lý ảnh, cùng tesseract.exe; phần bỏ phiếu đọc kỹ chép đúng
+  thuật toán `difflib`).
+- 15 trang PDF: 4 trang giống hệt, các trang khác lệch vài từ vì PDFium và PyMuPDF thu nhỏ ảnh quét (thường lớn hơn trang
+  1 điểm ảnh) theo cách khác nhau. Tổng số từ sai so với đáp án: Python 232, .NET 246 (7 trang kiểm chứng: 92 và 91;
+  8 trang dùng để chọn: 140 và 155). Đã thử lấy thẳng ảnh quét gốc hoặc tắt làm mịn ảnh: không tốt hơn.
+- Word NĐ 30 (xem bằng Word): bố cục giống bản Python.
+
 ## Đóng gói thành file nén (chạy không cần cài đặt)
 
 **Bấm đúp `tao_bo_cai.bat`** ở thư mục gốc (khoảng 1–2 phút) để tạo `dist\OCR-TiengViet.zip` (khoảng 96 MB). Script này:

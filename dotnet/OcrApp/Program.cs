@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Text;
+
+namespace OcrTiengViet.App
+{
+    static class Program
+    {
+        /// <summary>Kiểm tra mô hình sửa câu: mỗi dòng của tệp vào thành một mục JSON (token, kết quả mô hình, sau luật).</summary>
+        static int SuaCau(string input, string output)
+        {
+            var lines = File.ReadAllText(input, Encoding.UTF8).Replace("\r\n", "\n").Split('\n').ToList();
+            if (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
+            var sw = Stopwatch.StartNew();
+            using (var p = new Protonx())
+            {
+                Console.Error.WriteLine("nạp mô hình: " + sw.ElapsedMilliseconds + " ms");
+                sw.Restart();
+                var raw = new List<string>();
+                var fixedLines = p.Correct(lines, raw);
+                Console.Error.WriteLine(lines.Count + " dòng: " + sw.ElapsedMilliseconds + " ms");
+                var items = new List<object>();
+                for (int i = 0; i < lines.Count; i++)
+                    items.Add(new Dictionary<string, object>
+                    {
+                        { "ids", p.Tokenizer.Encode(Protonx.Prefix + lines[i].Trim(), Protonx.MaxSourceTokens).Select(x => (object)(double)x).ToList() },
+                        { "raw", raw[i] },
+                        { "fixed", fixedLines[i] },
+                    });
+                File.WriteAllText(output, Json.Serialize(items), new UTF8Encoding(false));
+            }
+            return 0;
+        }
+
+        /// <summary>Sửa chính tả các tệp văn bản (UTF-8), ghi &lt;thư mục ra&gt;\&lt;tên&gt;.json gồm văn bản đã sửa và các chỗ sửa.</summary>
+        static int ChinhTaTep(string outDir, List<string> files)
+        {
+            Directory.CreateDirectory(outDir);
+            var sw = Stopwatch.StartNew();
+            foreach (string f in files)
+            {
+                string text = File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n");
+                List<Fix> fixes;
+                string fixedText = SpellCorrector.CorrectText(text, out fixes);
+                var item = new Dictionary<string, object> { { "text", fixedText }, { "fixes", fixes.Select(x => (object)x.ToDict()).ToList() } };
+                File.WriteAllText(Path.Combine(outDir, Path.GetFileNameWithoutExtension(f) + ".json"), Json.Serialize(item), new UTF8Encoding(false));
+            }
+            Console.Error.WriteLine(files.Count + " tệp: " + sw.ElapsedMilliseconds + " ms");
+            SpellCorrector.Shutdown();
+            return 0;
+        }
+
+        static int Main(string[] args)
+        {
+            try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
+            TesseractEngine.BaseDir = AppDomain.CurrentDomain.BaseDirectory;
+            if (args.Length > 0 && args[0] == "--ocr") return Cli(args.Skip(1).ToList());
+            if (args.Length > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "/?")) { Help(); return 0; }
+            if (args.Length >= 3 && args[0] == "--sua-cau") return SuaCau(args[1], args[2]);
+            if (args.Length >= 3 && args[0] == "--chinh-ta-tep") return ChinhTaTep(args[1], args.Skip(2).ToList());
+
+            int port;
+            if (!int.TryParse(Environment.GetEnvironmentVariable("OCR_PORT"), out port)) port = 8687;
+            string url = "http://127.0.0.1:" + port;
+            if (PortInUse(port))
+            {
+                Console.WriteLine("\n  Cong " + port + " dang duoc dung - co the app da chay san. Mo " + url + "\n");
+                OpenBrowser(url);
+                return 0;
+            }
+            var server = new Server(port, TesseractEngine.BaseDir);
+            Console.WriteLine("\n  App OCR tieng Viet (.NET) dang chay tai: " + url + "\n  (Dong cua so nay hoac nhan Ctrl+C de tat)\n");
+            if (Environment.GetEnvironmentVariable("OCR_NO_BROWSER") != "1")
+                new System.Threading.Timer(_ => OpenBrowser(url), null, 1000, System.Threading.Timeout.Infinite);
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => SpellCorrector.Shutdown();
+            server.Run();
+            return 0;
+        }
+
+        static bool PortInUse(int port)
+        {
+            try
+            {
+                using (var c = new TcpClient())
+                {
+                    var ar = c.BeginConnect("127.0.0.1", port, null, null);
+                    return ar.AsyncWaitHandle.WaitOne(500) && c.Connected;
+                }
+            }
+            catch { return false; }
+        }
+
+        static void OpenBrowser(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
+
+        static void Help()
+        {
+            Console.WriteLine(@"OCR tiếng Việt (.NET Framework 4.7.2)
+
+  OCR-TiengViet.exe                     mở app trên trình duyệt (http://127.0.0.1:8687, đổi bằng biến OCR_PORT)
+  OCR-TiengViet.exe --ocr <file> [...]  OCR không cần giao diện:
+        --trang 1-3,5        chỉ các trang này
+        --lang vie_agri      model Tesseract (mặc định vie_agri; trang quét dưới 200 dpi tự dùng vie_agri150)
+        --doc-ky auto|on|off đọc kỹ (mặc định auto)
+        --psm 3              bố cục trang
+        --chinh-ta           sửa chính tả bằng mô hình ProtonX (models\protonx, phi thương mại)
+        --word <file.docx>   xuất Word thường
+        --nd30 <file.docx>   xuất Word căn chỉnh theo Nghị định 30
+        --json <file.json>   ghi kết quả từng trang (văn bản, model, độ tin cậy, chỗ sửa)
+     Không có --word/--nd30/--json thì in văn bản ra màn hình.
+
+  OCR-TiengViet.exe --chinh-ta-tep <thư mục ra> <a.txt> [b.txt ...]
+     Sửa chính tả các tệp văn bản UTF-8, ghi <thư mục ra>\<tên>.json (văn bản đã sửa + các chỗ sửa / cần xem).");
+        }
+
+        static int Cli(List<string> args)
+        {
+            var files = new List<string>();
+            var o = new OcrOptions();
+            string pages = "", word = null, nd30 = null, json = null;
+            for (int i = 0; i < args.Count; i++)
+            {
+                string a = args[i];
+                Func<string> next = () => i + 1 < args.Count ? args[++i] : "";
+                if (a == "--trang") pages = next();
+                else if (a == "--lang") o.Lang = next();
+                else if (a == "--doc-ky") o.Careful = next();
+                else if (a == "--psm") o.Psm = int.Parse(next());
+                else if (a == "--chinh-ta") o.Spell = true;
+                else if (a == "--word") word = next();
+                else if (a == "--nd30") nd30 = next();
+                else if (a == "--json") json = next();
+                else files.Add(a);
+            }
+            if (files.Count == 0) { Help(); return 2; }
+            var job = new OcrJob { Id = "cli", Name = Path.GetFileName(files[0]), Options = o, Dir = Path.Combine(Path.GetTempPath(), "ocr_tieng_viet_cli") };
+            Directory.CreateDirectory(job.Dir);
+            foreach (string f in files)
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant();
+                if (ext == ".pdf")
+                {
+                    int n;
+                    using (var pdf = new PdfDocument(f)) n = pdf.PageCount;
+                    foreach (int pg in OcrPipeline.ParsePageRange(pages, n))
+                        job.Pages.Add(new OcrPage { Label = Path.GetFileName(f) + " – trang " + (pg + 1) + "/" + n, Source = f, PageIndex = pg });
+                }
+                else
+                {
+                    int frames = Imaging.FrameCount(f);
+                    for (int k = 0; k < frames; k++) job.Pages.Add(new OcrPage { Label = Path.GetFileName(f), Source = f, PageIndex = k });
+                }
+            }
+            for (int i = 0; i < job.Pages.Count; i++)
+            {
+                var p = job.Pages[i];
+                OcrPipeline.ProcessPage(job, p, i);
+                p.Status = "done";
+                Console.Error.WriteLine(p.Label + ": " + p.Model + (p.Careful ? ", doc ky" : "") + ", tin cay " + p.Confidence.ToString("0.0") + ", " + p.Seconds.ToString("0.0") + " giay");
+            }
+            if (word != null) DocxExport.Build(job.Pages.Select(OcrPipeline.MarkedText), word, o.PageBreak);
+            if (nd30 != null) OcrPipeline.BuildNd30(job, nd30);
+            if (json != null)
+            {
+                var data = job.Pages.Select(p => (object)new Dictionary<string, object>
+                {
+                    { "label", p.Label }, { "page", p.PageIndex + 1 }, { "scan_dpi", p.ScanDpi }, { "model", p.Model }, { "careful", p.Careful },
+                    { "confidence", p.Confidence }, { "seconds", p.Seconds }, { "text", p.Text }, { "fixes", p.Fixes.Select(f => (object)f.ToDict()).ToList() },
+                    { "spell_error", p.SpellError },
+                }).ToList();
+                File.WriteAllText(json, Json.Serialize(data), new UTF8Encoding(false));
+            }
+            if (word == null && nd30 == null && json == null)
+                foreach (var p in job.Pages) Console.WriteLine(p.Text + "\n");
+            SpellCorrector.Shutdown();
+            return 0;
+        }
+    }
+}

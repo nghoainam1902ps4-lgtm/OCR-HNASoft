@@ -44,3 +44,10 @@ finetune/vietocr_libs/
 
 # Bộ sửa chính tả ChinhtaAI (của VBTM, ~380 MB, giấy phép mô hình phi thương mại) – chép tay vào đây
 tools/ChinhtaAI/
+
+# Bản .NET: thư mục biên dịch
+dotnet/*/bin/
+dotnet/*/obj/
+
+# Mô hình sửa chính tả ProtonX cho bản .NET (~100 MB) – dựng lại bằng installer\protonx_onnx.py
+models/protonx/

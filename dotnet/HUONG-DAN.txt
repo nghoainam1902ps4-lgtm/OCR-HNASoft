@@ -1,0 +1,35 @@
+OCR TIẾNG VIỆT – BẢN .NET FRAMEWORK
+===================================
+
+Chạy: bấm đúp OCR-TiengViet.exe. Trình duyệt tự mở http://127.0.0.1:8687 (cửa sổ đen phải để mở;
+đóng nó là tắt app). Cổng khác: đặt biến môi trường OCR_PORT.
+
+Cần: Windows 10 (từ bản 1803) hoặc Windows 11, 64-bit – đều có sẵn .NET Framework 4.7.2 trở lên.
+Không cần cài Python hay thư viện Visual C++ (đã kèm trong thư mục).
+
+Bản này có:
+  - Tesseract, model vie_agri (văn bản Agribank); trang quét dưới 200 dpi tự dùng vie_agri150;
+  - Đọc kỹ tự động khi Tesseract kém tự tin, tô vàng chỗ các lần đọc không khớp;
+  - Sửa chính tả bằng AI: mô hình sửa câu ProtonX chạy ngay trong app (thêm khoảng 1 giây mỗi trang).
+    Tự sửa chỗ chắc chắn (tô xanh), tô vàng chỗ nghi ngờ (thường là tên riêng) để bạn xem lại.
+    Thuật ngữ trong thư mục dictionaries\ không bao giờ bị đổi.
+    Mô hình ProtonX chỉ được dùng cho mục đích PHI THƯƠNG MẠI (xem models\protonx\LICENSE.md);
+  - Từ điển như VBTM (thư mục tu_dien\): tudien.txt là từ điển chính (~79.000 từ), tudung.txt là từ đúng của bạn
+    (không bao giờ bị sửa hay tô vàng), tusai.txt là từ sai (luôn tô vàng; viết "từ sai => từ đúng" thì tự sửa).
+    Quản lý trên giao diện: bấm "📖 Quản lý từ điển" dưới ô sửa chính tả, hoặc bấm vào chữ tô xanh/vàng trong
+    kết quả để thêm chữ OCR gốc vào "Từ đúng". Có thể sửa thẳng các tệp .txt bằng Notepad (UTF-8).
+    Khi chép bản mới đè lên, giữ lại tu_dien\tudung.txt và tu_dien\tusai.txt của bạn;
+  - Tải file Word thường và Word căn chỉnh theo Nghị định 30.
+Không có: Vintern, trang huấn luyện Tesseract (dùng bản Python). Ảnh nhận PDF, PNG, JPG, BMP, TIFF (không WEBP).
+
+Dùng không cần giao diện (vd từ chương trình khác):
+  OCR-TiengViet.exe --ocr van_ban.pdf --chinh-ta --nd30 ket_qua.docx
+  OCR-TiengViet.exe --chinh-ta-tep thu_muc_ra a.txt b.txt     sửa chính tả tệp văn bản có sẵn
+  OCR-TiengViet.exe --help        xem các tuỳ chọn
+
+Dùng trong chương trình C# (.NET Framework 4.7.2 trở lên, x64): tham chiếu OcrCore.dll (cùng Microsoft.ML.OnnxRuntime.dll,
+System.*.dll đi kèm), đặt các DLL, tools\, models\ cạnh chương trình, rồi gọi OcrTiengViet.OcrPipeline /
+TesseractEngine / SpellCorrector / Nd30Docx (xem mã nguồn thư mục dotnet trong kho).
+
+Giấy phép: PDFium (PDFIUM_LICENSE.txt), ONNX Runtime (licenses\), mô hình ProtonX (models\protonx\LICENSE.md,
+phi thương mại), thư viện Visual C++ (phân phối kèm theo giấy phép Visual Studio).

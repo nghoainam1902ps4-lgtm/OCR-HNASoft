@@ -1,0 +1,3 @@
+﻿# Từ luôn bị coi là sai. Mỗi dòng một từ / cụm từ:
+#   từ sai                -> luôn tô vàng để xem lại
+#   từ sai => từ đúng     -> luôn tự sửa thành từ đúng
