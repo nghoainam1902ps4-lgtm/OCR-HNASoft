@@ -19,6 +19,7 @@ vintern_libs.tmp/
 models/tessdata_best/*
 !models/tessdata_best/vie.traineddata
 !models/tessdata_best/vie_agri.traineddata
+!models/tessdata_best/vie_agri150.traineddata
 
 # Huấn luyện: KHÔNG đưa dữ liệu văn bản Agribank (PDF gốc, ảnh dòng, nhãn), checkpoint, kết quả lên kho
 finetune/DATASET/
@@ -40,3 +41,6 @@ desktop.ini
 
 # VietOCR (bo doc thu hai de gan nhan du lieu chu in)
 finetune/vietocr_libs/
+
+# Bộ sửa chính tả ChinhtaAI (của VBTM, ~380 MB, giấy phép mô hình phi thương mại) – chép tay vào đây
+tools/ChinhtaAI/

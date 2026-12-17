@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from docx import Document
-from docx.enum.text import WD_BREAK
+from docx.enum.text import WD_BREAK, WD_COLOR_INDEX
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
@@ -21,6 +21,9 @@ _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _BULLET_RE = re.compile(r"^(\s*)[*+•]\s+(.*)$")  # dòng "- ..." giữ nguyên gạch đầu dòng như văn bản gốc
 _HR_RE = re.compile(r"^\s*([-*_])\s*(\1\s*){2,}$")
 _FENCE_RE = re.compile(r"^\s*```")
+# Ký tự đánh dấu do spell_correct.mark() chèn: chữ đã tự sửa (xanh lá) và chữ cần xem lại (vàng)
+_MARKS = {"\ue000": WD_COLOR_INDEX.BRIGHT_GREEN, "\ue002": WD_COLOR_INDEX.YELLOW, "\ue001": None, "\ue003": None}
+_MARK_SPLIT = re.compile("([\ue000-\ue003])")
 
 
 def _clean(text: str) -> str:
@@ -64,9 +67,27 @@ def _new_document() -> Document:
     return doc
 
 
+def _add_runs(paragraph, text: str, bold: bool, italic: bool, state: dict):
+    """Thêm run, tô nền theo ký tự đánh dấu của spell_correct (state giữ màu đang mở giữa các phần)."""
+    for piece in _MARK_SPLIT.split(text):
+        if piece in _MARKS:
+            state["color"] = _MARKS[piece]
+            continue
+        if not piece:
+            continue
+        run = paragraph.add_run(piece)
+        if bold:
+            run.bold = True
+        if italic:
+            run.italic = True
+        if state.get("color") is not None:
+            run.font.highlight_color = state["color"]
+
+
 def _add_inline(paragraph, text: str, bold: bool = False):
     """Thêm văn bản có **đậm**, *nghiêng*, `code`, <br> vào đoạn."""
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    state: dict = {}
     for part in _INLINE_RE.split(text):
         if not part:
             continue
@@ -81,11 +102,7 @@ def _add_inline(paragraph, text: str, bold: bool = False):
             part, i = part[1:-1], True
         elif len(part) > 2 and part.startswith("`") and part.endswith("`"):
             part = part[1:-1]
-        run = paragraph.add_run(part)
-        if b:
-            run.bold = True
-        if i:
-            run.italic = True
+        _add_runs(paragraph, part, b, i, state)
 
 
 def _split_row(line: str) -> list[str]:

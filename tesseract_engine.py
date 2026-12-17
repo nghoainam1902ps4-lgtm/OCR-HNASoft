@@ -1,11 +1,16 @@
 """OCR bằng Tesseract 5 với dữ liệu tiếng Việt tessdata_best (gọi tesseract.exe)."""
 from __future__ import annotations
 
+import collections
+import difflib
 import io
 import os
 import re
 import shutil
 import subprocess
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -35,7 +40,20 @@ def find_tesseract() -> Optional[Path]:
 
 
 AGRI_LANG = "vie_agri"   # fine-tune cho văn bản Agribank – mặc định khi có
-LANG_LABELS = {LANG: "bản gốc (tessdata_best)", AGRI_LANG: "Văn bản Agribank"}
+# Bản học thêm cho bản quét THÔ (dưới 200 dpi, nhất là đen trắng 1 bit): app tự dùng thay cho model bên trái
+# khi trang quét dưới LOWRES_DPI. Trên trang quét nét nó kém hơn (hay bỏ mất dấu thanh) nên không dùng ở đó.
+LOWRES_MODELS = {AGRI_LANG: "vie_agri150"}
+LOWRES_DPI = 200
+LANG_LABELS = {LANG: "bản gốc (tessdata_best)", AGRI_LANG: "Văn bản Agribank",
+               "vie_agri150": "Agribank, bản quét thô dưới 200 dpi"}
+
+
+def model_for(lang: str, scan_dpi: float) -> str:
+    """Model dùng cho một trang: bản cho quét thô nếu trang quét dưới LOWRES_DPI và có sẵn file."""
+    low = LOWRES_MODELS.get(lang)
+    if low and 0 < scan_dpi < LOWRES_DPI and (TESSDATA_DIR / f"{low}.traineddata").is_file():
+        return low
+    return lang
 
 
 def lang_label(lang: str) -> str:
@@ -122,6 +140,11 @@ _LIST_START = re.compile(
 _TABLE_ROW = re.compile(r"^\s*\d{1,3}\s+(\S)")  # hàng của bảng: "1 Máy in ..." (chữ sau số viết hoa)
 
 
+# Dòng kết thúc bằng chữ cái dính liền gạch nối ("trans-"): từ bị ngắt giữa chừng. Gạch có dấu cách
+# đứng trước ("kinh tế -") là gạch ngang của câu, không ghép.
+_HYPHEN_BREAK = re.compile(r"[^\W\d_]-$")
+
+
 def _starts_new_item(line: str) -> bool:
     if _LIST_START.match(line):
         return True
@@ -151,7 +174,10 @@ def reflow(text: str) -> str:
             # Dòng trước đã kết thúc câu (. : ; ! ?) thì coi như hết ý, không nối
             wrapped = len(prev) >= threshold and prev[-1] not in ".:;!?"
             if wrapped and not _starts_new_item(line):
-                cur += " " + line
+                if _HYPHEN_BREAK.search(cur) and line[:1].islower():
+                    cur = cur[:-1] + line    # từ bị ngắt bằng gạch nối ("trans-" + "action")
+                else:
+                    cur += " " + line
             else:
                 out.append(cur)
                 cur = line
@@ -189,9 +215,33 @@ def clean_scan(image: Image.Image, white_level: int = SCAN_WHITE_LEVEL) -> Image
     return out.convert("L")
 
 
-def ocr(
+@dataclass
+class OcrResult:
+    text: str
+    confidence: float      # độ tin cậy trung bình (0–100) của các từ có chữ cái; 0 nếu trang không có chữ
+    line_height: float     # chiều cao dòng trung vị (điểm ảnh); 0 nếu không có dòng
+
+
+def _text_from_tsv(rows: list[list[str]]) -> str:
+    """Dựng lại văn bản từ bảng TSV đúng như đầu ra chữ của Tesseract (đã so trên 29 trang: giống hệt):
+    từ cách nhau một dấu cách, hết dòng xuống dòng, hết đoạn thêm một dòng trống."""
+    out: list[str] = []
+    prev = None
+    for c in rows:
+        if c[0] != "5" or not c[11].strip():
+            continue
+        line = (c[1], c[2], c[3], c[4])
+        if prev is not None:
+            out.append(" " if line == prev else "\n" if line[:3] == prev[:3] else "\n\n")
+        out.append(c[11].strip())
+        prev = line
+    return "".join(out)
+
+
+def ocr_result(
     image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG
-) -> str:
+) -> OcrResult:
+    """Như ``ocr`` nhưng trả thêm độ tin cậy của trang (Tesseract chỉ chạy một lần, xuất dạng TSV)."""
     exe = find_tesseract()
     ok, why = availability()
     if not ok or exe is None:
@@ -209,6 +259,7 @@ def ocr(
         "-l", lang,
         "--oem", "1",  # LSTM – tessdata_best chỉ có mô hình LSTM
         "--psm", str(int(psm)),
+        "-c", "tessedit_create_tsv=1",
     ]
     if dpi:
         cmd += ["--dpi", str(int(dpi))]
@@ -223,9 +274,130 @@ def ocr(
     if proc.returncode != 0:
         err = proc.stderr.decode("utf-8", "replace").strip()[-400:]
         raise RuntimeError(f"Tesseract lỗi (mã {proc.returncode}): {err}")
-    text = proc.stdout.decode("utf-8", "replace").replace("\x0c", "")
-    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()  # tesseract trên Windows xuất CRLF
-    return reflow(text) if join_lines else text
+    raw = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")  # Windows xuất CRLF
+    rows = [c for c in (line.split("\t") for line in raw.split("\n")[1:]) if len(c) >= 12]
+    text = _text_from_tsv(rows).strip()
+    confs = [float(c[10]) for c in rows if c[0] == "5" and re.search(r"[^\W\d_]", c[11])]
+    heights = sorted(int(c[9]) for c in rows if c[0] == "4")
+    return OcrResult(
+        text=reflow(text) if join_lines else text,
+        confidence=sum(confs) / len(confs) if confs else 0.0,
+        line_height=float(heights[len(heights) // 2]) if heights else 0.0,
+    )
+
+
+def ocr(
+    image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG
+) -> str:
+    return ocr_result(image, psm, dpi, join_lines, lang).text
+
+
+# ----------------------------------------------------------------------------
+# Đọc kỹ bản quét thô: đọc nhiều lần rồi bỏ phiếu từng từ
+# ----------------------------------------------------------------------------
+# Chế độ tự động: đọc kỹ khi độ tin cậy trung bình của lần đọc đầu dưới mức này. Chọn trên 14 ảnh benchmark và
+# 8 trang PDF có đáp án, với cách chọn model ở model_for (README, mục «Đọc kỹ»): dưới mức này đọc kỹ có lợi,
+# trên mức này lúc lợi lúc hại. Độ tin cậy tuỳ model – đổi model thì đo lại.
+CAREFUL_CONFIDENCE = 92.0
+
+
+def needs_careful(result: "OcrResult") -> bool:
+    return 0 < result.confidence < CAREFUL_CONFIDENCE
+
+_WORD = re.compile(r"\w+")
+
+
+def remove_vertical_lines(image: Image.Image, dpi: int) -> Image.Image:
+    """Xoá kẻ dọc của bảng và vệt dọc của máy quét: các đoạn đen liền dài từ nửa inch trở lên (dài hơn
+    nét đứng của mọi cỡ chữ thường dùng). Kẻ dính vào chữ ở ô bên cạnh hay bị đọc thành "1", "|", "]"."""
+    gray = image.convert("L")
+    # Xoay để mỗi cột thành một hàng byte liền nhau, tìm đoạn đen bằng bytes.find cho nhanh (không cần numpy)
+    turned = gray.transpose(Image.Transpose.TRANSPOSE)
+    w, h = turned.size
+    black = turned.point(lambda v: 1 if v < 128 else 0).tobytes()
+    run = b"\x01" * max(int(dpi / 2), 30)
+    for y in range(h):
+        row = black[y * w:(y + 1) * w]
+        x = row.find(run)
+        while x >= 0:
+            end = row.find(b"\x00", x)
+            end = w if end < 0 else end
+            turned.paste(255, (x, y, end, y + 1))
+            x = row.find(run, end)
+    return turned.transpose(Image.Transpose.TRANSPOSE)
+
+
+def _aligned(words: list[str], other: list[str]):
+    """Các cặp (vị trí, chữ bản kia đọc) ở những đoạn hai bản có cùng số từ."""
+    matcher = difflib.SequenceMatcher(None, words, other, autojunk=False)
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
+            for k in range(i2 - i1):
+                yield i1 + k, other[j1 + k]
+
+
+def _vote(text: str, others: list[str]) -> tuple[str, list[tuple[int, int, str]]]:
+    """Sửa ``text`` theo đa số và trả về chỗ còn bất đồng: (đầu, cuối, cách đọc khác).
+
+    Một từ bị thay khi ít nhất hai bản khác cùng đọc một chữ khác và không bản nào đọc giống ``text``
+    nhiều hơn thế. Bố cục, dấu câu luôn lấy theo ``text``."""
+    other_words = [_WORD.findall(o) for o in others]
+    spans = list(_WORD.finditer(text))
+    words = [m.group() for m in spans]
+    votes = [collections.Counter() for _ in words]
+    for o in other_words:
+        for i, w in _aligned(words, o):
+            votes[i][w] += 1
+    parts, cur = [], 0
+    for m, word, v in zip(spans, words, votes):
+        if not v:
+            continue
+        best, n = v.most_common(1)[0]
+        if best != word and n >= 2 and n > v[word]:
+            parts += [text[cur:m.start()], best]
+            cur = m.end()
+    text = "".join(parts) + text[cur:]
+
+    spans = list(_WORD.finditer(text))
+    words = [m.group() for m in spans]
+    differs = [collections.Counter() for _ in words]
+    for o in other_words:
+        for i, w in _aligned(words, o):
+            if w != words[i]:
+                differs[i][w] += 1
+    doubts = [(m.start(), m.end(), d.most_common(1)[0][0])
+              for m, word, d in zip(spans, words, differs)
+              if d and len(word) > 1 and word.isalpha()]     # số và ký hiệu: hay lệch do chữ viết tay, con dấu
+    return text, doubts
+
+
+def ocr_careful(
+    image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG,
+    line_height: float = 0.0,
+) -> tuple[str, list[tuple[int, int, str]]]:
+    """Đọc trang quét thô bốn lần (bản xoá kẻ dọc + ba bản làm mờ / phóng to) rồi bỏ phiếu từng từ.
+
+    Ở 150 dpi đen trắng, dấu mũ chỉ còn vài điểm ảnh nên mô hình hay đọc thừa dấu (Trâm→Trầm, tôi→tối);
+    mỗi cách xử lý ảnh sai ở chỗ khác nhau. Trả về (văn bản, chỗ các lần đọc không khớp nhau)."""
+    from PIL import ImageFilter
+
+    gray = image.convert("L")
+
+    def scaled(img: Image.Image, factor: float) -> Image.Image:
+        return img.resize((round(img.width * factor), round(img.height * factor)), Image.Resampling.BICUBIC)
+
+    # Ảnh không rõ dpi: ước theo chiều cao dòng (chữ cỡ 12–13 cách dòng đơn ~ 1/5 inch)
+    line_dpi = dpi or (line_height * 5 if line_height else 150)
+    scale = (lambda f: round(dpi * f)) if dpi else (lambda f: None)
+    runs = [
+        (remove_vertical_lines(gray, int(line_dpi)), dpi),
+        (gray.filter(ImageFilter.GaussianBlur(0.7)), dpi),
+        (scaled(gray, 1.5), scale(1.5)),
+        (scaled(gray.filter(ImageFilter.GaussianBlur(1)), 2), scale(2)),
+    ]
+    with ThreadPoolExecutor(len(runs)) as pool:
+        texts = list(pool.map(lambda r: unicodedata.normalize("NFC", ocr(r[0], psm, r[1], join_lines, lang)), runs))
+    return _vote(texts[0], texts[1:])
 
 
 def _ssl_context():

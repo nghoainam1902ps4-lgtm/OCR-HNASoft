@@ -45,9 +45,10 @@ ISS = Path(__file__).with_name("ocr_tieng_viet.iss")
 
 APP_FILES = [
     "app.py", "docx_export.py", "download_model.py", "ocr_engine.py", "tesseract_engine.py", "vintern_libs.py",
+    "spell_correct.py", "chinhta_worker.py",   # sửa chính tả (ChinhtaAI không kèm; thiếu thì tuỳ chọn bị tắt)
     "run_app.bat", "tai_model.bat", "README.md", "requirements.txt",
 ]
-APP_DIRS = ["static", "samples"]
+APP_DIRS = ["static", "samples", "dictionaries"]
 UNINSTALL_FILES = ["go_cai_dat.bat", "go_cai_dat.py"]
 
 # certifi: bộ chứng chỉ gốc để tải model qua HTTPS trên máy có ít chứng chỉ gốc (máy mới, Windows Sandbox)
@@ -70,7 +71,7 @@ RUNTIME_SKIP_FILES = ["tcl*.dll", "tk*.dll", "_tkinter.pyd", "NEWS.txt", "*.pyc"
 
 # Dữ liệu Tesseract đóng vào bộ cài: vie (gốc, tessdata_best) và vie_agri (fine-tune văn bản Agribank).
 # Không kèm vie_ft vì trên PDF scan thật nó kém hơn cả vie.
-TESSDATA_BUNDLE = ["vie", "vie_agri"]
+TESSDATA_BUNDLE = ["vie", "vie_agri", "vie_agri150"]
 
 VC_RUNTIME_DLLS = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
 
@@ -184,6 +185,13 @@ def write_vintern_manifest(dists: dict[str, metadata.Distribution], dest: Path) 
     import json
 
     cache = Path(__file__).with_name("vintern_wheels.json")
+    missing = [r for r in VINTERN_ROOTS if canonicalize_name(r) not in dists]
+    if missing and cache.is_file():
+        # .venv không cài đủ thư viện Vintern (máy chỉ dùng Tesseract): giữ nguyên danh sách đã lưu, nếu dựng lại
+        # từ .venv thì danh sách thiếu torch/transformers… và nút «Tải Vintern» sẽ tải thiếu thư viện
+        log(f"  [chu y] .venv thieu {', '.join(missing)} - dung nguyen danh sach da luu {cache.name}")
+        shutil.copy2(cache, dest)
+        return
     want = {name: d.version for name, d in dists.items()}
     data = None
     try:

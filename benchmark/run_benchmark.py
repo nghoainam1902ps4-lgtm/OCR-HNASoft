@@ -3,6 +3,8 @@
 Chạy tất cả:     .venv\\Scripts\\python.exe benchmark\\run_benchmark.py
 Chỉ một model:   .venv\\Scripts\\python.exe benchmark\\run_benchmark.py --engines tesseract
 Chỉ dựng báo cáo từ kết quả đã có:  ... run_benchmark.py --report-only
+Sửa chính tả sau OCR (ChinhtaAI):   ... run_benchmark.py --engines tesseract_ct tesseract_ft_ct
+  (dùng lại văn bản Tesseract đã lưu trong results/tesseract*.json nếu có, nên không cần cài Tesseract)
 Chạy lại từ đầu (bỏ kết quả cũ):    ... run_benchmark.py --fresh
 
 Kết quả: benchmark/KET_QUA.md, benchmark/results/*.json, văn bản từng model trong benchmark/results/outputs/.
@@ -36,6 +38,8 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
 ENGINES = {
     "tesseract": "Tesseract 5 (vie, tessdata_best)",
     "tesseract_ft": "Tesseract 5 (vie_ft, fine-tune)",
+    "tesseract_ct": "Tesseract 5 (vie) + sửa chính tả AI",
+    "tesseract_ft_ct": "Tesseract 5 (vie_ft, fine-tune) + sửa chính tả AI",
     "vintern": "Vintern-1B-v3_5 (6 ô)",
     "vintern12": "Vintern-1B-v3_5 (12 ô)",
 }
@@ -157,6 +161,62 @@ def run_engine(engine_id: str, cases: list[dict], fresh: bool):
         print(f"[{engine_id}] {case['name']}: CER {s['cer']:.1%}  WER {s['wer']:.1%}  {seconds:.1f}s", flush=True)
 
 
+def run_spell_engine(engine_id: str, cases: list[dict], fresh: bool):
+    """Tesseract (hoặc bản fine-tune) rồi sửa chính tả bằng ChinhtaAI (spell_correct.py).
+
+    Văn bản Tesseract lấy lại từ results/<engine gốc>.json nếu đã có (chấm cùng một đầu ra OCR,
+    chỉ khác bước sửa chính tả); chưa có thì chạy Tesseract. Thời gian = OCR + sửa chính tả."""
+    import spell_correct
+
+    ok, why = spell_correct.availability()
+    if not ok:
+        sys.exit(why)
+    base_id = engine_id[: -len("_ct")]
+    base_file = RESULTS_DIR / f"{base_id}.json"
+    base = json.loads(base_file.read_text(encoding="utf-8")) if base_file.exists() else {}
+    lang = base.get("_model") or (FT_MODEL if base_id == "tesseract_ft" else "vie")
+    result_file = RESULTS_DIR / f"{engine_id}.json"
+    results = {} if fresh or not result_file.exists() else json.loads(result_file.read_text(encoding="utf-8"))
+    if results.get("_model", lang) != lang:
+        results = {}
+    results["_model"] = lang
+    out_dir = RESULTS_DIR / "outputs" / engine_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    for case in cases:
+        if case["name"] in results:
+            continue
+        if case["name"] in base:
+            text, ocr_seconds = base[case["name"]]["text"], base[case["name"]]["seconds"]
+        else:
+            import tesseract_engine
+
+            img = Image.open(case["image"]).convert("RGB")
+            t0 = time.time()
+            text = tesseract_engine.ocr(img, psm=3, dpi=None, join_lines=False, lang=lang)
+            ocr_seconds = time.time() - t0
+        t0 = time.time()
+        errors: list = []
+        fixed, fixes = spell_correct.correct_text(text, errors=errors)
+        spell_seconds = time.time() - t0
+        for err in errors:
+            print(f"[{engine_id}] {case['name']}: bỏ qua dòng – {err}", flush=True)
+        results[case["name"]] = {
+            "text": fixed,
+            "seconds": round(ocr_seconds + spell_seconds, 2),
+            "spell_seconds": round(spell_seconds, 2),
+            "fixes": [f.to_dict() for f in fixes],
+        }
+        (out_dir / f"{case['name']}.txt").write_text(fixed, encoding="utf-8")
+        result_file.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+        s0, s1 = score(case["truth"], text), score(case["truth"], fixed)
+        n_ok = sum(f.applied for f in fixes)
+        print(f"[{engine_id}] {case['name']}: WER {s0['wer']:.1%} -> {s1['wer']:.1%}  "
+              f"CER {s0['cer']:.1%} -> {s1['cer']:.1%}  sửa {n_ok}, cần xem {len(fixes) - n_ok}  "
+              f"{spell_seconds:.1f}s", flush=True)
+    spell_correct.shutdown()
+
+
 # ----------------------------------------------------------------------------
 # Báo cáo
 # ----------------------------------------------------------------------------
@@ -179,6 +239,9 @@ def build_report(cases: list[dict]):
         return
     if "tesseract_ft" in data:   # tên cột theo model fine-tune đã chấm
         ENGINES["tesseract_ft"] = f"Tesseract 5 ({data['tesseract_ft'].get('_model', 'vie_ft')}, fine-tune)"
+    if "tesseract_ft_ct" in data:
+        ENGINES["tesseract_ft_ct"] = (f"Tesseract 5 ({data['tesseract_ft_ct'].get('_model', 'vie_ft')}, fine-tune)"
+                                      " + sửa chính tả AI")
     scores = {eid: {c["name"]: score(c["truth"], res[c["name"]]["text"]) for c in cases if c["name"] in res}
               for eid, res in data.items()}
 
@@ -200,7 +263,7 @@ def build_report(cases: list[dict]):
         vals = [data[eid][n]["seconds"] for n in names if n in data[eid]]
         return sum(vals) / len(vals) if vals else None
 
-    main = [e for e in ("tesseract", "tesseract_ft", "vintern") if e in data]
+    main = [e for e in ("tesseract", "tesseract_ct", "tesseract_ft", "tesseract_ft_ct", "vintern") if e in data]
     all_names = [c["name"] for c in cases]
     groups: dict[str, list[str]] = {}
     for c in cases:
@@ -258,6 +321,24 @@ def build_report(cases: list[dict]):
                        f"{secs(data['vintern'].get(n, {}).get('seconds'))} | {pct(b['cer'])} | {pct(b['wer'])} | "
                        f"{secs(data['vintern12'][n]['seconds'])} |")
 
+    for eid in ("tesseract_ct", "tesseract_ft_ct"):
+        if eid not in data:
+            continue
+        rows = [(n, f) for n in all_names for f in data[eid].get(n, {}).get("fixes", [])]
+        applied = [(n, f) for n, f in rows if f["applied"]]
+        out += ["", f"## Sửa chính tả sau OCR – {ENGINES[eid]}", "",
+                f"ChinhtaAI tự sửa **{len(applied)}** chỗ và đánh dấu **{len(rows) - len(applied)}** chỗ cần xem lại "
+                f"trên {len(all_names)} ảnh. Các chỗ đã tự sửa (chữ OCR đọc → chữ đã sửa):", ""]
+        out.append("| Ảnh | OCR đọc | Đã sửa thành |")
+        out.append("|---|---|---|")
+        for n, f in applied:
+            out.append(f"| `{n}` | {f['wrong']} | {f['right']} |")
+        review = [(n, f) for n, f in rows if not f["applied"]]
+        if review:
+            out += ["", "Chỗ chỉ đánh dấu (không sửa):", "", "| Ảnh | Chữ trong văn bản | Gợi ý | Loại |", "|---|---|---|---|"]
+            for n, f in review:
+                out.append(f"| `{n}` | {f['wrong']} | {f['right']} | {f['category']} |")
+
     out += ["", "## Cách đọc và giới hạn", "",
             "- Ảnh thử do máy vẽ từ phông chữ rồi làm xấu nhân tạo (mờ, nhiễu, nghiêng, nén). "
             "Tài liệu scan thật, chữ viết tay, con dấu đè lên chữ **chưa có** trong bộ này.",
@@ -288,8 +369,8 @@ def main():
     global FT_MODEL
     FT_MODEL = args.ft_model
     has_ft = (ROOT / "models" / "tessdata_best" / f"{FT_MODEL}.traineddata").is_file()
-    if args.engines is None:
-        args.engines = [e for e in ENGINES if e != "tesseract_ft" or has_ft]
+    if args.engines is None:   # mặc định không chạy cột sửa chính tả (cần ChinhtaAI, chọn bằng --engines)
+        args.engines = [e for e in ENGINES if (e != "tesseract_ft" or has_ft) and not e.endswith("_ct")]
     elif "tesseract_ft" in args.engines and not has_ft and not args.report_only:
         sys.exit(f"Không có models/tessdata_best/{FT_MODEL}.traineddata - xuất model bằng finetune\\ft.py export trước.")
     cases = load_cases()
@@ -297,7 +378,7 @@ def main():
         sys.exit("Chưa có dữ liệu: chạy benchmark\\make_dataset.py trước.")
     if not args.report_only:
         for eid in args.engines:
-            run_engine(eid, cases, args.fresh)
+            (run_spell_engine if eid.endswith("_ct") else run_engine)(eid, cases, args.fresh)
     build_report(cases)
 
 

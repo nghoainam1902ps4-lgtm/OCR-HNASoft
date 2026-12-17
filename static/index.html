@@ -69,6 +69,8 @@
   .page-img .ph { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 0; }
   .page-text { padding: 12px 16px; max-height: 640px; overflow: auto; }
   .page-text pre { margin: 0; white-space: pre-wrap; word-wrap: break-word; font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.5px; line-height: 1.55; }
+  .fix-ok { background: #c6f6c1; border-radius: 3px; cursor: help; }
+  .fix-review { background: #fff1a6; border-radius: 3px; cursor: help; }
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -1px; margin-right: 5px; }
   @keyframes sp { to { transform: rotate(360deg); } }
   .dlbox { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; font-size: 13.5px; }
@@ -151,6 +153,15 @@
       <option value="11">Chữ rải rác (biển hiệu, hoá đơn…)</option>
     </select>
     <label class="check" style="margin-top:14px"><input id="joinLines" type="checkbox" checked> Nối các dòng bị ngắt trong cùng đoạn</label>
+    <label for="careful">Đọc kỹ <small>– đọc trang nhiều lần rồi bỏ phiếu từng từ</small></label>
+    <select id="careful">
+      <option value="auto" selected>Tự động – khi Tesseract kém tự tin (khuyên dùng)</option>
+      <option value="on">Luôn đọc kỹ mọi trang</option>
+      <option value="off">Tắt</option>
+    </select>
+    <div class="hint">Tự động: đọc một lần, trang nào độ tin cậy thấp (bản quét mờ, đen trắng thô, có dấu chìm) thì đọc thêm và tô vàng chỗ các lần đọc không khớp nhau. Trang đó chậm hơn khoảng 2 lần.</div>
+    <label class="check" style="margin-top:10px"><input id="spellFix" type="checkbox"> Sửa chính tả bằng AI (ChinhtaAI)</label>
+    <div id="spellNote" class="hint">Tự sửa lỗi chắc chắn (tô xanh), đánh dấu chỗ nghi ngờ (tô vàng) để bạn xem lại. Lần đầu mất khoảng 30–60 giây để nạp mô hình.</div>
     </div>
 
     <label>Trang PDF cần xử lý <small>– để trống = tất cả</small></label>
@@ -228,6 +239,9 @@ async function refreshStatus() {
     $("ftLink").style.display = s.finetune ? "" : "none";
     const tessOk = engines.some((e) => e.id === "tesseract" && e.available);
     renderDownload(s.vintern_download);
+    const sp = s.spell || {};
+    $("spellFix").disabled = !sp.available;
+    if (!sp.available) { $("spellFix").checked = false; $("spellNote").textContent = sp.note || "Chưa có bộ sửa chính tả."; }
     if (s.model === "missing") {   // bản cài không có Vintern, hoặc chưa tải model
       badge.className = "badge " + (tessOk ? "ready" : "error");
       const dl = s.vintern_download || {};
@@ -399,6 +413,8 @@ $("startBtn").onclick = async () => {
   fd.append("repetition_penalty", $("repPen").value || "1.1");
   fd.append("pages", $("pages").value);
   fd.append("page_break", $("pageBreak").checked ? "true" : "false");
+  fd.append("careful", $("careful").value);
+  fd.append("spell", $("spellFix").checked && !$("spellFix").disabled ? "true" : "false");
   $("startBtn").disabled = true;
   try {
     const res = await fetch("/api/jobs", { method: "POST", body: fd });
@@ -435,6 +451,19 @@ async function poll() {
 function stopPolling() { clearInterval(pollTimer); pollTimer = null; updateStartBtn(); }
 
 // ---------- render ----------
+// Tô màu chỗ ChinhtaAI đã sửa (xanh) / cần xem lại (vàng); rê chuột xem chữ OCR gốc hoặc gợi ý
+function highlightFixes(text, fixes) {
+  let html = "", cur = 0;
+  for (const f of [...fixes].sort((a, b) => a.start - b.start)) {
+    if (f.start < cur) continue;
+    const tip = f.applied ? `OCR đọc: «${f.wrong}» – đã sửa thành «${f.right}»` : f.category === "ocr" ? `Đọc không chắc, lần đọc khác ra: «${f.right}»` : `Có thể là: «${f.right}»`;
+    html += esc(text.slice(cur, f.start))
+      + `<span class="${f.applied ? "fix-ok" : "fix-review"}" title="${esc(tip)}">${esc(text.slice(f.start, f.end))}</span>`;
+    cur = f.end;
+  }
+  return html + esc(text.slice(cur));
+}
+
 function renderJob(job) {
   $("progressCard").style.display = "block";
   const total = job.pages.length;
@@ -477,12 +506,23 @@ function renderJob(job) {
     }
     const meta = (p.status === "done" ? (p.tokens ? ` · ${p.tokens} token` : "") + ` · ${p.seconds < 10 ? p.seconds.toFixed(1) + " giây" : fmtTime(p.seconds)}` : "")
       + (p.truncated ? ` · <span class="tag error" title="Tăng 'Số token tối đa / trang' trong mục Nâng cao rồi chạy lại">⚠ chạm giới hạn token, có thể thiếu phần cuối</span>` : "");
-    el.querySelector(".meta").innerHTML = `<span class="tag ${p.status}">${p.status === "running" ? '<span class="spin"></span>' : ""}${STATUS_VI[p.status] || p.status}</span>${meta}`;
+    const fixes0 = p.fixes || [];
+    const nOk = fixes0.filter((f) => f.applied).length, nReview = fixes0.length - nOk;
+    const spellMeta = p.spell_error ? ` · <span class="tag error" title="${esc(p.spell_error)}">⚠ không sửa được chính tả</span>`
+      : p.status === "done" && (fixes0.length || p.spell_seconds) ? ` · <span title="${p.spell_seconds ? `Sửa chính tả: ${p.spell_seconds} giây` : "Chỗ các lần đọc OCR không khớp nhau"}">✎ đã sửa ${nOk}, cần xem ${nReview}</span>` : "";
+    const statusText = p.status === "running" && p.stage === "spell" ? "Đang sửa chính tả…"
+      : p.status === "running" && p.stage === "careful" ? "Đang đọc kỹ…" : (STATUS_VI[p.status] || p.status);
+    const modelMeta = p.model && p.model !== job.tess_lang ? ` · <span title="Trang quét thô nên dùng model ${esc(p.model)}">${esc(p.model)}</span>` : "";
+    const carefulMeta = p.careful ? ` · <span title="${p.confidence ? `Lần đọc đầu: độ tin cậy ${p.confidence}% – thấp nên đã đọc kỹ` : "Đã đọc kỹ"}">🔍 đọc kỹ</span>` : "";
+    el.querySelector(".meta").innerHTML = `<span class="tag ${p.status}">${p.status === "running" ? '<span class="spin"></span>' : ""}${statusText}</span>${meta}${modelMeta}${carefulMeta}${spellMeta}`;
     const pre = el.querySelector("pre");
-    if (pre.textContent !== p.text) {
+    const fixes = p.fixes || [];
+    const key = p.text + "\u0000" + fixes.length;
+    if (pre.dataset.key !== key) {
       const view = el.querySelector(".page-text");
       const stick = view.scrollTop + view.clientHeight >= view.scrollHeight - 30;
-      pre.textContent = p.text;
+      pre.dataset.key = key;
+      if (fixes.length) pre.innerHTML = highlightFixes(p.text, fixes); else pre.textContent = p.text;
       if (p.status === "running" && stick) view.scrollTop = view.scrollHeight;
     }
     const imgBox = el.querySelector(".page-img");

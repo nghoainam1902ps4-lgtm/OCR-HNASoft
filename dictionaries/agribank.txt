@@ -1,0 +1,282 @@
+# Từ điển nghiệp vụ Agribank / ngân hàng – tài chính cho bước sửa chính tả sau OCR (spell_correct.py).
+#
+# Mỗi dòng một từ hoặc cụm từ; dòng bắt đầu bằng # là chú thích. Không phân biệt hoa/thường, trừ chữ viết
+# tắt IN HOA từ 3 chữ cái trở xuống (TK, PC, GDV…) phải khớp đúng chữ hoa.
+# Tác dụng:
+#   1. Nạp vào ChinhtaAI như từ đúng (giống tudung.txt): không coi là từ lạ, cụm từ được coi là từ ghép chuẩn.
+#   2. spell_correct.py KHÔNG BAO GIỜ đổi hay đánh dấu chữ nằm trong một mục của từ điển này khi văn bản OCR
+#      đã viết đúng mục đó (vd giữ "Rút lãi", "Báo mất", "két an toàn", "TGTK").
+# Thêm từ: ghi vào cuối nhóm phù hợp (hoặc tạo file .txt khác trong thư mục dictionaries/), rồi mở lại app.
+# Lập ngày 16/12/2026 từ 4 văn bản Agribank thật (122 trang) – các ký hiệu/cụm từ gặp nhiều mà từ điển
+# ChinhtaAI chưa có – cộng thuật ngữ ngân hàng thông dụng.
+# Bổ sung ngày 17/12/2026 từ 20 văn bản công đoàn, đoàn thể, hành chính của chi nhánh (71 trang).
+
+# ---------------------------------------------------------------------------------------------------------
+# Ký hiệu, chữ viết tắt
+# ---------------------------------------------------------------------------------------------------------
+Agribank
+NHNo
+NHNo&PTNT
+NHNN
+NHTM
+TCTD
+TMCP
+HĐTV
+HĐQT
+TGĐ
+PTGĐ
+IPCAS
+GDV
+KSV
+TGTK
+TKTT
+TK
+STK
+CIF
+KHCN
+KHDN
+KHNV
+TCNS
+TCKT
+TKTH
+TCTL
+NCPT
+XLRR
+QLRR
+KTKSNB
+PC
+QC
+QĐ
+QyĐ
+VND
+VNĐ
+USD
+EUR
+ATM
+POS
+OTP
+eKYC
+SWIFT
+CIC
+CMND
+CCCD
+ĐKKD
+MST
+TTKH
+TKGP
+KHTC
+RRTD
+CĐCS
+CĐCSTV
+CĐNH
+CĐ
+TLĐ
+CSTV
+BCH
+BTV
+ĐTN
+TNCS
+BTGĐU
+BTGDV
+BTGDVTW
+ĐUCP
+ĐUNHNN
+ĐĐBQH
+ĐBQH
+HNNLĐ
+CBCNV
+VTCĐ
+ĐKĐĐ
+SMS Banking
+Internet Banking
+Mobile Banking
+E-Mobile Banking
+
+# Mã sản phẩm tiền gửi tiết kiệm (theo các văn bản đã đo)
+TKKKH
+TKCKH
+TKLSĐK
+TKLSTB
+TKLTrĐK
+TKLTrTB
+GGĐK
+GGKĐK
+GTK
+
+# ---------------------------------------------------------------------------------------------------------
+# Tiền gửi – tiết kiệm
+# ---------------------------------------------------------------------------------------------------------
+tiền gửi
+tiền gửi tiết kiệm
+tiền gửi có kỳ hạn
+tiền gửi không kỳ hạn
+tiết kiệm có kỳ hạn
+tiết kiệm không kỳ hạn
+tiết kiệm gửi góp
+gửi góp
+thẻ tiết kiệm
+sổ tiết kiệm
+mở thẻ tiết kiệm
+người gửi tiền
+gửi tiền
+rút tiền
+gửi rút tiền
+rút lãi
+rút gốc
+rút trước hạn
+rút tiền trước hạn
+báo mất
+báo mất thẻ
+cấp lại
+tất toán
+đáo hạn
+tái tục
+gia hạn
+kỳ hạn
+không kỳ hạn
+có kỳ hạn
+thời hạn gửi
+lãi suất
+lãi suất tiết kiệm
+lãi suất không kỳ hạn
+tiền lãi
+tính lãi
+trả lãi
+trả lãi định kỳ
+trả lãi trước
+trả lãi sau
+lãi trả trước
+lãi trả sau
+lãi cuối kỳ
+lãi nhập gốc
+nhập gốc
+tiền gốc
+đồng tiền chung Châu Âu
+Châu Âu
+két an toàn
+két sắt
+
+# ---------------------------------------------------------------------------------------------------------
+# Tài khoản – thanh toán – kế toán
+# ---------------------------------------------------------------------------------------------------------
+tài khoản thanh toán
+mở tài khoản
+số tài khoản
+chủ tài khoản
+chuyển khoản
+thanh toán
+hạch toán
+ghi nợ
+ghi có
+số dư
+ủy nhiệm chi
+uỷ nhiệm chi
+ủy nhiệm thu
+uỷ nhiệm thu
+lệnh chi
+séc
+thấu chi
+chứng từ
+chứng từ giao dịch
+giấy báo
+tiền mặt
+ngân quỹ
+kho quỹ
+ngoại tệ
+tỷ giá
+phong tỏa
+phong toả
+giải tỏa
+giải toả
+thụ hưởng
+người thụ hưởng
+
+# ---------------------------------------------------------------------------------------------------------
+# Tín dụng
+# ---------------------------------------------------------------------------------------------------------
+tín dụng
+cho vay
+khoản vay
+dư nợ
+nợ xấu
+nợ quá hạn
+tài sản bảo đảm
+thế chấp
+cầm cố
+bảo lãnh
+chiết khấu
+tái chiết khấu
+xử lý rủi ro
+
+# ---------------------------------------------------------------------------------------------------------
+# Tổ chức – nghiệp vụ – khách hàng
+# ---------------------------------------------------------------------------------------------------------
+ngân hàng thương mại
+Ngân hàng Nhà nước
+tổ chức tín dụng
+bảo hiểm tiền gửi
+Hội đồng thành viên
+Tổng Giám đốc
+trụ sở chính
+chi nhánh loại I
+chi nhánh loại II
+phòng giao dịch
+điểm giao dịch
+nơi giao dịch
+giao dịch viên
+kiểm soát viên
+khách hàng cá nhân
+khách hàng doanh nghiệp
+giấy ủy quyền
+giấy uỷ quyền
+được ủy quyền
+được uỷ quyền
+hủy ủy quyền
+huỷ uỷ quyền
+chuyển quyền sở hữu
+công chứng
+chứng thực
+định danh
+xác thực
+sinh trắc học
+căn cước công dân
+hộ chiếu
+Ông (Bà)
+Ông/Bà
+hội sở
+trung tâm thẻ
+trung tâm chăm sóc khách hàng
+kiều hối
+vấn tin
+thư công tác
+công văn đến
+biểu mẫu thông minh
+
+# ---------------------------------------------------------------------------------------------------------
+# Công đoàn – đoàn thể – thi đua – đất đai
+# ---------------------------------------------------------------------------------------------------------
+công đoàn
+công đoàn cơ sở
+công đoàn cơ sở thành viên
+ban chấp hành
+ban thường vụ
+người lao động
+hội nghị người lao động
+đối thoại tại nơi làm việc
+thỏa ước lao động tập thể
+thanh tra nhân dân
+đoàn viên
+nữ công
+nữ công hai giỏi
+hai giỏi
+thi đua
+khen thưởng
+quỹ khen thưởng
+tập thể
+quang vinh
+trân trọng
+sử dụng đất
+quyền sử dụng đất
+thửa đất
+lâu dài
+văn phòng đăng ký đất đai

@@ -30,6 +30,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
+import spell_correct
 import tesseract_engine
 import vintern_libs
 from docx_export import build_docx
@@ -119,7 +120,14 @@ class Page:
     seconds: float = 0.0
     has_preview: bool = False
     truncated: bool = False   # chạm giới hạn token => có thể thiếu phần cuối trang
+    careful: bool = False     # đã đọc kỹ (đọc nhiều lần rồi bỏ phiếu)
+    model: str = ""           # model Tesseract thật sự dùng cho trang (có thể là bản cho quét thô)
+    confidence: float = 0.0   # độ tin cậy trung bình Tesseract báo cho lần đọc đầu (0 = không đo)
     scan_dpi: int = 0         # độ phân giải gốc nếu trang PDF là ảnh scan
+    stage: str = ""           # bước đang chạy trong trang (vd "spell" = đang sửa chính tả)
+    fixes: List[spell_correct.Fix] = field(default_factory=list)   # chỗ ChinhtaAI đã sửa / cần xem
+    spell_seconds: float = 0.0
+    spell_error: str = ""
 
 
 @dataclass
@@ -153,6 +161,7 @@ class Job:
             "id": self.id,
             "name": self.name,
             "engine": self.opts["engine"],
+            "tess_lang": self.opts.get("tess_lang", ""),
             "engine_name": self.engine_name,
             "status": self.status,
             "error": self.error,
@@ -169,6 +178,13 @@ class Job:
                     "seconds": round(p.seconds, 1),
                     "has_preview": p.has_preview,
                     "truncated": p.truncated,
+                    "careful": p.careful,
+                    "model": p.model,
+                    "confidence": round(p.confidence, 1),
+                    "stage": p.stage,
+                    "fixes": [f.to_dict() for f in p.fixes],
+                    "spell_seconds": round(p.spell_seconds, 1),
+                    "spell_error": p.spell_error,
                 }
                 for p in self.pages
             ],
@@ -239,6 +255,18 @@ def _tesseract_pdf_dpi(page: Page) -> int:
     return TESSERACT_PDF_DPI
 
 
+def _image_scan_dpi(img: Image.Image) -> int:
+    """Độ phân giải ước lượng của ảnh tải lên: theo thông tin dpi trong file nếu có, không thì coi chiều ngang
+    ảnh là chiều ngang trang A4 (dọc 8,27 inch, ngang 11,69 inch). Chỉ dùng để chọn model cho bản quét thô."""
+    dpi = img.info.get("dpi")
+    try:
+        if dpi and float(dpi[0]) >= 50:
+            return int(round(float(dpi[0])))
+    except (TypeError, ValueError, IndexError):
+        pass
+    return int(round(img.width / (8.27 if img.width <= img.height else 11.69)))
+
+
 def _load_page_image(page: Page, dpi: int = PDF_DPI) -> Image.Image:
     if page.source.suffix.lower() == ".pdf":
         with pymupdf.open(str(page.source)) as doc:
@@ -273,6 +301,23 @@ def _output_path(job: Job) -> Path:
     return OUTPUT_DIR / f"{stem}_{tag}_{time.strftime('%Y%m%d_%H%M%S')}.docx"
 
 
+def _spell_page(page: Page) -> None:
+    """Sửa chính tả văn bản OCR của trang bằng ChinhtaAI. Lỗi thì giữ nguyên văn bản OCR."""
+    page.stage = "spell"
+    t0 = time.time()
+    errors: list = []
+    try:
+        page.text, page.fixes = spell_correct.correct_text(page.text, errors=errors)
+        if errors:
+            page.spell_error = f"ChinhtaAI bỏ qua {len(errors)} dòng do lỗi bên trong nó (các dòng đó giữ nguyên OCR)."
+            print("ChinhtaAI bo qua dong:", errors[0], flush=True)
+    except Exception as exc:  # noqa: BLE001
+        page.spell_error = f"Không sửa được chính tả: {exc}"
+        print("LOI sua chinh ta:", exc, flush=True)
+    page.spell_seconds = time.time() - t0
+    page.stage = ""
+
+
 def _run_job(job: Job):
     job.status = "running"
     job.started = time.time()
@@ -296,13 +341,28 @@ def _run_job(job: Job):
             if use_tesseract:
                 # scan đủ nét: xoá dấu chìm xám, chữ thấm mặt sau, dấu đỏ trước khi nhận dạng
                 ocr_image = tesseract_engine.clean_scan(image) if page.scan_dpi >= 200 else image
-                page.text = tesseract_engine.ocr(
-                    ocr_image,
-                    psm=opts["psm"],
-                    dpi=dpi if is_pdf else None,
-                    join_lines=opts["join_lines"],
-                    lang=opts["tess_lang"],
-                )
+                if not is_pdf:
+                    page.scan_dpi = _image_scan_dpi(image)
+                page.model = tesseract_engine.model_for(opts["tess_lang"], page.scan_dpi)
+                ocr_opts = dict(psm=opts["psm"], join_lines=opts["join_lines"], lang=page.model)
+                doubts = []
+                ocr_dpi = dpi if is_pdf else None
+                mode = opts.get("careful", "auto")   # auto | on | off
+                first = None
+                if mode != "on":
+                    first = tesseract_engine.ocr_result(ocr_image, dpi=ocr_dpi, **ocr_opts)
+                    page.text, page.confidence = first.text, first.confidence
+                if mode == "on" or (mode == "auto" and tesseract_engine.needs_careful(first)):
+                    page.stage = "careful"
+                    page.careful = True
+                    page.text, doubts = tesseract_engine.ocr_careful(
+                        ocr_image, dpi=ocr_dpi, line_height=first.line_height if first else 0.0, **ocr_opts)
+                    page.stage = ""
+                ocr_text = page.text
+                if opts.get("spell"):
+                    _spell_page(page)
+                if doubts:
+                    page.fixes = spell_correct.add_doubts(ocr_text, page.fixes, doubts)
                 page.seconds = time.time() - t0
                 page.status = "done"
                 continue
@@ -328,7 +388,8 @@ def _run_job(job: Job):
             page.status = "cancelled" if job.cancel else "done"
             page.truncated = not job.cancel and steps >= opts["max_new_tokens"]
 
-        texts = [p.text for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
+        texts = [spell_correct.mark(p.text, p.fixes) if p.fixes else p.text
+                 for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
         if texts:
             job.docx_path = build_docx(texts, _output_path(job), page_break=opts["page_break"])
         job.status = "cancelled" if job.cancel else "done"
@@ -542,6 +603,11 @@ def _engines_info() -> list[dict]:
     ]
 
 
+def _spell_info() -> dict:
+    ok, note = spell_correct.availability()
+    return {"available": ok, "note": note, "loaded": spell_correct.is_loaded()}
+
+
 @app.get("/api/status")
 def status():
     vintern_state, vintern_note = _vintern_status()
@@ -554,6 +620,7 @@ def status():
         "engines": _engines_info(),
         "finetune": FINETUNE_OK,
         "vintern_download": DOWNLOAD.info(),
+        "spell": _spell_info(),
     }
 
 
@@ -602,6 +669,8 @@ async def create_job(
     repetition_penalty: float = Form(1.1),
     pages: str = Form(""),
     page_break: bool = Form(True),
+    spell: bool = Form(False),
+    careful: str = Form("auto"),  # đọc kỹ (đọc nhiều lần rồi bỏ phiếu): auto = khi độ tin cậy thấp | on | off
 ):
     if not files:
         raise HTTPException(400, "Chưa chọn file.")
@@ -614,6 +683,10 @@ async def create_job(
             raise HTTPException(400, why)
         if tess_lang not in tesseract_engine.list_langs():
             raise HTTPException(400, f"Không có model Tesseract '{tess_lang}' trong models/tessdata_best.")
+        if spell:
+            ok, why = spell_correct.availability()
+            if not ok:
+                raise HTTPException(400, why)
     else:
         vintern_state, vintern_note = _vintern_status()
         if vintern_state == "missing":
@@ -633,6 +706,9 @@ async def create_job(
             "max_new_tokens": min(max(int(max_new_tokens), 64), 4096),
             "repetition_penalty": min(max(float(repetition_penalty), 1.0), 3.0),
             "page_break": bool(page_break),
+            "spell": bool(spell) and engine_id == "tesseract",
+            "careful": {"true": "on", "false": "off"}.get(careful, careful)
+            if careful in ("auto", "on", "off", "true", "false") else "auto",
         },
     )
     job.dir.mkdir(parents=True, exist_ok=True)

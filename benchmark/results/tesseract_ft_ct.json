@@ -1,0 +1,360 @@
+{
+ "_model": "vie_agri",
+ "01_times": {
+  "text": "Căn cứ Luật Tổ chức chính quyền địa phương ngày 19 tháng 6 năm 2015 và Nghị định số\n30/2020/NĐ-CP ngày 05 tháng 3 năm 2020 của Chính phủ về công tác văn thư, Ủy ban nhân\ndân tỉnh yêu cầu các sở, ban, ngành và Ủy ban nhân dân các huyện, thị xã, thành phố nghiêm\ntúc thực hiện việc tiếp nhận, xử lý văn bản điện tử trên hệ thống quản lý văn bản và điều hành.\nThủ trưởng các cơ quan, đơn vị chịu trách nhiệm trước Chủ tịch Ủy ban nhân dân tỉnh về tiến\nđộ, chất lượng giải quyết hồ sơ thuộc thẩm quyền. Trong quá trình triển khai, nếu có khó khăn,\nvướng mắc, đề nghị phản ánh kịp thời về Văn phòng Ủy ban nhân dân tỉnh để tổng hợp, báo\ncáo và đề xuất hướng xử lý trước ngày 25 hằng tháng.",
+  "seconds": 3.24,
+  "spell_seconds": 2.53,
+  "fixes": [
+   {
+    "start": 158,
+    "end": 169,
+    "wrong": "Ủy ban nhân",
+    "right": "Ủy ban nhân dân",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "02_arial": {
+  "text": "Theo số liệu của Tổng cục Thống kê, tổng sản phẩm trong nước quý lll ước tính tăng 7,4%\nso với cùng kỳ năm trước, trong đó khu vực công nghiệp và xây dựng đóng góp nhiều nhất\nvào mức tăng chung. Kim ngạch xuất khẩu hàng hóa đạt 108,6 tỷ USD, tăng 15,8%; nhập\nkhẩu đạt 99,7 tỷ USD, tăng 17,2%. Nhiều doanh nghiệp dệt may, da giày và điện tử cho biết\nđơn hàng đã phục hồi rõ rệt, song chi phí vận chuyển và giá nguyên liệu vẫn ở mức cao. Các\nchuyên gia khuyến nghị tiếp tục giữ ổn định kinh tế vĩ mô, kiểm soát lạm phát dưới 4% và đẩy\nnhanh giải ngân vốn đầu tư công trong những tháng cuối năm.",
+  "seconds": 1.0,
+  "spell_seconds": 0.29,
+  "fixes": [
+   {
+    "start": 321,
+    "end": 328,
+    "wrong": "da giày",
+    "right": "da dày",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "03_tahoma_nho": {
+  "text": "Buổi sớm mùa thu, sương còn giăng mỏng trên mặt hồ, những chiếc lá bàng đỏ thẫm khẽ rơi xuống vỉa hè lát gạch. Bà cụ bán xôi\nngồi ở góc phố quen thuộc, đôi tay thoăn thoắt gói từng nắm xôi nóng hổi vào lá sen thơm ngát. Lũ trẻ ríu rít gọi nhau đến trường,\ntiếng cười trong trẻo hòa cùng tiếng chuông xe đạp leng keng. Xa xa, ngọn tháp cổ kính ẩn hiện sau răng rủ, lặng lẽ soi bóng\nxuống làn nước xanh biếc. Tôi chợt nhớ những ngày thơ ấu được mẹ dắt đi qua con đường này, ngửi thấy mùi hoa sữa nồng nàn và\nnghe tiếng rao khuya vọng lại từ ngõ nhỏ.",
+  "seconds": 0.88,
+  "spell_seconds": 0.29,
+  "fixes": [
+   {
+    "start": 132,
+    "end": 139,
+    "wrong": "góc phõ",
+    "right": "góc phố",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 172,
+    "end": 175,
+    "wrong": "gói",
+    "right": "gối",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 181,
+    "end": 184,
+    "wrong": "nắm",
+    "right": "năm",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 387,
+    "end": 390,
+    "wrong": "làn",
+    "right": "làm",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 401,
+    "end": 405,
+    "wrong": "biếc",
+    "right": "bia",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "04_times_nghieng": {
+  "text": "Nghiên cứu khảo sát ảnh hưởng của nhiệt độ và độ ẩm đến quá trình sinh trưởng của giống\nlúa chịu mặn tại vùng đồng bằng sông Cửu Long. Kết quả cho thấy khi độ mặn vượt ngưỡng 4\nphần nghìn, năng suất giảm trung bình 18,5% so với ruộng đối chứng, đặc biệt ở giai đoạn\ntrổ bông. Nhóm tác giả đề xuất điều chỉnh lịch gieo sạ, tăng cường bón phân hữu cơ và sử\ndụng chế phẩm vi sinh nhằm cải thiện khả năng giữ nước của đất. Những khuyến nghị này cần\nđược kiểm chứng thêm qua các vụ mùa kế tiếp trước khi nhân rộng ra toàn khu vực.",
+  "seconds": 0.82,
+  "spell_seconds": 0.22,
+  "fixes": [
+   {
+    "start": 266,
+    "end": 274,
+    "wrong": "trổ bông",
+    "right": "trỗ bông",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "05_courier": {
+  "text": "Căn cứ Luật Tổ chức chính quyền địa phương ngày 19 tháng 6 năm 2015 và Nghị\nđịnh số 30/2020/NĐ-CP ngày 05 tháng 3 năm 2020 của Chính phủ về công tác\nvăn thư, Ủy ban nhân dân tỉnh yêu cầu các sở, ban, ngành và Ủy ban nhân dân\ncác huyện, thị xã, thành phố nghiêm túc thực hiện việc tiếp nhận, xử lý văn\nbản điện tử trên hệ thống quản lý văn bản và điều hành. Thủ trưởng các cơ\nquan, đơn vị chịu trách nhiệm trước Chủ tịch Ủy ban nhân dân tỉnh về tiến\nđộ, chất lượng giải quyết hồ sơ thuộc thẩm quyền. Trong quá trình triển\nkhai, nếu có khó khăn, vướng mắc, đề nghị phản ánh kịp thời về Văn phòng Ủy\nban nhân dân tỉnh để tổng hợp, báo cáo và đề xuất hướng xử lý trước ngày 25\nhằng tháng.",
+  "seconds": 1.14,
+  "spell_seconds": 0.23,
+  "fixes": []
+ },
+ "06_in_hoa": {
+  "text": "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nBIÊN BẢN BÀN GIAO TÀI SẢN\n\nHÔM NAY, NGÀY 12 THÁNG 10 NĂM 2026, TẠI TRỤ SỞ CÔNG TY CỔ PHẦN XÂY\nDỰNG PHƯƠNG ĐÔNG, CHÚNG TÔI GỒM:\n\nBÊN GIAO: ÔNG TRẦN QUỐC KHÁNH, TRƯỞNG PHÒNG HÀNH CHÍNH\nBÊN NHẬN: BÀ LÊ THỊ MỸ DUYÊN, KẾ TOÁN TRƯỞNG\n\nHAI BÊN THỐNG NHẤT BÀN GIAO CÁC TÀI SẢN, THIẾT BỊ VĂN PHÒNG THEO\nDANH MỤC ĐÍNH KÈM. BIÊN BẢN ĐƯỢC LẬP THÀNH HAI BẢN, MỖI BÊN GIỮ\nMỘT BẢN CÓ GIÁ TRỊ PHÁP LÝ NHƯ NHAU.",
+  "seconds": 0.92,
+  "spell_seconds": 0.28,
+  "fixes": []
+ },
+ "07_bieu_mau": {
+  "text": "Họ và tên: Nguyễn Thị Thanh Hương\n\nNgày sinh: 23/08/1994\n\nGiới tính: Nữ\n\nSố căn cước công dân: 048194006721\n\nĐịa chỉ thường trú: Số 127 đường Nguyễn Văn Linh, phường Nam Dương, quận Hải Châu,\nthành phố Đà Nẵng\n\nSố điện thoại: 0905 123 456\n\nThư điện tử: huong.nguyen@example.com\n\nMã số thuế: 0401234567\n\nSố tài khoản: 0071000123456 tại Ngân hàng Á Châu, chi nhánh Đà Nẵng\nSố tiền: 12.750.000 đồng (Mười hai triệu bảy trăm năm mươi nghìn đồng)\nHợp đồng số: 45/2026/HĐLĐ-KT ký ngày 02/01/2026",
+  "seconds": 1.56,
+  "spell_seconds": 0.93,
+  "fixes": []
+ },
+ "08_bang": {
+  "text": "DANH SÁCH CÁN BỘ, NHÂN VIÊN\n\nSTT | Họ và tên Chức vụ Phòng ban Lương cơ bản\n1 Phạm Đức Thắng Giám đốc Ban điều hành 45.000.000\n2 Đỗ Thị Quỳnh Như Kế toán trưởng Tài chính 28.500.000\n3 Huỳnh Tấn Phát Kỹ sư phần mềm Công nghệ 22.000.000\n4 Vũ Ngọc Ánh Chuyên viên nhân sự Hành chính 16.800.000\n5 Bùi Văn Nghĩa Lái xe Hậu cần 11.200.000",
+  "seconds": 0.66,
+  "spell_seconds": 0.17,
+  "fixes": []
+ },
+ "09_hai_cot": {
+  "text": "Theo số liệu của Tổng cục Thống kê, tổng sản phẩm\ntrong nước quý III ước tính tăng 7,4% so với cùng\nkỳ năm trước, trong đó khu vực công nghiệp và xây\ndựng đóng góp nhiều nhất vào mức tăng chung.\nKim ngạch xuất khẩu hàng hóa đạt 108,6 tỷ USD,\ntăng 15,8%; nhập khẩu đạt 99,7 tỷ USD, tăng\n17,2%. Nhiều doanh nghiệp dệt may, da giày và\nđiện tử cho biết đơn hàng đã phục hồi rõ rệt, song\nchi phí vận chuyển và giá nguyên liệu vẫn ở mức\ncao. Các chuyên gia khuyến nghị tiếp tục giữ ổn\nđịnh kinh tế vĩ mô, kiểm soát lạm phát dưới 4% và\nđẩy nhanh giải ngân vốn đầu tư công trong những\ntháng cuối năm.\n\nBuổi sớm mùa thu, sương còn giăng mỏng trên mặt\nhồ, những chiếc lá bàng đỏ thẩm khẽ rơi xuống via\nhè lát gạch. Bà cụ bán xôi ngồi ở góc phố quen\nthuộc, đôi tay thoăn thoắt gói từng nắm xôi nóng hồi\nvào lá sen thơm ngát. Lũ trẻ ríu rít gọi nhau đến\ntrường, tiếng cười trong trẻo hòa cùng tiếng chuông\nxe đạp leng keng. Xa xa, ngọn tháp cổ kính ẩn hiện\nsau rặng liễu rủ, lặng lẽ soi bóng xuống làn nước\nxanh biếc. Tôi chợt nhớ những ngày thơ ấu được mẹ\ndắt đi qua con đường này, ngửi thấy mùi hoa sữa\nnồng nàn và nghe tiếng rao khuya vọng lại từ ngõ\nnhỏ.",
+  "seconds": 1.91,
+  "spell_seconds": 0.81,
+  "fixes": [
+   {
+    "start": 150,
+    "end": 154,
+    "wrong": "dựng",
+    "right": "dụng",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 321,
+    "end": 328,
+    "wrong": "da giày",
+    "right": "da dày",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 529,
+    "end": 538,
+    "wrong": "đầy nhanh",
+    "right": "đẩy nhanh",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 688,
+    "end": 691,
+    "wrong": "via",
+    "right": "vỉa",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 734,
+    "end": 738,
+    "wrong": "quen",
+    "right": "quên",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 754,
+    "end": 759,
+    "wrong": "thoăn",
+    "right": "chăn",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 775,
+    "end": 782,
+    "wrong": "nắm xôi",
+    "right": "năm khô",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 808,
+    "end": 812,
+    "wrong": "ngát",
+    "right": "ngon",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 986,
+    "end": 994,
+    "wrong": "làn nước",
+    "right": "làng nước",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 1000,
+    "end": 1004,
+    "wrong": "biếc",
+    "right": "biệt",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "10_a4_day_chu": {
+  "text": "Căn cứ Luật Tổ chức chính quyền địa phương ngày 19 tháng 6 năm 2015 và Nghị định số 30/2020/NĐ-CP\nngày 05 tháng 3 năm 2020 của Chính phủ về công tác văn thư, Ủy ban nhân dân tỉnh yêu cầu các sở, ban,\nngành và Ủy ban nhân dân các huyện, thị xã, thành phố nghiêm túc thực hiện việc tiếp nhận, xử lý văn bản\n\nđiện tử trên hệ thống quản lý văn bản và điều hành. Thủ trưởng các cơ quan, đơn vị chịu trách nhiệm trước\nChủ tịch Ủy ban nhân dân tỉnh về tiến độ, chất lượng giải quyết hồ sơ thuộc thẩm quyền. Trong quá trình\n\ntriển khai, nếu có khó khăn, vướng mắc, đề nghị phản ánh kịp thời về Văn phòng Ủy ban nhân dân tỉnh để\ntổng hợp, báo cáo và đề xuất hướng xử lý trước ngày 25 hằng tháng.\n\nTheo số liệu của Tổng cục Thống kê, tổng sản phẩm trong nước quý III ước tính tăng 7,4% so với cùng kỳ\nnăm trước, trong đó khu vực công nghiệp và xây dựng đóng góp nhiều nhất vào mức tăng chung. Kim ngạch\nxuất khẩu hàng hóa đạt 108,6 tỷ USD, tăng 15,8%; nhập khẩu đạt 99,7 tỷ USD, tăng 17,2%. Nhiều doanh\nnghiệp dệt may, da giày và điện tử cho biết đơn hàng đã phục hồi rõ rệt, song chi phí vận chuyển và giá\n\nnguyên liệu vẫn ở mức cao. Các chuyên gia khuyến nghị tiếp tục giữ ổn định kinh tế vĩ mô, kiểm soát lạm\n\nphát dưới 4% và đẩy nhanh giải ngân vốn đầu tư công trong những tháng cuối năm.\n\nBuổi sớm mùa thu, sương còn giăng mỏng trên mặt hồ, những chiếc lá bàng đỏ thẩm khẽ rơi xuống vỉa hè lát\ngạch. Bà cụ bán xôi ngồi ở góc phố quen thuộc, đôi tay thoăn thoắt gói từng nắm xôi nóng hồi vào lá sen\nthơm ngát. Lũ trẻ ríu rít gọi nhau đến trường, tiếng cười trong trẻo hòa cùng tiếng chuông xe đạp leng keng.\nXa xa, ngọn tháp cổ kính ẩn hiện sau rặng liễu rủ, lặng lẽ soi bóng xuống làn nước xanh biếc. Tôi chợt nhớ\nnhững ngày thơ ấu được mẹ dắt đi qua con đường này, ngửi thấy mùi hoa sữa nồng nàn và nghe tiếng rao\nkhuya vọng lại từ ngõ nhỏ.\n\nNghiên cứu khảo sát ảnh hưởng của nhiệt độ và độ ẩm đến quá trình sinh trưởng của giống lúa chịu mặn tại\nvùng đồng bằng sông Cửu Long. Kết quả cho thấy khi độ mặn vượt ngưỡng 4 phần nghìn, năng suất giảm\ntrung bình 18,5% so với ruộng đối chứng, đặc biệt ở giai đoạn trổ bông. Nhóm tác giả đề xuất điều chỉnh lịch\ngieo sạ, tăng cường bón phân hữu cơ và sử dụng chế phẩm vi sinh nhằm cải thiện khả năng giữ nước của đất.\nNhững khuyến nghị này cần được kiểm chứng thêm qua các vụ mùa kế tiếp trước khi nhân rộng ra toàn khu\n\nvực.",
+  "seconds": 3.75,
+  "spell_seconds": 1.6,
+  "fixes": [
+   {
+    "start": 1009,
+    "end": 1016,
+    "wrong": "da giày",
+    "right": "da dày",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 1378,
+    "end": 1384,
+    "wrong": "via hè",
+    "right": "vỉa hè",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 1444,
+    "end": 1449,
+    "wrong": "thoăn",
+    "right": "thoáng",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 1465,
+    "end": 1468,
+    "wrong": "nắm",
+    "right": "năm",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 1498,
+    "end": 1502,
+    "wrong": "ngát",
+    "right": "ngon",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 1676,
+    "end": 1684,
+    "wrong": "làn nước",
+    "right": "làng nước",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 2104,
+    "end": 2112,
+    "wrong": "trổ bông",
+    "right": "trỗ bông",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "11_scan_mo_nhieu": {
+  "text": "Căn cứ Luật Tổ chức chính quyền địa phương ngày 19 tháng 6 năm 2015 và Nghị định số\n30/2020/NĐ-CP ngày 05 tháng 3 năm 2020 của Chính phủ về công tác văn thư, Ủy ban nhân\ndân tỉnh yêu cầu các sở, ban, ngành và Ủy ban nhân dân các huyện, thị xã. thành phố nghiêm\ntúc thực hiện việc tiếp nhận, xử lý văn bản điện tử trên hệ thống quản lý văn bản và điều hành.\nThủ trưởng các cơ quan, đơn vị chịu trách nhiệm trước Chủ tịch Ủy ban nhân dân tỉnh về tiến\nđộ, chất lượng giải quyết hồ sơ thuộc thẩm quyền. Trong quá trình triển khai, nếu có khó khăn,\nvướng mắc, đề nghị phản ánh kịp thời về Văn phòng Ủy ban nhân dân tỉnh để tổng hợp, báo\ncáo và đề xuất hướng xử lý trước ngày 25 hằng tháng.",
+  "seconds": 1.26,
+  "spell_seconds": 0.45,
+  "fixes": [
+   {
+    "start": 158,
+    "end": 169,
+    "wrong": "Ủy ban nhân",
+    "right": "Ủy ban nhân dân",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "12_phan_giai_thap": {
+  "text": "Theo số liệu của Tổng cục Thống kê, tổng sản phẩm trong nước quý lll ước tính tăng 7,4%\nso với cùng kỳ năm trước, trong đó khu vực công nghiệp và xây dựng đóng góp nhiều nhất\nvào mức tăng chung. Kim ngạch xuất khẩu hàng hóa đạt 108,6 tỷ USD, tăng 15,8%; nhập\nkhẩu đạt 99,7 tỷ USD, tăng 17,2%. Nhiều doanh nghiệp dệt may, da giày và điện tử cho biết\nđơn hàng đã phục hồi rõ rệt, song chi phí vận chuyển và giá nguyên liệu vẫn ở mức cao. Các\nchuyên gia khuyến nghị tiếp tục giữ ổn định kinh tế vĩ mô, kiểm soát lạm phát dưới 4% và đẩy\nnhanh giải ngân vốn đầu tư công trong những tháng cuối năm.",
+  "seconds": 0.98,
+  "spell_seconds": 0.44,
+  "fixes": [
+   {
+    "start": 321,
+    "end": 328,
+    "wrong": "da giày",
+    "right": "da dày",
+    "category": "uncertain",
+    "applied": false
+   }
+  ]
+ },
+ "13_anh_chup_nghieng": {
+  "text": "Buổi sớm mùa thu, Sương còn giăng mỏng trên mặt hồ, những chiếc lá bàng đỏ thẩm khẽ rơi\nxuống vỉa hè lát gạch. Bà cụ bán xôi ngồi ở góc phố quen thuộc, đối tay thẳng thoát gói từng\nnắm xôi nóng hồi vào lá sen thơm ngát. Lũ trẻ ríu rít gọi nhau đến trường. tiếng cười trong\ntrên hòa cùng tiếng chuông xe đạp leng keng. Xa xa, ngọn tháp cổ kính ấn hiện sau rặng liễu\nrủ, lặng lẽ Soi bóng xuống làn nước xanh biếc. Tôi chợt nhớ những ngày thơ ấu được mẹ dắt đi\nqua con đường này. ngửi thấy mùi hoa sữa nồng nàn và nghe tiếng rao khuya vọng lại từ ngõ\nnhỏ.",
+  "seconds": 1.17,
+  "spell_seconds": 0.5,
+  "fixes": [
+   {
+    "start": 94,
+    "end": 100,
+    "wrong": "via hè",
+    "right": "vỉa hè",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 160,
+    "end": 165,
+    "wrong": "thoắn",
+    "right": "thẳng",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 172,
+    "end": 175,
+    "wrong": "gói",
+    "right": "gối",
+    "category": "spelling",
+    "applied": false
+   },
+   {
+    "start": 273,
+    "end": 277,
+    "wrong": "trêo",
+    "right": "trên",
+    "category": "spelling",
+    "applied": true
+   },
+   {
+    "start": 392,
+    "end": 400,
+    "wrong": "làn nước",
+    "right": "làng nước",
+    "category": "uncertain",
+    "applied": false
+   },
+   {
+    "start": 522,
+    "end": 525,
+    "wrong": "rao",
+    "right": "rào",
+    "category": "spelling",
+    "applied": false
+   }
+  ]
+ },
+ "14_tuong_phan_thap": {
+  "text": "Nghiên cứu khảo sát ảnh hưởng của nhiệt độ và độ ẩm đến quá trình sinh trưởng của giống lúa\nchịu mặn tại vùng đồng bằng sông Cửu Long. Kết quả cho thấy khi độ mặn vượt ngưỡng 4\nphần nghìn, năng suất giảm trung bình 18,5% so với ruộng đối chứng, đặc biệt ở giai đoạn trổ\nbông. Nhóm tác giả đề xuất điều chỉnh lịch gieo sạ, tăng cường bón phân hữu cơ và sử dụng\nchế phẩm vi sinh nhằm cải thiện khả năng giữ nước của đất. Những khuyến nghị này cần được\nkiểm chứng thêm qua các vụ mùa kế tiếp trước khi nhân rộng ra toàn khu vực.",
+  "seconds": 1.19,
+  "spell_seconds": 0.43,
+  "fixes": []
+ }
+}

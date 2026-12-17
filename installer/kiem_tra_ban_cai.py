@@ -48,7 +48,7 @@ def main() -> int:
         job = app.Job(id=f"kiemtra{i}", name=src.name, opts={
             "engine": "tesseract", "psm": 3, "join_lines": True, "tess_lang": lang,
             "prompt": "", "max_num": 6, "num_beams": 1, "max_new_tokens": 2048,
-            "repetition_penalty": 1.1, "page_break": True,
+            "repetition_penalty": 1.1, "page_break": True, "careful": "auto",
         })
         job.dir.mkdir(parents=True, exist_ok=True)
         dest = job.dir / f"src_0{src.suffix.lower()}"
@@ -62,7 +62,8 @@ def main() -> int:
             ok = False
             job.error = (job.error or "") + f" (khong nhan ra trang scan: scan_dpi={p.scan_dpi})"
         print(f"  [{'OK' if ok else 'LOI'}] {label}: {time.time() - t:.1f}s, {len(p.text)} ky tu"
-              + (f", scan {p.scan_dpi} dpi" if p.scan_dpi else "") + (f" - {job.error}" if not ok else ""))
+              + (f", scan {p.scan_dpi} dpi" if p.scan_dpi else "") + f", model {p.model}"
+            + (", doc ky" if p.careful else "") + (f" - {job.error}" if not ok else ""))
         failed += not ok
         if job.docx_path:
             job.docx_path.unlink(missing_ok=True)

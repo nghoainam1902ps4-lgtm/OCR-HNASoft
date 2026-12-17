@@ -285,6 +285,45 @@ gõ đáp án cả trang) – những trang này **không được** đưa vào 
 
 ---
 
+## Bản quét thô (150 dpi đen trắng): `gen_scan150.py`
+
+`models\tessdata_best\vie_agri150.traineddata` là `vie_agri` học thêm 16.000 vòng (ngày 17/12/2026) trên ba bộ dữ liệu do
+`gen_scan150.py` sinh, đều làm thô thành 150 dpi đen trắng (80%) hoặc 200 dpi xám nén JPEG (20%):
+
+| Bộ | Nội dung |
+|---|---|
+| `scan150_real` | 2.076 dòng cắt từ 4 PDF Agribank quét nét (>= 200 dpi). Nhãn là chữ `vie_agri` đọc ở độ phân giải gốc, chỉ giữ dòng chắc chắn: mọi từ độ tin cậy >= 80, trung bình >= 90, có trong từ điển, đọc lại riêng dòng ra đúng như vậy. Mỗi dòng 3 bản: như app thấy ở độ phân giải gốc + 2 bản làm thô |
+| `scan150_synth` | 6.000 dòng vẽ bằng Times New Roman/Arial: câu lấy từ bộ trên, họ tên tiếng Việt, tiêu đề in hoa |
+| `scan150_mu` | 6.000 dòng tập trung chữ có dấu mũ (â ê ô) không dấu thanh và có dấu thanh, **số lượng ngang nhau** |
+
+Lệnh đã chạy (PDF nguồn không nằm trong kho):
+
+```
+.venv\Scripts\python.exe finetune\gen_scan150.py <các PDF quét nét> --synth 6000 --focus 6000 --seed 7
+.venv\Scripts\python.exe finetune\ft.py lstmf --data scan150_real scan150_synth scan150_mu
+.venv\Scripts\python.exe finetune\ft.py train --name vie_agri4 --from vie_agri --iterations 16000
+.venv\Scripts\python.exe finetune\ft.py export --name vie_agri4     (rồi đổi tên file thành vie_agri150.traineddata)
+```
+
+Kinh nghiệm từ các lần thử: chỉ làm thô dòng thường (không có bộ `scan150_mu`) thì model gần như không học được gì – `vie_agri` đã
+đọc đúng gần hết các dòng đó; bộ tập trung nghiêng về chữ không dấu thanh (6:4) thì model chuyển sang bỏ mất dấu thanh của chữ đúng
+(`Đồng→Đông`, `Hiếu→Hiêu`). Ngưỡng nhị phân trong `degrade()` (135–200) được chỉnh cho nét chữ giống bản quét 150 dpi thật; làm mảnh
+nét thì chữ đứt hẳn. Đừng đưa tài liệu dùng để đo vào bộ dữ liệu.
+
+**Đã thử một model chung** cho cả bản quét thô lẫn nét (ngày 17/12/2026): thêm bộ `scan300_mu` – 7.000 dòng tập trung chữ mũ ở
+300 dpi nét (`gen_scan150.py --sharp 7000`) – rồi học 20.000 vòng từ `vie_agri`. Số từ sai trên trang có đáp án:
+
+| | 14 ảnh benchmark | 8 trang để chọn | 7 trang kiểm chứng |
+|---|---:|---:|---:|
+| Hai model (`vie_agri150` cho trang dưới 200 dpi, `vie_agri` cho trang nét) | 37 | 145 | 92 |
+| Một model chung | 31 | 147 | 106 |
+
+Model chung đọc ảnh benchmark tốt hơn nhưng thua trên trang kiểm chứng: hay mất gạch ngang của chữ Đ (`CĐCS→CDCS`, `Đà→Dà`), đọc sai
+cột số thứ tự, và trên trang 300 dpi vẫn còn bỏ dấu thanh (`Đồng→Đông`). Vì vậy app vẫn dùng hai model.
+
+App tự chọn model này cho trang dưới 200 dpi
+(`tesseract_engine.LOWRES_MODELS`); số đo ở README chính, mục *Bản quét thô*.
+
 ## Tạo dataset khi chưa có
 
 **Từ tài liệu thật (hiệu quả nhất cho đúng loại tài liệu đó).**

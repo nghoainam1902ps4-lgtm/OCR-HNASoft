@@ -62,6 +62,115 @@ Kết quả lần đo gần nhất: [benchmark/KET_QUA.md](benchmark/KET_QUA.md)
 
 Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đáp án gõ tay) vào `benchmark\data\` rồi chạy lại lệnh trên.
 
+## Sửa chính tả sau OCR (thử nghiệm)
+
+Tuỳ chọn **Sửa chính tả bằng AI (ChinhtaAI)** trong phần Tesseract chạy thêm một bước sau OCR: bộ soát chính tả
+ChinhtaAI (lấy từ add-in Word VBTM: mô hình ProtonX v1.4 chạy CTranslate2 trên CPU + từ điển, luật) đọc văn bản
+và đề xuất chỗ sửa. App chỉ **tự sửa** lỗi chắc chắn (tô **xanh lá**), còn chỗ nghi ngờ chỉ **tô vàng** để bạn xem lại;
+cả hai màu có trong ô văn bản (rê chuột xem chữ OCR gốc / gợi ý) và trong file Word.
+
+Không tự sửa (chỉ tô vàng): lỗi ChinhtaAI xếp loại nghi ngờ, lặp từ, từ có chữ số, từ IN HOA ngắn (tên riêng, viết tắt),
+**tên riêng** (từ Viết Hoa đứng cạnh từ Viết Hoa khác – mô hình hay đổi tên người, vd `Thy→Thủy`),
+và một từ đơn có trong từ điển bị đổi sang từ khác (mô hình hay đổi nhầm `gói→gối`, `rao→rào` ở văn miêu tả).
+Bỏ qua hẳn: đổi kiểu đặt dấu thanh (`hoà/hòa`), câu không có chữ tiếng Việt, từ không dấu không có dạng âm tiết tiếng Việt
+(tiếng Anh xen trong biểu mẫu như `Banking`, `date`; ký tự rác như `kx`), chữ cái đánh mục (`d)`, `g)`) và chữ viết tắt
+in hoa bị đổi sang chữ viết tắt khác (`HĐTV→HSNV`), từ đơn không dấu 1–2 chữ cái (`At`, `to`),
+chữ viết tắt dài (`CĐCSTV`), địa chỉ web. `Vív` (OCR đọc nhầm `V/v`) được sửa thẳng thành `V/v`. Ký hiệu lẫn hoa/thường (`NHNo`, `QyĐ`) được che trước khi gửi sang
+ChinhtaAI vì bản ChinhtaAI của VBTM 2.4.1 báo lỗi cả dòng khi gặp chúng; dòng nào ChinhtaAI vẫn lỗi thì giữ nguyên OCR.
+
+**Cài**: chép thư mục `ChinhtaAI` (có `worker.py`, `python_embed\`, `model_ct2\`, khoảng 380 MB) vào `tools\ChinhtaAI`,
+hoặc đặt biến môi trường `CHINHTA_DIR` trỏ tới thư mục đó. ChinhtaAI chạy ở tiến trình riêng bằng Python của chính nó
+(qua `chinhta_worker.py`), nên không cần cài thêm gói nào vào `.venv` và không sửa file nào của ChinhtaAI.
+Lần đầu bật mất khoảng 30–60 giây để nạp mô hình, sau đó dưới 1 giây mỗi trang A4.
+
+`chinhta_worker.py` chạy `worker.py` gốc kèm hai bản vá lúc chạy: (1) hàm tìm từ gần nhất trong từ điển ~79.000 từ của
+ChinhtaAI tính Levenshtein bằng Python với mọi từ, 5–7 giây mỗi từ lạ, chiếm ~95% thời gian (mô hình AI chưa tới 1 giây/trang) –
+thay bằng bản numpy cho cùng kết quả, nhanh ~37 lần; (2) bổ sung hàm `SyllableParser.is_valid_vietnamese_syllable` mà bản
+VBTM 2.4.1 gọi nhưng thiếu. `spell_correct.py` gửi cả trang trong một lần gọi để mô hình chạy theo lô, và cố định
+`PYTHONHASHSEED` vì ChinhtaAI duyệt từ điển kiểu set nên gợi ý cho từ lạ có thể đổi giữa các lần chạy.
+Thử nhanh: `.venv\Scripts\python.exe spell_correct.py "kết quả cống tác năm 2026"`.
+
+**Đo**: `run_benchmark.py --engines tesseract_ct tesseract_ft_ct` chấm thêm hai cột «+ sửa chính tả AI», dùng lại văn bản
+Tesseract đã lưu trong `benchmark/results/` (cùng đầu ra OCR, chỉ khác bước sửa). Lần đo 17/12/2026 trên 14 ảnh:
+
+| | CER | WER |
+|---|---:|---:|
+| Tesseract `vie` | 0,7% | 3,1% |
+| Tesseract `vie` + sửa chính tả | 0,4% | 1,7% |
+| Tesseract `vie_agri` | 0,4% | 1,2% |
+| Tesseract `vie_agri` + sửa chính tả | 0,4% | 1,0% |
+
+Không ảnh nào bị tăng WER; riêng `13_anh_chup_nghieng` với `vie_agri` tăng CER 2,2% → 2,5% vì một chỗ sửa sai
+(`thoắn→trớn`, đúng là `thoăn`). Danh sách từng chỗ đã sửa / đánh dấu ở cuối [benchmark/KET_QUA.md](benchmark/KET_QUA.md).
+
+Ảnh benchmark phần lớn là văn miêu tả, nơi mô hình (học trên văn hành chính) đoán kém. Thử trên 4 văn bản scan thật của
+Agribank (122 trang, ~50.000 từ, OCR bằng `vie_agri`, không có đáp án nên kiểm bằng mắt từng chỗ trên ảnh trang, 16/12/2026):
+ChinhtaAI (có từ điển nghiệp vụ, xem dưới) tự sửa 174 chỗ:
+
+| | Số chỗ |
+|---|---:|
+| Đúng (vd `hoạt đồng→hoạt động`, `thống tin→thông tin`, `dẫn sự→dân sự`, `lõi suất→lãi suất`) | 155 |
+| Chữ OCR vốn sai, sửa vẫn sai (chủ yếu ở bảng, công thức, mẫu biểu) | 17 |
+| OCR đọc đúng nhưng **bản in gốc** có lỗi đánh máy, bị sửa theo (`Sổ tiền→Số tiền`, `cợ quan→cơ quan`) | 2 |
+
+Tô vàng 95 chỗ. Sửa cả 122 trang mất khoảng 75 giây. Cần bản chép **nguyên văn** (kể cả lỗi của bản gốc) thì xem lại các
+chỗ tô xanh hoặc tắt tuỳ chọn này.
+
+**Từ điển nghiệp vụ** – [dictionaries/agribank.txt](dictionaries/agribank.txt), mỗi dòng một từ/cụm từ, `#` là chú thích.
+Các mục này được nạp vào ChinhtaAI như từ đúng, và chữ OCR đã viết đúng một mục thì không bị đổi hay tô vàng
+(trước đó `Rút lãi` bị đổi thành `Rút lại`). Thêm từ: sửa file đó hoặc thêm file `.txt` khác vào `dictionaries/`, rồi mở lại app.
+Bản đầu của từ điển lập từ chính 122 trang trên, nên số liệu đó không cho biết hiệu quả trên văn bản mới.
+
+**Thử trên văn bản mới** (17/12/2026): 20 văn bản công đoàn, hành chính của một chi nhánh, 71 trang, ~23.000 từ, phần lớn quét
+150 dpi, có dấu chìm chéo trang và nhiều danh sách tên người. Cột giữa là kết quả khi **chưa** chỉnh gì theo bộ này – con số
+nên dùng để dự đoán cho văn bản lạ; cột phải là sau khi thêm luật tên riêng, chữ viết tắt dài, địa chỉ web, `V/v` và bổ sung
+từ điển theo chính các lỗi vừa thấy:
+
+| | Trước khi chỉnh | Sau khi chỉnh |
+|---|---:|---:|
+| Tự sửa | 156 | 118 |
+| – đúng | 110 (71%) | 99 (84%) |
+| – làm hỏng chữ OCR đọc đúng (vd `HỘI SỞ→CƠ SỞ`, `Lâu dài→Lâu đài`) | 26 | 3 |
+| – chữ OCR vốn sai, sửa vẫn sai | 11 | 7 |
+| – đúng chữ, sai hoa/thường | 4 | 4 |
+| – sửa theo lỗi của bản gốc | 5 | 5 |
+| Tô vàng | 154 | 163 |
+
+Trước khi chỉnh, từ điển không làm thay đổi kết quả nào trên bộ này (có hay không có đều như nhau). Đối chiếu toàn văn 6 trang
+chọn ngẫu nhiên (đếm bằng mắt, gần đúng): khoảng 40 từ OCR sai, bước này tự sửa được 4, tô vàng thêm khoảng 14, còn lại hơn một
+nửa không được phát hiện – vẫn phải soát lại bằng mắt, nhất là bảng, tên người và số. Trên 122 trang cũ các luật mới không đổi chỗ
+tự sửa nào (174), tô vàng 95 → 93; benchmark 14 ảnh không đổi.
+
+**Bản quét thô (dưới 200 dpi)** – hai việc app tự làm, không cần ChinhtaAI (đo ngày 17/12/2026):
+
+1. **Model riêng `vie_agri150`** (`vie_agri` học thêm, xem [finetune/README.md](finetune/README.md), mục *Bản quét thô*): trang PDF quét
+   dưới 200 dpi, hoặc ảnh tải lên có độ phân giải ước lượng dưới 200 dpi, tự đọc bằng model này khi đang chọn `vie_agri`.
+   Ở 150 dpi đen trắng, `vie_agri` hay đọc thừa dấu thanh trên chữ có dấu mũ (`Trâm→Trầm`, `Quyên→Quyền`, `quân→quần`,
+   `tôi→tối`, `Rông→Rồng`); trên 400 dòng vẽ để thử, lỗi loại này giảm từ 88 xuống 17 trên 830 chữ, chữ có dấu thanh không bị
+   đọc sai thêm (4 → 2 trên 775). Trang quét nét vẫn dùng `vie_agri`: ở đó model mới hay bỏ mất dấu thanh (`Đồng→Đông`).
+2. **Đọc kỹ** (ô *Đọc kỹ*, mặc định *Tự động*): sau lần đọc đầu, trang nào Tesseract báo độ tin cậy trung bình dưới 92% thì đọc thêm
+   bốn lần – bản đã xoá kẻ dọc, bản làm mờ nhẹ, bản phóng 1,5 lần, bản làm mờ rồi phóng 2 lần – rồi bỏ phiếu từng từ
+   (`tesseract_engine.ocr_careful`); chỗ các lần đọc không khớp nhau được tô vàng. *Luôn đọc kỹ mọi trang* hoặc *Tắt* chọn ở cùng ô.
+
+Số từ sai hoặc thiếu, so với đáp án chép tay (không tính con dấu, chữ viết tay). Cách làm và ngưỡng 92% được chọn trên ảnh
+benchmark và 8 trang đầu; 7 trang kiểm chứng (6 trang 150 dpi đen trắng, 1 trang 300 dpi) chỉ dùng để đo:
+
+| | 14 ảnh benchmark (2.247 từ) | 8 trang để chọn (2.597 từ) | 7 trang kiểm chứng (2.715 từ) |
+|---|---:|---:|---:|
+| Trước đây: `vie_agri`, đọc một lần | 48 | 170 | 104 |
+| Bây giờ: chọn model + tự đọc kỹ | 39 | 140 | 92 |
+
+Chỉ tính trang 150 dpi, kèm sửa chính tả: 8 trang để chọn 144 → 117, 6 trang kiểm chứng 75 → 66 – ngang với cách đọc kỹ mọi
+trang thử trước đó (119 và 67), nhưng chỉ trang kém tự tin mới phải đọc lại. Thời gian: trang không cần đọc kỹ như cũ (~2 giây),
+trang cần đọc kỹ khoảng gấp đôi. Đọc kỹ chỉ còn lợi chút ít sau khi đổi model (ảnh benchmark còn kém đi nếu đọc kỹ mọi ảnh).
+Trên 16 trang quét 150 dpi *xám* (không phải đen trắng) của bộ 122 trang cũ – loại ảnh model mới chưa được đo – hai model đọc khác
+nhau 191 chỗ trên 3.912 từ, phần lớn ở dấu chấm dẫn dòng, ô vuông; trong các chỗ phân định được bằng mắt, model mới đúng 14 chỗ,
+model cũ đúng 16 chỗ. Bộ đo còn nhỏ; chưa có trang nào bị dấu chìm đè nặng.
+
+**Lưu ý giấy phép**: mô hình ProtonX v1.4 dùng giấy phép *ProtonX Text Correction Model License (v1.4-NC)* – không dùng
+cho mục đích thương mại; mã ChinhtaAI thuộc tác giả VBTM. Kho này **không chứa** ChinhtaAI (`tools/ChinhtaAI/` nằm trong
+`.gitignore`), chỉ gọi nó nếu máy có sẵn. Kiểm tra điều khoản trước khi dùng thật hoặc đóng gói kèm bộ cài.
+
 ## Fine-tune Tesseract
 
 Thư mục `finetune/` có sẵn môi trường để huấn luyện tiếp model `vie` trên dữ liệu của bạn (chạy bằng CPU): nhập dataset có sẵn, hoặc sinh / cắt ảnh dòng chữ, rồi huấn luyện, đo và xuất model. Model xuất ra tự hiện trong app ở ô **Dữ liệu huấn luyện** khi chọn Tesseract.
@@ -101,7 +210,7 @@ Máy bật **Smart App Control** chỉ cho chạy file có chữ ký số hợp 
 
 ### Nội dung và cách giảm dung lượng
 
-`dist\OCR-TiengViet.zip` chứa app, Python, Tesseract và dữ liệu tiếng Việt (`vie` và `vie_agri`). **Không chứa Vintern** – cả thư viện (PyTorch, transformers…) lẫn model. Muốn đóng thêm dữ liệu Tesseract khác thì sửa `TESSDATA_BUNDLE` trong `installer\build_installer.py`.
+`dist\OCR-TiengViet.zip` chứa app, Python, Tesseract và dữ liệu tiếng Việt (`vie`, `vie_agri` và `vie_agri150`). **Không chứa Vintern** – cả thư viện (PyTorch, transformers…) lẫn model. Muốn đóng thêm dữ liệu Tesseract khác thì sửa `TESSDATA_BUNDLE` trong `installer\build_installer.py`.
 
 Để file nhẹ, script bỏ những phần app không dùng: 25 DLL của Tesseract chỉ dành cho công cụ huấn luyện (ICU, pango, cairo… 44 MB, giữ đúng các DLL mà `tesseract.exe` nạp, dò bằng gói `pefile`), bộ phân tích bố cục của PyMuPDF (50 MB), thư mục test và file `.pyi`. Việc build cần mạng lần đầu (hoặc khi đổi phiên bản thư viện trong `.venv`) để hỏi PyPI / download.pytorch.org địa chỉ và sha256 của từng wheel; kết quả lưu đệm ở `installer\vintern_wheels.json`.
 
@@ -125,6 +234,9 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `ocr_engine.py` | Vintern: nạp model, cắt ảnh thành ô, chạy OCR |
 | `vintern_libs.py` | Bản cài đặt: tải và giải nén thư viện của Vintern (PyTorch, transformers…) theo `vintern_wheels.json` vào `vintern_libs\` |
 | `tesseract_engine.py` | Tesseract: gọi `tesseract.exe`, nối dòng |
+| `spell_correct.py` | Sửa chính tả sau OCR: gọi ChinhtaAI ở tiến trình riêng, chọn chỗ tự sửa / đánh dấu |
+| `dictionaries/` | Từ điển nghiệp vụ cho bước sửa chính tả (`agribank.txt`) |
+| `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
 | `static/index.html` | Giao diện |
 | `download_model.py` | Tải model về `models/` (model đã đủ file thì bỏ qua, không dùng mạng): `download_model.py vintern`, `download_model.py tesseract`, hoặc không ghi gì để tải cả hai |
