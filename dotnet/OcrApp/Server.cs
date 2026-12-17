@@ -191,6 +191,13 @@ namespace OcrTiengViet.App
             if (req.Method == "POST" && p == "/api/jobs") { SendJson(s, ToDict(CreateJob(req))); return; }
             if (p == "/api/tu-dien" && req.Method == "GET") { SendJson(s, DictionaryInfo()); return; }
             if (p == "/api/tu-dien" && req.Method == "POST") { SendJson(s, EditDictionary(req)); return; }
+            if (p == "/api/kieu-van-ban" && req.Method == "GET") { SendJson(s, KieuStore.Info()); return; }
+            if (p == "/api/kieu-van-ban" && req.Method == "POST")
+            {
+                try { SendJson(s, KieuStore.Edit(JsonBody(req))); }
+                catch (ArgumentException ex) { throw new HttpError(400, ex.Message); }
+                return;
+            }
             var m = Regex.Match(p, @"^/api/jobs/([0-9a-f]+)(/cancel|/preview/(\d+)|/docx)?$");
             if (m.Success)
             {
@@ -208,15 +215,14 @@ namespace OcrTiengViet.App
                 if (tail == "/docx")
                 {
                     if (job.DocxPath == null || !File.Exists(job.DocxPath)) throw new HttpError(404, "Chưa có file Word.");
-                    string path = job.DocxPath;
-                    if (req.QueryValue("kieu") == "nd30")
+                    string path = job.DocxPath, kieu = req.QueryValue("kieu") ?? "";
+                    if (kieu.Length > 0 && kieu != "plain")
                     {
-                        path = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path) + "_ND30.docx");
-                        if (!File.Exists(path))
-                        {
-                            try { OcrPipeline.BuildNd30(job, path); }
-                            catch (Exception ex) { throw new HttpError(500, "Không căn chỉnh được theo thể thức: " + ex.Message); }
-                        }
+                        // dựng lại mỗi lần tải: kiểu văn bản có thể vừa được sửa
+                        string tag = kieu == KieuStore.MacDinh ? "ND30" : Regex.Replace(kieu, "[^A-Za-z0-9_]", "");
+                        path = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path) + "_" + tag + ".docx");
+                        try { OcrPipeline.BuildNd30(job, path, kieu); }
+                        catch (Exception ex) { throw new HttpError(500, "Không căn chỉnh được theo thể thức: " + ex.Message); }
                     }
                     SendFile(s, path, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Path.GetFileName(path));
                     return;
@@ -263,14 +269,18 @@ namespace OcrTiengViet.App
 
         /// <summary>POST JSON {"loai": "dung"|"sai", "tu": "...", "xoa": true|false}. Chỉ nhận Content-Type application/json
         /// (trang web lạ không gửi được kiểu này tới 127.0.0.1 nếu không qua bước hỏi trước CORS, mà máy chủ không trả lời bước đó).</summary>
-        static Dictionary<string, object> EditDictionary(Request req)
+        static Dictionary<string, object> JsonBody(Request req)
         {
             string ct;
             if (!req.Headers.TryGetValue("Content-Type", out ct) || !ct.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
                 throw new HttpError(415, "Cần gửi JSON.");
-            Dictionary<string, object> body;
-            try { body = (Dictionary<string, object>)Json.Parse(Encoding.UTF8.GetString(req.Body)); }
+            try { return (Dictionary<string, object>)Json.Parse(Encoding.UTF8.GetString(req.Body)); }
             catch { throw new HttpError(400, "JSON không hợp lệ."); }
+        }
+
+        static Dictionary<string, object> EditDictionary(Request req)
+        {
+            var body = JsonBody(req);
             string kind = Json.Str(body, "loai"), word = Json.Str(body, "tu").Trim();
             if (kind != "dung" && kind != "sai") throw new HttpError(400, "loai phải là dung hoặc sai.");
             if (word.Length == 0 || word.Length > 200 || word.Contains("\n")) throw new HttpError(400, "Từ không hợp lệ.");

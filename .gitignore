@@ -49,5 +49,8 @@ tools/ChinhtaAI/
 dotnet/*/bin/
 dotnet/*/obj/
 
+# Kiểu văn bản người dùng tự tạo trong app (chỉ kieu_co_san.json thuộc mã nguồn)
+kieu_van_ban/kieu_tu_tao.json*
+
 # Mô hình sửa chính tả ProtonX cho bản .NET (~100 MB) – dựng lại bằng installer\protonx_onnx.py
 models/protonx/

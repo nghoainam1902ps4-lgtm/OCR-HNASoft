@@ -16,19 +16,23 @@ Nội dung gói (thư mục OCR-TiengViet-NET):
                                          chạy mô hình sửa chính tả (ONNX Runtime, MIT – licenses\\)
     msvcp140*.dll, vcruntime140*.dll     thư viện Visual C++ 2022 (ONNX Runtime cần; Windows cũ chỉ có bản 2015/2017)
     tools\\tesseract\\                    tesseract.exe và DLL
-    models\\tessdata_best\\               vie, vie_agri, vie_agri150
+    models\\tessdata_best\\               vie, vie_agri, vie_agri150 – chuyển sang dạng số nguyên khi đóng gói (1,7 MB thay
+                                         vì 12,4 MB mỗi bộ; trên 29 trang có đáp án đọc đúng bằng / hơn bản số thực, nhanh hơn)
     models\\protonx\\                     mô hình sửa câu ProtonX (ONNX int8, giấy phép phi thương mại – LICENSE.md)
     static\\, dictionaries\\               giao diện web (dùng chung với bản Python), từ điển nghiệp vụ
     tu_dien\\                            từ điển tiếng Việt của VBTM: tudien.txt (chính), tudung.txt / tusai.txt (người dùng sửa được)
+    kieu_van_ban\\                       kiểu văn bản cho Word căn chỉnh: kieu_co_san.json (NĐ 30, Đảng, Đoàn, …); kiểu tự tạo ghi vào kieu_tu_tao.json
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
+import re
 import tempfile
 import time
 import urllib.request
@@ -41,7 +45,7 @@ STAGE = ROOT / "build" / "dotnet_stage" / "OCR-TiengViet-NET"
 DIST = ROOT / "dist" / "OCR-TiengViet-NET.zip"
 OUT = DOTNET / "OcrApp" / "bin" / "Release" / "net472"
 PROTONX = ROOT / "models" / "protonx"
-PROTONX_FILES = ["encoder_model.onnx", "decoder_model_merged.onnx", "tokenizer.json", "phrase_rules.json", "LICENSE.md"]
+PROTONX_FILES = ["encoder_model.onnx", "decoder_model_merged.onnx", "embed_tokens.bin", "tokenizer.json", "phrase_rules.json", "LICENSE.md"]
 MANAGED = ["OCR-TiengViet.exe", "OCR-TiengViet.exe.config", "OcrCore.dll", "Microsoft.ML.OnnxRuntime.dll", "onnxruntime.dll",
            "System.Buffers.dll", "System.Memory.dll", "System.Numerics.Vectors.dll", "System.Runtime.CompilerServices.Unsafe.dll"]
 VCRT = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
@@ -78,6 +82,25 @@ def find_vcredist() -> Path:
                      "Cai Visual Studio 2022 / Build Tools hoac dat bien VCREDIST_DIR.")
 
 
+def tessdata_to_int(src: Path, dest: Path) -> bool:
+    """Chuyển .traineddata "best" (số thực) sang số nguyên như bộ "fast" của Tesseract, bằng combine_tessdata và
+    lstmtraining --convert_to_int cài cùng Tesseract. False nếu không có công cụ / lỗi (khi đó để người gọi chép nguyên)."""
+    sys.path.insert(0, str(ROOT))
+    import tesseract_engine
+    exe = tesseract_engine.find_tesseract()
+    if exe is None:
+        return False
+    combine, lstm = exe.parent / "combine_tessdata.exe", exe.parent / "lstmtraining.exe"
+    if not combine.is_file() or not lstm.is_file():
+        return False
+    with tempfile.TemporaryDirectory(prefix="tessint_") as tmp:
+        net = Path(tmp) / (src.stem + ".lstm")
+        subprocess.run([str(combine), "-e", str(src), str(net)], capture_output=True)
+        subprocess.run([str(lstm), "--stop_training", "--continue_from", str(net), "--traineddata", str(src),
+                        "--convert_to_int", "--model_output", str(dest)], capture_output=True)
+    return dest.is_file() and 0 < dest.stat().st_size < src.stat().st_size
+
+
 def stage() -> None:
     log("2/4 Gom file...")
     if STAGE.exists():
@@ -102,10 +125,16 @@ def stage() -> None:
         shutil.copy2(ROOT / "static" / name, STAGE / "static" / name)
     shutil.copytree(ROOT / "dictionaries", STAGE / "dictionaries")
     shutil.copytree(DOTNET / "tu_dien", STAGE / "tu_dien")
+    (STAGE / "kieu_van_ban").mkdir()
+    shutil.copy2(ROOT / "kieu_van_ban" / "kieu_co_san.json", STAGE / "kieu_van_ban" / "kieu_co_san.json")
     td = STAGE / "models" / "tessdata_best"
     td.mkdir(parents=True)
     for lang in TESSDATA:
-        shutil.copy2(ROOT / "models" / "tessdata_best" / f"{lang}.traineddata", td / f"{lang}.traineddata")
+        src = ROOT / "models" / "tessdata_best" / f"{lang}.traineddata"
+        if not tessdata_to_int(src, td / src.name):
+            log(f"  [canh bao] khong chuyen duoc {src.name} sang so nguyen (thieu lstmtraining?) - chep nguyen ban")
+            shutil.copy2(src, td / src.name)
+    log(f"  tessdata so nguyen: {sum(f.stat().st_size for f in td.iterdir()) / 1048576:.1f} MB")
     missing = [f for f in PROTONX_FILES if not (PROTONX / f).is_file()]
     if missing:
         raise SystemExit(f"Thieu mo hinh sua chinh ta {PROTONX}: {missing}. Dung bang installer\\protonx_onnx.py.")
@@ -134,7 +163,7 @@ def smoke_test() -> None:
     exe = STAGE / "OCR-TiengViet.exe"
     tmp = Path(tempfile.mkdtemp(prefix="ocrnet_"))
     failed = 0
-    for sample, extra in (("mau_2_trang.pdf", []), ("mau_quyet_dinh.png", ["--chinh-ta"])):
+    for sample, extra in (("mau_2_trang.pdf", ["--kieu", "tu_dong"]), ("mau_quyet_dinh.png", ["--chinh-ta"])):
         out = tmp / (Path(sample).stem + ".json")
         p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / sample), "--json", str(out),
                             "--word", str(tmp / "a.docx"), "--nd30", str(tmp / "b.docx")] + extra,
@@ -143,9 +172,9 @@ def smoke_test() -> None:
         pages = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else []
         chars = sum(len(pg["text"]) for pg in pages)
         ok = ok and chars > 50
-        if extra:
+        if "--chinh-ta" in extra:
             ok = ok and all(not pg.get("spell_error") for pg in pages)
-        log(f"  [{'OK' if ok else 'LOI'}] dong lenh {sample}{' + chinh ta' if extra else ''}: {len(pages)} trang, {chars} ky tu"
+        log(f"  [{'OK' if ok else 'LOI'}] dong lenh {sample} {' '.join(extra)}: {len(pages)} trang, {chars} ky tu"
             + ("" if ok else " - " + (p.stderr or p.stdout)[-400:]))
         failed += not ok
     # Từ điển: "tổ chưc => tổ chức" trong tusai.txt phải được tự sửa (chạy trên bản sao, không đụng tu_dien của gói).
@@ -161,8 +190,17 @@ def smoke_test() -> None:
     log(f"  [{'OK' if ok else 'LOI'}] tu dien tu sai: {ascii(res.get('text', '').strip())}" + ("" if ok else " - " + p.stderr[-300:]))
     failed += not ok
     port = _free_port()
-    env = dict(os.environ, OCR_PORT=str(port), OCR_NO_BROWSER="1", TU_DIEN_DIR=str(dict_dir))
-    proc = subprocess.Popen([str(exe)], env=env, cwd=str(STAGE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    kieu_dir = tmp / "kieu_van_ban"                 # kiểu tự tạo ghi vào bản sao, không đụng thư mục của gói
+    shutil.copytree(STAGE / "kieu_van_ban", kieu_dir)
+    env = dict(os.environ, OCR_PORT=str(port), OCR_NO_BROWSER="1", TU_DIEN_DIR=str(dict_dir), KIEU_VAN_BAN_DIR=str(kieu_dir))
+    # Cửa sổ app: mở được, rồi đóng.
+    gui = subprocess.Popen([str(exe), str(ROOT / "samples" / "mau_quyet_dinh.png")], cwd=str(STAGE))
+    time.sleep(5)
+    ok = gui.poll() is None
+    gui.kill()
+    log(f"  [{'OK' if ok else 'LOI'}] cua so app mo duoc" + ("" if ok else f" (thoat ma {gui.returncode})"))
+    failed += not ok
+    proc = subprocess.Popen([str(exe), "--web"], env=env, cwd=str(STAGE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         base = f"http://127.0.0.1:{port}"
         for _ in range(60):
@@ -197,6 +235,21 @@ def smoke_test() -> None:
             and "Từ Thử Nghiệm" in added["dung"] and "Từ Thử Nghiệm" not in removed["dung"]
         log(f"  [{'OK' if ok else 'LOI'}] quan ly tu dien: tu dien chinh {status.get('dictionary', {}).get('main_count')} tu, "
             f"them/xoa tu dung {'duoc' if ok else 'LOI'}")
+        failed += not ok
+        # Kiểu văn bản: có đủ 6 kiểu sẵn; tạo kiểu lề trái 25 mm, tải Word theo kiểu đó và tự nhận biết; xoá
+        info = json.load(urllib.request.urlopen(base + "/api/kieu-van-ban", timeout=10))
+        nd30 = next(k for k in info["kieu"] if k["id"] == "nd30")
+        saved = _post_json(base + "/api/kieu-van-ban", {"luu": dict(nd30, id="", ten="Thử đóng gói", le_trai=25)})
+        new_id = saved["id"]
+        margins = []
+        for q in (new_id, "tu_dong"):
+            data = urllib.request.urlopen(f"{base}/api/jobs/{job['id']}/docx?kieu={q}", timeout=60).read()
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                margins.append(re.search(r'w:left="(\d+)"', re.search(r"<w:pgMar [^>]*>", z.read("word/document.xml").decode()).group(0)).group(1))
+        left = _post_json(base + "/api/kieu-van-ban", {"xoa": new_id})
+        ok = len([k for k in info["kieu"] if k["co_san"]]) == 6 and new_id.startswith("tu_tao_") and margins == ["1417", "1701"] \
+            and not any(k["id"] == new_id for k in left["kieu"])
+        log(f"  [{'OK' if ok else 'LOI'}] kieu van ban: {len(info['kieu'])} kieu, tao/xoa {new_id}, le trai Word (twip) {margins}")
         failed += not ok
     except Exception as exc:  # noqa: BLE001
         log(f"  [LOI] giao dien web: {exc}")

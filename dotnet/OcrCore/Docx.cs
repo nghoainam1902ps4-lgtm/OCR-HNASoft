@@ -15,6 +15,7 @@ namespace OcrTiengViet
         public bool Bold, Italic, Underline, PageBreak;
         public double? SizePt;
         public string Highlight;     // "green" | "yellow" | null
+        public string Font;          // phông riêng cho đoạn chữ (null = phông của tài liệu)
     }
 
     public class DocPara
@@ -23,6 +24,7 @@ namespace OcrTiengViet
         public string Style;                         // "Heading1".."Heading6" hoặc null
         public string Align;                         // left | center | right | both
         public double? FirstLineMm, LeftMm, RightMm, BeforePt, AfterPt, LineMultiple;
+        public double? LineExactPt;                  // giãn dòng chính xác (pt), ưu tiên hơn LineMultiple
         public bool LineSingleExact;                 // giãn dòng đơn (cho đường kẻ ngắn)
         public bool BottomBorder, WidowControl;
         public DocSection EndsSection;               // đoạn cuối của một phần (section)
@@ -50,7 +52,9 @@ namespace OcrTiengViet
     public class DocSection
     {
         public double PageWmm = 210, PageHmm = 297, TopMm = 20, BottomMm = 20, LeftMm = 30, RightMm = 20, HeaderMm = 12.7, FooterMm = 12.7;
-        public bool PageNumbers;                     // số trang giữa đầu trang
+        public bool PageNumbers;                     // có đánh số trang
+        public string PageNumberPos = "dau_giua";    // dau_giua | cuoi_giua | cuoi_phai
+        public string PageNumberFont;                // null = phông của tài liệu
         public bool TitlePage;                       // trang đầu không đánh số
         public int? PageNumberStart;
         public double PageNumberSizePt = 14;
@@ -86,7 +90,7 @@ namespace OcrTiengViet
         string RunXml(DocRun r)
         {
             var sb = new StringBuilder("<w:r><w:rPr>");
-            sb.AppendFormat("<w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\" w:eastAsia=\"{0}\" w:cs=\"{0}\"/>", Esc(FontName));
+            sb.AppendFormat("<w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\" w:eastAsia=\"{0}\" w:cs=\"{0}\"/>", Esc(r.Font ?? FontName));
             if (r.Bold) sb.Append("<w:b/><w:bCs/>");
             if (r.Italic) sb.Append("<w:i/><w:iCs/>");
             if (r.SizePt.HasValue) sb.AppendFormat("<w:sz w:val=\"{0}\"/><w:szCs w:val=\"{0}\"/>", (int)Math.Round(r.SizePt.Value * 2));
@@ -113,8 +117,9 @@ namespace OcrTiengViet
             string[] ids;
             if (headerIds.TryGetValue(s, out ids))
             {
-                sb.AppendFormat("<w:headerReference w:type=\"default\" r:id=\"{0}\"/>", ids[0]);
-                if (ids.Length > 1) sb.AppendFormat("<w:headerReference w:type=\"first\" r:id=\"{0}\"/>", ids[1]);
+                string tag = IsFooter(s) ? "footerReference" : "headerReference";
+                sb.AppendFormat("<w:{1} w:type=\"default\" r:id=\"{0}\"/>", ids[0], tag);
+                if (ids.Length > 1) sb.AppendFormat("<w:{1} w:type=\"first\" r:id=\"{0}\"/>", ids[1], tag);
             }
             sb.AppendFormat("<w:pgSz w:w=\"{0}\" w:h=\"{1}\"/>", Twips(s.PageWmm), Twips(s.PageHmm));
             sb.AppendFormat("<w:pgMar w:top=\"{0}\" w:right=\"{1}\" w:bottom=\"{2}\" w:left=\"{3}\" w:header=\"{4}\" w:footer=\"{5}\" w:gutter=\"0\"/>",
@@ -130,12 +135,13 @@ namespace OcrTiengViet
             if (p.Style != null) sb.AppendFormat("<w:pStyle w:val=\"{0}\"/>", p.Style);
             if (p.WidowControl) sb.Append("<w:widowControl/>");
             if (p.BottomBorder) sb.Append("<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"000000\"/></w:pBdr>");
-            if (p.BeforePt.HasValue || p.AfterPt.HasValue || p.LineMultiple.HasValue || p.LineSingleExact)
+            if (p.BeforePt.HasValue || p.AfterPt.HasValue || p.LineMultiple.HasValue || p.LineExactPt.HasValue || p.LineSingleExact)
             {
                 sb.Append("<w:spacing");
                 if (p.BeforePt.HasValue) sb.AppendFormat(" w:before=\"{0}\"", Twentieths(p.BeforePt.Value));
                 if (p.AfterPt.HasValue) sb.AppendFormat(" w:after=\"{0}\"", Twentieths(p.AfterPt.Value));
-                if (p.LineMultiple.HasValue) sb.AppendFormat(" w:line=\"{0}\" w:lineRule=\"auto\"", (int)Math.Round(p.LineMultiple.Value * 240));
+                if (p.LineExactPt.HasValue) sb.AppendFormat(" w:line=\"{0}\" w:lineRule=\"exact\"", Twentieths(p.LineExactPt.Value));
+                else if (p.LineMultiple.HasValue) sb.AppendFormat(" w:line=\"{0}\" w:lineRule=\"auto\"", (int)Math.Round(p.LineMultiple.Value * 240));
                 else if (p.LineSingleExact) sb.Append(" w:line=\"240\" w:lineRule=\"auto\"");
                 sb.Append("/>");
             }
@@ -221,21 +227,25 @@ namespace OcrTiengViet
             return sb.Append("</w:styles>").ToString();
         }
 
+        static bool IsFooter(DocSection s) { return s.PageNumberPos == "cuoi_giua" || s.PageNumberPos == "cuoi_phai"; }
+
         string HeaderXml(DocSection s, bool withNumber)
         {
             var sb = new StringBuilder();
-            sb.AppendFormat("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr xmlns:w=\"{0}\" xmlns:r=\"{1}\"><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>", W, R);
+            string root = IsFooter(s) ? "ftr" : "hdr";
+            sb.AppendFormat("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:{2} xmlns:w=\"{0}\" xmlns:r=\"{1}\"><w:p><w:pPr><w:jc w:val=\"{3}\"/></w:pPr>",
+                W, R, root, s.PageNumberPos == "cuoi_phai" ? "right" : "center");
             if (withNumber)
             {
                 string rpr = string.Format("<w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\" w:cs=\"{0}\"/><w:sz w:val=\"{1}\"/><w:szCs w:val=\"{1}\"/></w:rPr>",
-                    Esc(FontName), (int)Math.Round(s.PageNumberSizePt * 2));
+                    Esc(s.PageNumberFont ?? FontName), (int)Math.Round(s.PageNumberSizePt * 2));
                 sb.Append("<w:r>" + rpr + "<w:fldChar w:fldCharType=\"begin\"/></w:r>");
                 sb.Append("<w:r>" + rpr + "<w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r>");
                 sb.Append("<w:r>" + rpr + "<w:fldChar w:fldCharType=\"separate\"/></w:r>");
                 sb.Append("<w:r>" + rpr + "<w:t>1</w:t></w:r>");
                 sb.Append("<w:r>" + rpr + "<w:fldChar w:fldCharType=\"end\"/></w:r>");
             }
-            return sb.Append("</w:p></w:hdr>").ToString();
+            return sb.Append("</w:p></w:" + root + ">").ToString();
         }
 
         static void WritePart(Package pkg, PackagePart owner, Uri uri, string type, string relType, string relId, string xml)
@@ -287,13 +297,12 @@ namespace OcrTiengViet
                                   "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>", W));
                 foreach (var kv in headerIds)
                 {
-                    WritePart(pkg, doc, new Uri("/word/header_" + kv.Value[0] + ".xml", UriKind.Relative),
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
-                        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header", kv.Value[0], HeaderXml(kv.Key, true));
-                    if (kv.Value.Length > 1)
-                        WritePart(pkg, doc, new Uri("/word/header_" + kv.Value[1] + ".xml", UriKind.Relative),
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
-                            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header", kv.Value[1], HeaderXml(kv.Key, false));
+                    bool footer = IsFooter(kv.Key);
+                    string kind = footer ? "footer" : "header";
+                    for (int i = 0; i < kv.Value.Length; i++)
+                        WritePart(pkg, doc, new Uri("/word/" + kind + "_" + kv.Value[i] + ".xml", UriKind.Relative),
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml." + kind + "+xml",
+                            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + kind, kv.Value[i], HeaderXml(kv.Key, i == 0));
                 }
             }
         }

@@ -62,11 +62,33 @@ Kết quả lần đo gần nhất: [benchmark/KET_QUA.md](benchmark/KET_QUA.md)
 
 Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đáp án gõ tay) vào `benchmark\data\` rồi chạy lại lệnh trên.
 
-## Word căn chỉnh theo Nghị định 30
+## Word căn chỉnh theo thể thức văn bản
 
-Với Tesseract, cạnh nút **Tải file Word (.docx)** có nút **Word căn chỉnh theo NĐ 30**: cùng nội dung, nhưng trình bày
-theo thể thức văn bản hành chính của Nghị định 30/2020/NĐ-CP (cùng các thông số add-in Word VBTM dùng khi
-«Chuẩn hoá toàn văn bản»):
+Với Tesseract, cạnh nút **Tải file Word (.docx)** có nút **Word căn chỉnh** và ô chọn **kiểu văn bản**: cùng nội dung,
+nhưng trình bày theo thể thức. Có 6 kiểu sẵn, thông số lấy theo add-in Word VBTM (`kieu_van_ban/kieu_co_san.json`):
+
+| Kiểu | Khác Nghị định 30 ở chỗ |
+|---|---|
+| Hành chính – Nghị định 30/2020/NĐ-CP | (mặc định, mô tả bên dưới) |
+| Văn bản của Đảng – HD 05-HD/VPTW | «ĐẢNG CỘNG SẢN VIỆT NAM» cỡ 15 gạch chân; dấu «*» dưới tên cơ quan; tên loại cỡ 15, «-----» dưới trích yếu; giãn dòng chính xác 20 pt; căn cứ chữ đứng; «Nơi nhận:» cỡ 14 gạch chân; chức vụ người ký không đậm |
+| Văn bản của Đoàn – HD 29-HD/TWĐTN | «ĐOÀN TNCS HỒ CHÍ MINH» cỡ 15 gạch chân; «***» dưới tên cơ quan; tên loại cỡ 16, «---------------» dưới trích yếu; lề phải 20 mm, thụt đầu dòng 12,7 mm |
+| Công đoàn – QĐ 933/QĐ-TLĐ | căn cứ chữ đứng |
+| Công an nhân dân – TT 26/2019/TT-BCA | như Nghị định 30 (cơ quan cấp trên cỡ 13) |
+| Quân đội – TT 68/2023/TT-BQP | căn cứ chữ đứng, số / ngày tháng cỡ 13 |
+
+**Tự nhận biết** (mặc định): mỗi văn bản trong file được chọn kiểu theo phần đầu của nó (quốc hiệu/tiêu đề, tên cơ quan,
+số) – «ĐẢNG CỘNG SẢN VIỆT NAM» → Đảng, «ĐOÀN TNCS HỒ CHÍ MINH» → Đoàn, «CÔNG ĐOÀN …» → Công đoàn, «BỘ CÔNG AN»,
+«CÔNG AN TỈNH …» → Công an, «BỘ QUỐC PHÒNG», «QUÂN KHU …» → Quân đội; không khớp thì dùng kiểu dự phòng (mặc định
+Nghị định 30). Nhiều kiểu cùng khớp thì cụm từ khoá dài hơn (cụ thể hơn) thắng. Thử trên 22 văn bản thật: 7 văn bản
+Công đoàn Agribank, 1 văn bản Đảng ủy, 1 văn bản Đoàn thanh niên nhận đúng kiểu, các văn bản hành chính còn lại ra Nghị định 30.
+
+**Tự cấu hình kiểu** (bấm «⚙ Kiểu văn bản»): chọn kiểu gần nhất → «Tạo bản sao để sửa» → đặt tên, sửa lề, phông, cỡ
+chữ, giãn dòng, dấu ngăn cách, khối nơi nhận / chữ ký…, điền từ khoá nhận biết (vd `AGRIBANK, NGAN HANG NONG NGHIEP`)
+→ Lưu. Kiểu tự tạo ghi vào `kieu_van_ban/kieu_tu_tao.json` (không đưa lên kho, bộ cài không ghi đè); có thể chọn nó làm
+kiểu dự phòng khi tự nhận biết không ra. Bản Python và bản .NET dùng chung định dạng tệp này; thêm thông số mới chỉ cần
+khai báo trong mục `truong` của `kieu_co_san.json` (giao diện tự dựng ô sửa) và dùng nó trong `nd30_docx.py` / `Nd30.cs`.
+
+Kiểu Nghị định 30 (cùng các thông số add-in Word VBTM dùng khi «Chuẩn hoá toàn văn bản»):
 
 - A4, lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman; nội dung cỡ 14, căn đều, thụt đầu dòng 10 mm,
   cách đoạn 6 pt, giãn dòng 1,15; số trang giữa đầu trang, bỏ ở trang đầu, mỗi văn bản đánh lại từ 1.
@@ -211,8 +233,10 @@ Cách dễ nhất là dùng trang web: bấm **Huấn luyện Tesseract →** �
 ## Bản .NET Framework (tuỳ chọn, không cần Python)
 
 Ngoài bản Python (`dist\OCR-TiengViet.zip`, đủ tính năng), có bản C# cho .NET Framework 4.7.2 trở lên:
-`dist\OCR-TiengViet-NET.zip` (147 MB, không kèm và không gọi Python). Người dùng tải **một trong hai**; giao diện web
-giống nhau (bản .NET mở ở cổng 8687 để chạy song song được với bản Python ở 8686).
+`dist\OCR-TiengViet-NET.zip` (76 MB, giải nén 122 MB, không kèm và không gọi Python). Người dùng tải **một trong hai**. Bản .NET là
+**ứng dụng cửa sổ Windows** (WinForms): bấm đúp exe, kéo thả PDF / ảnh, bấm Bắt đầu, xem ảnh trang cạnh chữ (tô xanh /
+vàng, sửa tay được), rồi lưu Word. Giao diện web như bản Python vẫn có qua `OCR-TiengViet.exe --web` (cổng 8687, chạy
+song song được với bản Python ở 8686).
 
 | | Bản Python | Bản .NET |
 |---|---|---|
@@ -220,7 +244,7 @@ giống nhau (bản .NET mở ở cổng 8687 để chạy song song được v�
 | Sửa chính tả | ChinhtaAI của VBTM (chép thư mục vào `tools\ChinhtaAI`) | mô hình ProtonX chạy trong app (ONNX Runtime), kèm sẵn |
 | Từ điển nghiệp vụ `dictionaries\` | có | có |
 | Từ điển tiếng Việt của VBTM (79.000 từ) + từ đúng / từ sai của người dùng, quản lý trên giao diện | dùng qua ChinhtaAI | có (`dotnet\tu_dien\`) |
-| Word thường, Word căn chỉnh NĐ 30 | có | có |
+| Word thường, Word căn chỉnh theo kiểu văn bản (NĐ 30, Đảng, Đoàn, … tự tạo) | có | có |
 | Vintern, trang huấn luyện Tesseract | có | không |
 | Đọc PDF | PyMuPDF | PDFium (`dotnet\native\pdfium.dll`, bản chromium/8206 của bblanchon/pdfium-binaries) |
 | Ảnh WEBP | có | không (PDF, PNG, JPG, BMP, TIFF) |
@@ -232,15 +256,28 @@ Mã nguồn: `dotnet\OcrCore` (thư viện; ứng dụng C# .NET 4.7.2 khác tha
 Visual C++ được phép phân phối kèm, và mô hình `models\protonx`; biên dịch, gom file, chạy thử dòng lệnh và giao diện
 web – có sửa chính tả – rồi mới nén).
 
+### Dung lượng gói .NET
+
+Gói ban đầu 148 MB (giải nén 282 MB); hiện 76 MB (122 MB), không tách gói, chất lượng không giảm:
+
+- `libtesseract-5.dll` của bản Tesseract cài trên máy kèm ~95 MB thông tin gỡ lỗi (DWARF): `strip_pe_debug` trong
+  `installer\build_installer.py` bỏ đi khi đóng gói (cả gói Python). OCR ra giống hệt từng byte.
+- Ba bộ `.traineddata` được chuyển sang dạng số nguyên khi đóng gói (`lstmtraining --convert_to_int`, như bộ "fast"):
+  1,7 MB thay vì 12,4 MB mỗi bộ. Trên 29 trang có đáp án: số từ sai 37 / 155 / 88 (số thực: 39 / 155 / 91), nhanh hơn
+  ~25%. Bản số thực vẫn giữ trong kho để huấn luyện tiếp.
+- ProtonX: bảng nhúng của encoder và decoder giống hệt nhau, lưu một lần (`embed_tokens.bin`); các lớp MatMul nén 4-bit,
+  lớp ra và bảng nhúng 8-bit: 66 MB thay vì 101 MB, sửa chính tả chậm hơn ~50% (khoảng 1 giây / trang).
+- Nén 7-Zip / LZMA thay zip chỉ bớt thêm ~10%, nên vẫn dùng zip.
+
 ### Sửa chính tả ProtonX trong bản .NET
 
 - Mô hình: [protonx-models/protonx-tc-v1.4](https://huggingface.co/protonx-models/protonx-tc-v1.4) (T5, 62,5 triệu
-  tham số), **giấy phép ProtonX v1.4-NC: chỉ dùng phi thương mại** (`models\protonx\LICENSE.md`). Chuyển sang ONNX int8
-  (~95 MB) bằng `installer\protonx_onnx.py`; `models\protonx\` không đưa lên kho (dựng lại bằng kịch bản này).
+  tham số), **giấy phép ProtonX v1.4-NC: chỉ dùng phi thương mại** (`models\protonx\LICENSE.md`). Chuyển sang ONNX nén 4/8-bit
+  (~66 MB) bằng `installer\protonx_onnx.py`; `models\protonx\` không đưa lên kho (dựng lại bằng kịch bản này).
 - Viết lại bằng C#: bộ tách từ (`T5Tokenizer.cs`, cùng bảng chuẩn hoá SentencePiece), giải mã tham lam
   (`T5Onnx.cs`), các luật sau mô hình của ProtonX – giữ tên riêng / số, cụm cố định, ngày tháng bằng chữ
   (`ProtonxRules.cs`, chép từ `phrase_rules.py`, mã MIT). Bản float32 cho kết quả **giống hệt** pipeline Python của
-  ProtonX trên 353 dòng thử (từng token, từng câu).
+  ProtonX trên 353 dòng thử (từng token, từng câu); bản đóng gói nén 4/8-bit (xem trên).
 - Dòng dài được chia thành đoạn ≤ 40 từ (mô hình chỉ viết ra tối đa 128 token). So bản OCR với câu mô hình viết lại:
   khác dấu → tự sửa (trong tên riêng thì tô vàng); khác chữ → tự sửa khi từ OCR không phải âm tiết tiếng Việt và lệch
   1–2 chữ (`1ý` → `lý`, `llội` → `Hội`), còn lại tô vàng; thêm/bớt từ, số, chữ viết tắt, tiếng nước ngoài, thuật ngữ
@@ -259,7 +296,8 @@ web – có sửa chính tả – rồi mới nén).
 | OCR (bản .NET) | 39 | 155 | 91 |
 | + ChinhtaAI (bản Python) | 31 | 146 | 83 |
 | + ProtonX, chưa có từ điển | 30 | 144 | 77 |
-| + ProtonX + từ điển VBTM (bản .NET hiện tại) | **25** | 145 | 79 |
+| + ProtonX + từ điển VBTM | 25 | 145 | 79 |
+| Gói hiện tại (Tesseract số nguyên, ProtonX 4/8-bit), cả quy trình | **23** | 146 | **78** |
 
   Có từ điển: tổng số từ sai gần như không đổi (249 so với 251) nhưng chỗ tự sửa **sai** giảm từ 5 xuống 1 – các chỗ
   phân vân chuyển sang tô vàng. Tự sửa 52 chỗ: 42 chỗ chắc chắn đúng, 1 chỗ sai (tên riêng «Thy» → «Thụy»), 9 chỗ không
@@ -331,7 +369,8 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `dictionaries/` | Từ điển nghiệp vụ cho bước sửa chính tả (`agribank.txt`) |
 | `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
-| `nd30_docx.py` | Xuất .docx theo thể thức Nghị định 30 (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
+| `nd30_docx.py` | Xuất .docx căn chỉnh theo thể thức (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
+| `kieu_van_ban.py`, `kieu_van_ban/` | Kiểu văn bản: có sẵn theo VBTM (`kieu_co_san.json`), tự tạo (`kieu_tu_tao.json`), tự nhận biết |
 | `static/index.html` | Giao diện |
 | `download_model.py` | Tải model về `models/` (model đã đủ file thì bỏ qua, không dùng mạng): `download_model.py vintern`, `download_model.py tesseract`, hoặc không ghi gì để tải cả hai |
 | `run_app.bat`, `tai_model.bat` | Mở app / tải model (bấm đúp) |

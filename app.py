@@ -26,10 +26,11 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 import pymupdf
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
+import kieu_van_ban
 import spell_correct
 import tesseract_engine
 import vintern_libs
@@ -774,22 +775,47 @@ def preview(job_id: str, idx: int):
     return FileResponse(path, media_type="image/jpeg")
 
 
+@app.get("/api/kieu-van-ban")
+def kieu_van_ban_info():
+    """Kiểu văn bản cho Word căn chỉnh: thông số («truong»), các kiểu có sẵn và tự tạo, kiểu dự phòng."""
+    return kieu_van_ban.info()
+
+
+@app.post("/api/kieu-van-ban")
+async def kieu_van_ban_edit(request: Request):
+    """{"luu": {...}} | {"xoa": id} | {"du_phong": id}. Chỉ nhận application/json (như /api/tu-dien của bản .NET):
+    trang web lạ không gửi được kiểu này tới 127.0.0.1 nếu không qua bước hỏi trước CORS."""
+    if not request.headers.get("content-type", "").lower().startswith("application/json"):
+        raise HTTPException(415, "Cần gửi JSON.")
+    try:
+        body = await request.json()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, "JSON không hợp lệ.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "JSON không hợp lệ.")
+    try:
+        return kieu_van_ban.edit(body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.get("/api/jobs/{job_id}/docx")
 def download_docx(job_id: str, kieu: str = ""):
-    """kieu=nd30: file Word căn chỉnh theo thể thức Nghị định 30 (dựng khi tải, lưu cạnh file thường)."""
+    """kieu=<mã kiểu văn bản> hoặc tu_dong: file Word căn chỉnh theo thể thức (dựng lại mỗi lần tải, vì kiểu có
+    thể vừa được sửa; lưu cạnh file thường)."""
     job = _get_job(job_id)
     if not job.docx_path or not job.docx_path.exists():
         raise HTTPException(404, "Chưa có file Word.")
     path = job.docx_path
-    if kieu == "nd30":
-        path = path.with_name(path.stem + "_ND30.docx")
-        if not path.exists():
-            pages = [PageInput(spell_correct.mark(p.text, p.fixes) if p.fixes else p.text, p.layout)
-                     for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
-            try:
-                build_docx_nd30(pages, path)
-            except Exception as exc:  # noqa: BLE001
-                raise HTTPException(500, f"Không căn chỉnh được theo thể thức: {exc}") from exc
+    if kieu and kieu != "plain":
+        tag = "ND30" if kieu == kieu_van_ban.MAC_DINH else re.sub(r"[^A-Za-z0-9_]", "", kieu)
+        path = path.with_name(f"{path.stem}_{tag}.docx")
+        pages = [PageInput(spell_correct.mark(p.text, p.fixes) if p.fixes else p.text, p.layout)
+                 for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
+        try:
+            build_docx_nd30(pages, path, kieu)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(500, f"Không căn chỉnh được theo thể thức: {exc}") from exc
     return FileResponse(
         path,
         filename=path.name,

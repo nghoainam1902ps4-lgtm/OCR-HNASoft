@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
 namespace OcrTiengViet.App
 {
@@ -54,14 +56,39 @@ namespace OcrTiengViet.App
             return 0;
         }
 
+        [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
+        [DllImport("kernel32.dll")] static extern bool AllocConsole();
+        [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+
+        /// <summary>exe là ứng dụng cửa sổ: khi chạy dòng lệnh thì gắn vào cửa sổ dòng lệnh đã gọi nó (nếu đầu ra chưa bị
+        /// chuyển hướng), hoặc mở cửa sổ dòng lệnh mới (chế độ web).</summary>
+        static void UseConsole(bool allocate)
+        {
+            IntPtr h = GetStdHandle(-11);
+            if (h == IntPtr.Zero || h == new IntPtr(-1))
+                if (!AttachConsole(-1) && allocate) AllocConsole();
+            try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
+        }
+
+        [STAThread]
         static int Main(string[] args)
         {
-            try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
             TesseractEngine.BaseDir = AppDomain.CurrentDomain.BaseDirectory;
-            if (args.Length > 0 && args[0] == "--ocr") return Cli(args.Skip(1).ToList());
-            if (args.Length > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "/?")) { Help(); return 0; }
+            bool cli = args.Length > 0 && args[0].StartsWith("-") || args.Length > 0 && args[0] == "/?";
+            if (!cli)
+            {
+                // Bấm đúp exe, hoặc kéo thả file vào exe / "Mở bằng": mở cửa sổ app.
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm(args.Where(File.Exists)));
+                return 0;
+            }
+            UseConsole(args[0] == "--web");
+            if (args[0] == "--ocr") return Cli(args.Skip(1).ToList());
+            if (args[0] == "-h" || args[0] == "--help" || args[0] == "/?") { Help(); return 0; }
             if (args.Length >= 3 && args[0] == "--sua-cau") return SuaCau(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--chinh-ta-tep") return ChinhTaTep(args[1], args.Skip(2).ToList());
+            if (args[0] != "--web") { Help(); return 2; }
 
             int port;
             if (!int.TryParse(Environment.GetEnvironmentVariable("OCR_PORT"), out port)) port = 8687;
@@ -100,7 +127,8 @@ namespace OcrTiengViet.App
         {
             Console.WriteLine(@"OCR tiếng Việt (.NET Framework 4.7.2)
 
-  OCR-TiengViet.exe                     mở app trên trình duyệt (http://127.0.0.1:8687, đổi bằng biến OCR_PORT)
+  OCR-TiengViet.exe [file ...]          mở cửa sổ app (có thể kèm file PDF / ảnh để nạp sẵn)
+  OCR-TiengViet.exe --web               mở giao diện web trên trình duyệt (http://127.0.0.1:8687, đổi bằng biến OCR_PORT)
   OCR-TiengViet.exe --ocr <file> [...]  OCR không cần giao diện:
         --trang 1-3,5        chỉ các trang này
         --lang vie_agri      model Tesseract (mặc định vie_agri; trang quét dưới 200 dpi tự dùng vie_agri150)
@@ -108,7 +136,9 @@ namespace OcrTiengViet.App
         --psm 3              bố cục trang
         --chinh-ta           sửa chính tả bằng mô hình ProtonX (models\protonx, phi thương mại)
         --word <file.docx>   xuất Word thường
-        --nd30 <file.docx>   xuất Word căn chỉnh theo Nghị định 30
+        --nd30 <file.docx>   xuất Word căn chỉnh theo thể thức (mặc định Nghị định 30)
+        --kieu <mã>          kiểu văn bản cho --nd30: tu_dong (theo phần đầu từng văn bản), nd30, dang_hd05,
+                             doan_hd29, cong_doan_qd933, cand_tt26, quan_doi_tt68 hoặc mã kiểu tự tạo
         --json <file.json>   ghi kết quả từng trang (văn bản, model, độ tin cậy, chỗ sửa)
      Không có --word/--nd30/--json thì in văn bản ra màn hình.
 
@@ -120,7 +150,7 @@ namespace OcrTiengViet.App
         {
             var files = new List<string>();
             var o = new OcrOptions();
-            string pages = "", word = null, nd30 = null, json = null;
+            string pages = "", word = null, nd30 = null, json = null, kieu = KieuStore.MacDinh;
             for (int i = 0; i < args.Count; i++)
             {
                 string a = args[i];
@@ -132,6 +162,7 @@ namespace OcrTiengViet.App
                 else if (a == "--chinh-ta") o.Spell = true;
                 else if (a == "--word") word = next();
                 else if (a == "--nd30") nd30 = next();
+                else if (a == "--kieu") kieu = next();
                 else if (a == "--json") json = next();
                 else files.Add(a);
             }
@@ -162,7 +193,7 @@ namespace OcrTiengViet.App
                 Console.Error.WriteLine(p.Label + ": " + p.Model + (p.Careful ? ", doc ky" : "") + ", tin cay " + p.Confidence.ToString("0.0") + ", " + p.Seconds.ToString("0.0") + " giay");
             }
             if (word != null) DocxExport.Build(job.Pages.Select(OcrPipeline.MarkedText), word, o.PageBreak);
-            if (nd30 != null) OcrPipeline.BuildNd30(job, nd30);
+            if (nd30 != null) OcrPipeline.BuildNd30(job, nd30, kieu);
             if (json != null)
             {
                 var data = job.Pages.Select(p => (object)new Dictionary<string, object>

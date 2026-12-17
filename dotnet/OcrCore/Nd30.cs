@@ -14,15 +14,11 @@ namespace OcrTiengViet
         public PageInput(string text, PageLayout layout) { Text = text; Layout = layout; }
     }
 
-    /// <summary>Xuất Word theo thể thức Nghị định 30/2020/NĐ-CP – bản C# của nd30_docx.py (cùng luật nhận dạng,
-    /// cùng thông số). Chỉ định dạng, không sửa chữ.</summary>
+    /// <summary>Xuất Word căn chỉnh theo thể thức văn bản – bản C# của nd30_docx.py (cùng luật nhận dạng). Thông số
+    /// theo kiểu văn bản (KieuVanBan.cs): Nghị định 30, văn bản Đảng, Đoàn, Công đoàn, Công an, Quân đội hoặc kiểu
+    /// tự tạo. Chỉ định dạng, không sửa chữ.</summary>
     public static class Nd30Docx
     {
-        const double PageW = 210, PageH = 297, MarginTop = 20, MarginBottom = 20, MarginLeft = 30, MarginRight = 15;
-        const double TextW = PageW - MarginLeft - MarginRight;
-        const double BodyPt = 14, HeaderPt = 13, IndentMm = 10, LineSpacing = 1.15, SpaceAfterPt = 6;
-        const double RecipientHeadPt = 12, RecipientPt = 11, SignLeftMm = 75;
-
         static readonly Regex Marks = new Regex("[-]");
 
         public static string Norm(string text)
@@ -357,23 +353,38 @@ namespace OcrTiengViet
         }
 
         // ------------------------------------------------------------------------------------------------
-        // Dựng Word
+        // Dựng Word (thông số lấy từ kiểu văn bản – KieuVanBan.cs)
         // ------------------------------------------------------------------------------------------------
-        static DocPara Fmt(DocPara p, string align = "both", bool indent = true, double before = 0, double after = SpaceAfterPt,
-                           double spacing = LineSpacing, double leftMm = 0)
+        static readonly Regex OrgHeader = new Regex(@"DANG\s*CONG\s*SAN\s*VIET\s*NAM|DOAN\s*TNCS\s*HO\s*CHI\s*MINH|THANH\s*NIEN\s*CONG\s*SAN\s*HO\s*CHI");
+
+        /// <summary>Dòng tiêu đề «ĐẢNG CỘNG SẢN VIỆT NAM» / «ĐOÀN TNCS HỒ CHÍ MINH» (chỉ dòng đó, không phải câu có cụm này).</summary>
+        static bool IsOrgHeader(string text)
         {
-            p.Align = align; p.FirstLineMm = indent ? IndentMm : 0; p.LeftMm = leftMm; p.BeforePt = before; p.AfterPt = after;
-            p.LineMultiple = spacing; p.WidowControl = true;
+            string n = Norm(text);
+            var m = OrgHeader.Match(n);
+            return m.Success && n.Length - m.Length <= 6;
+        }
+
+        /// <summary>spacing null: giãn dòng của nội dung theo kiểu; số: giãn dòng theo lần (1.0 trong bảng tiêu đề, chữ ký).</summary>
+        static DocPara Fmt(KieuVanBan k, DocPara p, string align = "both", bool indent = true, double before = 0, double? after = null,
+                           double? spacing = null, double leftMm = 0)
+        {
+            p.Align = align; p.FirstLineMm = indent ? k.N("thut_dau_dong") : 0; p.LeftMm = leftMm; p.BeforePt = before;
+            p.AfterPt = after ?? k.N("cach_sau");
+            if (spacing == null && k.N("gian_dong_pt") > 0) p.LineExactPt = k.N("gian_dong_pt");
+            else p.LineMultiple = spacing ?? k.N("gian_dong");
+            p.WidowControl = true;
             return p;
         }
 
-        static void Runs(DocPara p, string text, double size = BodyPt, bool bold = false, bool italic = false, bool underline = false)
+        static void Runs(KieuVanBan k, DocPara p, string text, double? size = null, bool bold = false, bool italic = false, bool underline = false)
         {
             int from = p.Runs.Count;
             DocxExport.AddInline(p, text, bold);
             foreach (var r in p.Runs.Skip(from))
             {
-                r.SizePt = size;
+                r.SizePt = size ?? k.N("co_chu");
+                r.Font = k.S("phong_chu");
                 if (italic) r.Italic = true;
                 if (underline) r.Underline = true;
             }
@@ -386,6 +397,17 @@ namespace OcrTiengViet
             p.Runs.Add(new DocRun { Text = "", SizePt = 2 });
             container.Add(p);
             return p;
+        }
+
+        /// <summary>Dấu ngăn cách theo kiểu: «gach» đường kẻ ngắn, «*», «***», «-----» chữ ở giữa, «khong» không có.</summary>
+        static void Separator(KieuVanBan k, List<object> container, string style, double widthMm, double totalMm, double size, bool bold)
+        {
+            if (style == "khong") return;
+            if (style == "gach" || style.Length == 0) { ShortRule(container, widthMm, totalMm); return; }
+            var p = new DocPara();
+            container.Add(p);
+            Fmt(k, p, "center", false, 0, 0, 1.0);
+            p.Runs.Add(new DocRun { Text = style, SizePt = size, Bold = bold, Font = k.S("phong_chu") });   // không qua AddInline («***» là cú pháp in nghiêng)
         }
 
         static readonly object MeasureLock = new object();
@@ -415,27 +437,38 @@ namespace OcrTiengViet
 
         static DocPara CellPara(DocCell cell) { var p = new DocPara(); cell.Blocks.Add(p); return p; }
 
-        static void AddHeader(DocxBuilder doc, Header h)
+        /// <summary>Chữ phần đầu văn bản dùng để tự nhận biết kiểu (quốc hiệu/tiêu đề Đảng, Đoàn, tên cơ quan, số).</summary>
+        public static string HeaderText(Header h)
         {
+            return string.Join(" ", h.National.Concat(h.Agency).Concat(h.Number).ToArray());
+        }
+
+        static void AddHeader(DocxBuilder doc, Header h, KieuVanBan k)
+        {
+            double dau = k.N("dau_co");
             if (h.Stamp.Count > 0)
-                Runs(Fmt(doc.AddParagraph(), "left", false, 0, 4, 1.0), string.Join(" – ", h.Stamp.ToArray()), 9, false, true);
+                Runs(k, Fmt(k, doc.AddParagraph(), "left", false, 0, 4, 1.0), string.Join(" – ", h.Stamp.ToArray()), 9, false, true);
             var agency = h.Agency.Count > 0 ? h.Agency : new List<string> { "" };
             int unit = 0;
             var units = new List<int>();
-            for (int k = 0; k < agency.Count; k++)
+            for (int i = 0; i < agency.Count; i++)
             {
-                if (k > 0 && !(Norm(agency[k]).StartsWith("VA ") || (agency[k].Length > 0 && char.IsLower(agency[k][0])))) unit++;
+                if (i > 0 && !(Norm(agency[i]).StartsWith("VA ") || (agency[i].Length > 0 && char.IsLower(agency[i][0])))) unit++;
                 units.Add(unit);
             }
-            var style = units.Select(u => unit > 0 && u == 0 ? new KeyValuePair<double, bool>(12, false) : new KeyValuePair<double, bool>(HeaderPt, true)).ToList();
-            double needRight = h.National.Select(t => TextMm(t, HeaderPt, true)).Concat(h.Date.Select(t => TextMm(t, BodyPt, false))).DefaultIfEmpty(0).Max() + 3;
-            double rightW = Math.Min(Math.Max(needRight, 95), 110), leftW = TextW - rightW;
+            var style = units.Select(u => unit > 0 && u == 0 ? new KeyValuePair<double, bool>(k.N("co_quan_tren_co"), k.B("co_quan_tren_dam"))
+                                                              : new KeyValuePair<double, bool>(dau, true)).ToList();
+            var national = h.National.Count > 0 ? h.National : new List<string> { "" };
+            var natStyle = national.Select(t => IsOrgHeader(t) ? k.N("tieu_de_to_chuc_co") : dau).ToList();
+            double needRight = national.Select((t, i) => TextMm(t, natStyle[i], true)).Concat(h.Date.Select(t => TextMm(t, k.N("ngay_co"), false)))
+                .DefaultIfEmpty(0).Max() + 3;
+            double rightW = Math.Min(Math.Max(needRight, 95), 110), leftW = k.TextW - rightW;
             Func<List<KeyValuePair<double, bool>>, double> need = st =>
-                agency.Select((t, i) => TextMm(t, st[i].Key, st[i].Value)).Concat(h.Number.Take(1).Select(t => TextMm(t, HeaderPt, false))).DefaultIfEmpty(0).Max() + 3;
+                agency.Select((t, i) => TextMm(t, st[i].Key, st[i].Value)).Concat(h.Number.Take(1).Select(t => TextMm(t, k.N("so_co"), false))).DefaultIfEmpty(0).Max() + 3;
             double needLeft = need(style);
-            if (needLeft > leftW + 20)
+            if (needLeft > leftW + 20)                       // tên cơ quan dài: cỡ 12 (Nghị định 30 cho phép 12–13)
             {
-                style = style.Select(s => new KeyValuePair<double, bool>(12, s.Value)).ToList();
+                style = style.Select(s => new KeyValuePair<double, bool>(Math.Min(12, s.Key), s.Value)).ToList();
                 needLeft = need(style);
             }
             double shift = 0;
@@ -445,118 +478,139 @@ namespace OcrTiengViet
             var cAgency = new DocCell(); var cNat = new DocCell(); var cNum = new DocCell(); var cDate = new DocCell();
             t2.Rows.Add(new List<DocCell> { cAgency, cNat });
             t2.Rows.Add(new List<DocCell> { cNum, cDate });
-            for (int k = 0; k < agency.Count; k++)
-                Runs(Fmt(CellPara(cAgency), "center", false, 0, 0, 1.0), agency[k], style[k].Key, style[k].Value);
+            for (int i = 0; i < agency.Count; i++)
+                Runs(k, Fmt(k, CellPara(cAgency), "center", false, 0, 0, 1.0), agency[i], style[i].Key, style[i].Value);
             if (h.Agency.Count > 0)
-                ShortRule(cAgency.Blocks, Math.Min(TextMm(agency[agency.Count - 1], HeaderPt, true) * 0.45, leftW * 0.5), leftW);
-            var national = h.National.Count > 0 ? h.National : new List<string> { "" };
-            for (int k = 0; k < national.Count; k++)
-                Runs(Fmt(CellPara(cNat), "center", false, 0, 0, 1.0), national[k], HeaderPt, true, false, Motto.IsMatch(Norm(national[k])));
+                Separator(k, cAgency.Blocks, k.S("ngan_cach_co_quan"), Math.Min(TextMm(agency[agency.Count - 1], dau, true) * 0.45, leftW * 0.5), leftW, dau, false);
+            for (int i = 0; i < national.Count; i++)
+            {
+                string n = Norm(national[i]);
+                Runs(k, Fmt(k, CellPara(cNat), "center", false, 0, 0, 1.0), national[i], natStyle[i], true, false, Motto.IsMatch(n) || IsOrgHeader(national[i]));
+            }
             var number = h.Number.Count > 0 ? h.Number : new List<string> { "" };
             if (number.Count > 1 && !Subject.IsMatch(Norm(number[0]))) number = new List<string> { number[0], string.Join(" ", number.Skip(1).ToArray()) };
             else if (number.Count > 1) number = new List<string> { string.Join(" ", number.ToArray()) };
-            for (int k = 0; k < number.Count; k++)
+            for (int i = 0; i < number.Count; i++)
             {
-                bool isSubject = Subject.IsMatch(Norm(number[k])) || k > 0;
-                Runs(Fmt(CellPara(cNum), "center", false, k == 0 ? 6 : 2, 0, 1.0), number[k], isSubject ? 12 : HeaderPt);
+                bool isSubject = Subject.IsMatch(Norm(number[i])) || i > 0;
+                var p = Fmt(k, CellPara(cNum), "center", false, i == 0 ? 6 : 2, 0, 1.0);
+                if (isSubject) Runs(k, p, number[i], k.N("trich_yeu_cv_co"), false, k.B("trich_yeu_cv_nghieng"));
+                else Runs(k, p, number[i], k.N("so_co"));
             }
             var date = h.Date.Count > 0 ? h.Date : new List<string> { "" };
-            for (int k = 0; k < date.Count; k++)
-                Runs(Fmt(CellPara(cDate), "center", false, k == 0 ? 6 : 0, 0, 1.0), date[k], BodyPt, false, true);
+            for (int i = 0; i < date.Count; i++)
+                Runs(k, Fmt(k, CellPara(cDate), "center", false, i == 0 ? 6 : 0, 0, 1.0), date[i], k.N("ngay_co"), false, k.B("ngay_nghieng"));
             doc.Blocks.Add(t2);
-            Fmt(doc.AddParagraph(), "both", false, 0, 0, 1.0);
+            Fmt(k, doc.AddParagraph(), "both", false, 0, 0, 1.0);
         }
 
-        static void AddBody(DocxBuilder doc, List<KeyValuePair<string, string>> items)
+        static void AddBody(DocxBuilder doc, List<KeyValuePair<string, string>> items, KieuVanBan k)
         {
             int ruleAfter = -1;
-            for (int k = 0; k < items.Count; k++)
+            for (int i = 0; i < items.Count; i++)
             {
-                string role = items[k].Key, text = items[k].Value;
+                string role = items[i].Key, text = items[i].Value;
                 if (role == "page_number") continue;
                 if (DocxExport.IsTableLine(text)) { DocxExport.AddTable(doc, new List<string> { text }); continue; }
                 var p = doc.AddParagraph();
                 switch (role)
                 {
-                    case "title": Runs(Fmt(p, "center", false, 6, 0), text, BodyPt, true); ruleAfter = k; break;
-                    case "subtitle": Runs(Fmt(p, "center", false, 0, 0), text, BodyPt, true); ruleAfter = k; break;
-                    case "subtitle_note": Runs(Fmt(p, "center", false, 0, 0), text, BodyPt, false, true); ruleAfter = k; break;
+                    case "title": Runs(k, Fmt(k, p, "center", false, 6, 0), text, k.N("ten_loai_co"), true); ruleAfter = i; break;
+                    case "subtitle": Runs(k, Fmt(k, p, "center", false, 0, 0), text, k.N("trich_yeu_co"), true); ruleAfter = i; break;
+                    case "subtitle_note": Runs(k, Fmt(k, p, "center", false, 0, 0), text, k.N("trich_yeu_co"), false, true); ruleAfter = i; break;
                     case "issuer":
-                    case "heading": Runs(Fmt(p, "center", false, 6), text, BodyPt, true); break;
-                    case "greeting": Runs(Fmt(p, "center", false, 6), text); break;
-                    case "greeting_item": Runs(Fmt(p, "left", false, 0, 0, LineSpacing, 45), text); break;
-                    case "basis": Runs(Fmt(p), text, BodyPt, false, true); break;
+                    case "heading": Runs(k, Fmt(k, p, "center", false, 6), text, null, true); break;
+                    case "greeting": Runs(k, Fmt(k, p, "center", false, 6), text); break;
+                    case "greeting_item": Runs(k, Fmt(k, p, "left", false, 0, 0, null, 45), text); break;
+                    case "basis": Runs(k, Fmt(k, p), text, null, false, k.B("can_cu_nghieng")); break;
                     case "chapter":
-                    case "section": Runs(Fmt(p, "center", false, 6), text, BodyPt, true); break;
+                    case "section": Runs(k, Fmt(k, p, "center", false, 6), text, null, true); break;
                     case "article":
-                        Fmt(p);
-                        if (text.Length <= 160) Runs(p, text, BodyPt, true);
+                        Fmt(k, p);
+                        if (text.Length <= 160) Runs(k, p, text, null, true);
                         else
                         {
                             var m = Regex.Match(text, @"^\s*\S+\s+\S+?[.:]?\s");
                             string head = m.Success ? m.Value : "";
-                            Runs(p, head, BodyPt, true);
-                            Runs(p, text.Substring(head.Length));
+                            Runs(k, p, head, null, true);
+                            Runs(k, p, text.Substring(head.Length));
                         }
                         break;
-                    case "roman": Runs(Fmt(p), text, BodyPt, true); break;
-                    default: Runs(Fmt(p), text); break;
+                    case "roman": Runs(k, Fmt(k, p), text, null, true); break;
+                    default: Runs(k, Fmt(k, p), text); break;
                 }
-                if (ruleAfter == k && (k + 1 >= items.Count || !new[] { "subtitle", "subtitle_note", "title" }.Contains(items[k + 1].Key)))
+                if (ruleAfter == i && (i + 1 >= items.Count || !new[] { "subtitle", "subtitle_note", "title" }.Contains(items[i + 1].Key)))
                 {
-                    double width = Math.Min(Math.Max(TextMm(Marks.Replace(text, ""), BodyPt, true) * 0.4, 30), 60);
-                    ShortRule(doc.Blocks, width, TextW);
+                    double width = Math.Min(Math.Max(TextMm(Marks.Replace(text, ""), k.N("trich_yeu_co"), true) * 0.4, 30), 60);
+                    string sep = k.S("ngan_cach_trich_yeu");
+                    Separator(k, doc.Blocks, sep, width, k.TextW, k.N("co_chu"), sep == "-----");
                     ruleAfter = -1;
                 }
             }
         }
 
-        static void AddSignature(DocxBuilder doc, Signature sig)
+        static void AddSignature(DocxBuilder doc, Signature sig, KieuVanBan k)
         {
-            var t = Borderless(new[] { SignLeftMm, TextW - SignLeftMm });
+            double leftW = Math.Min(k.N("cot_noi_nhan"), k.TextW - 50);
+            var t = Borderless(new[] { leftW, k.TextW - leftW });
             t.CantSplit = true;                                    // không tách khối chữ ký sang hai trang
             var left = new DocCell(); var right = new DocCell();
             t.Rows.Add(new List<DocCell> { left, right });
             var lefts = sig.Left.Count > 0 ? sig.Left : new List<string> { "" };
-            for (int k = 0; k < lefts.Count; k++)
+            for (int i = 0; i < lefts.Count; i++)
             {
-                var p = Fmt(CellPara(left), "left", false, k == 0 ? 6 : 0, 0, 1.0);
-                if (Recipients.IsMatch(Norm(lefts[k]))) Runs(p, lefts[k], RecipientHeadPt, true, true);
-                else Runs(p, lefts[k], RecipientPt);
+                var p = Fmt(k, CellPara(left), "left", false, i == 0 ? 6 : 0, 0, 1.0);
+                if (Recipients.IsMatch(Norm(lefts[i])))
+                    Runs(k, p, lefts[i], k.N("noi_nhan_tieu_de_co"), k.B("noi_nhan_tieu_de_dam"), k.B("noi_nhan_tieu_de_nghieng"), k.B("noi_nhan_tieu_de_gach_chan"));
+                else Runs(k, p, lefts[i], k.N("noi_nhan_co"));
             }
             var titles = sig.Titles.Count > 0 ? sig.Titles : new List<string> { "" };
-            for (int k = 0; k < titles.Count; k++) Runs(Fmt(CellPara(right), "center", false, k == 0 ? 6 : 0, 0, 1.0), titles[k], BodyPt, true);
+            for (int i = 0; i < titles.Count; i++)
+                Runs(k, Fmt(k, CellPara(right), "center", false, i == 0 ? 6 : 0, 0, 1.0), titles[i], k.N("ky_co"),
+                     k.B("chuc_vu_dam") || Authority.IsMatch(Norm(titles[i])));
             if (sig.Name.Length > 0)
             {
-                for (int i = 0; i < 3; i++) Fmt(CellPara(right), "center", false, 0, 0, 1.0);
-                Runs(Fmt(CellPara(right), "center", false, 12, 0, 1.0), sig.Name, BodyPt, true);
+                for (int i = 0; i < (int)k.N("dong_trong_chu_ky"); i++) Fmt(k, CellPara(right), "center", false, 0, 0, 1.0);
+                Runs(k, Fmt(k, CellPara(right), "center", false, 12, 0, 1.0), sig.Name, k.N("ky_co"), true);
             }
             doc.Blocks.Add(t);
         }
 
-        static DocSection PageSetup()
+        static DocSection PageSetup(KieuVanBan k)
         {
+            string pos = k.S("so_trang");
             return new DocSection
             {
-                PageWmm = PageW, PageHmm = PageH, TopMm = MarginTop, BottomMm = MarginBottom, LeftMm = MarginLeft, RightMm = MarginRight,
-                HeaderMm = 10, PageNumbers = true, TitlePage = true, PageNumberStart = 1, PageNumberSizePt = BodyPt,
+                PageWmm = 210, PageHmm = 297, TopMm = k.N("le_tren"), BottomMm = k.N("le_duoi"), LeftMm = k.N("le_trai"), RightMm = k.N("le_phai"),
+                HeaderMm = 10, FooterMm = 10, PageNumbers = pos != "khong", PageNumberPos = pos, TitlePage = !k.B("so_trang_trang_dau"),
+                PageNumberStart = 1, PageNumberSizePt = k.N("co_chu"), PageNumberFont = k.S("phong_chu"),
             };
         }
 
-        public static string Build(IEnumerable<PageInput> pages, string outPath)
+        /// <summary>kieu: id kiểu văn bản hoặc «tu_dong» (theo phần đầu từng văn bản). Mỗi văn bản (trang có khối
+        /// tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó.</summary>
+        public static string Build(IEnumerable<PageInput> pages, string outPath, string kieu = KieuStore.MacDinh)
         {
-            var doc = new DocxBuilder { NormalSizePt = BodyPt, NormalAfterPt = SpaceAfterPt, Section = PageSetup() };
+            var choose = KieuStore.Resolver(kieu);
+            var parsed = pages.Select(pg => SplitPage(pg.Text ?? "", pg.Layout)).ToList();
+            var first = parsed.Select(pp => pp.Header).FirstOrDefault(h => h != null);
+            var k = choose(first != null ? HeaderText(first) : null);
+            var doc = new DocxBuilder { NormalSizePt = k.N("co_chu"), NormalAfterPt = k.N("cach_sau"), FontName = k.S("phong_chu"), Section = PageSetup(k) };
             bool started = false, afterSignature = false;
             var pending = new List<KeyValuePair<string, string>>();
-            Action flush = () => { AddBody(doc, pending); pending.Clear(); };
-            foreach (var page in pages)
+            Action flush = () => { AddBody(doc, pending, k); pending.Clear(); };
+            foreach (var parts in parsed)
             {
-                var parts = SplitPage(page.Text ?? "", page.Layout);
                 var items = Classify(parts.Body);
                 if (parts.Header != null)
                 {
-                    if (started) { flush(); doc.NewSection(PageSetup()); }   // văn bản mới: sang trang, đánh số lại
-                    AddHeader(doc, parts.Header);
+                    if (started)                                               // văn bản mới: sang trang, đánh số lại
+                    {
+                        flush();
+                        k = choose(HeaderText(parts.Header));
+                        doc.NewSection(PageSetup(k));
+                    }
+                    AddHeader(doc, parts.Header, k);
                 }
                 else
                 {
@@ -575,7 +629,7 @@ namespace OcrTiengViet
                     }
                 }
                 pending.AddRange(items);
-                if (parts.Signature != null) { flush(); AddSignature(doc, parts.Signature); }
+                if (parts.Signature != null) { flush(); AddSignature(doc, parts.Signature, k); }
                 afterSignature = parts.Signature != null;
                 started = true;
             }

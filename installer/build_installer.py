@@ -45,11 +45,11 @@ ISS = Path(__file__).with_name("ocr_tieng_viet.iss")
 
 APP_FILES = [
     "app.py", "docx_export.py", "download_model.py", "ocr_engine.py", "tesseract_engine.py", "vintern_libs.py",
-    "nd30_docx.py",                            # xuất Word theo thể thức Nghị định 30
+    "nd30_docx.py", "kieu_van_ban.py",         # xuất Word căn chỉnh theo kiểu văn bản (NĐ 30, Đảng, Đoàn, …)
     "spell_correct.py", "chinhta_worker.py",   # sửa chính tả (ChinhtaAI không kèm; thiếu thì tuỳ chọn bị tắt)
     "run_app.bat", "tai_model.bat", "README.md", "requirements.txt",
 ]
-APP_DIRS = ["static", "samples", "dictionaries"]
+APP_DIRS = ["static", "samples", "dictionaries", "kieu_van_ban"]
 UNINSTALL_FILES = ["go_cai_dat.bat", "go_cai_dat.py"]
 
 # certifi: bộ chứng chỉ gốc để tải model qua HTTPS trên máy có ít chứng chỉ gốc (máy mới, Windows Sandbox)
@@ -356,6 +356,59 @@ def _mtime(path: Path) -> str:
     return time.strftime("%d/%m/%Y %H:%M", time.localtime(path.stat().st_mtime))
 
 
+def strip_pe_debug(path: Path) -> int:
+    """Bỏ các phần .debug_* (thông tin gỡ lỗi DWARF mà bản Tesseract dựng bằng MinGW để sót, ~95 MB trong
+    libtesseract-5.dll) ở cuối file PE, như `strip --strip-debug`. Không đụng mã và dữ liệu chạy. Chữ ký số (nếu có, nằm
+    sau phần gỡ lỗi) mất hiệu lực khi sửa file nên bỏ luôn – Windows nạp DLL không cần chữ ký. Trả về số byte bớt được;
+    0 nếu file không có phần gỡ lỗi hoặc bố cục không như mong đợi (khi đó để nguyên file)."""
+    import struct
+    data = bytearray(path.read_bytes())
+    if data[:2] != b"MZ":
+        return 0
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        return 0
+    coff = pe + 4
+    nsec, = struct.unpack_from("<H", data, coff + 2)
+    symptr, nsym = struct.unpack_from("<II", data, coff + 8)
+    optsize, = struct.unpack_from("<H", data, coff + 16)
+    opt = coff + 20
+    if struct.unpack_from("<H", data, opt)[0] != 0x20B:          # chỉ PE32+ (64-bit)
+        return 0
+    sec_align, = struct.unpack_from("<I", data, opt + 32)
+    cert_ptr, cert_size = struct.unpack_from("<II", data, opt + 112 + 4 * 8)   # bảng chứng thư (chữ ký số)
+    strtab = symptr + nsym * 18 if symptr else 0
+    secs = []
+    for i in range(nsec):
+        off = opt + optsize + 40 * i
+        raw_name = bytes(data[off:off + 8]).rstrip(b"\0")
+        name = raw_name.decode("latin-1")
+        if name.startswith("/") and strtab:
+            k = strtab + int(name[1:])
+            name = bytes(data[k:data.index(b"\0", k)]).decode("latin-1")
+        vsize, va, rsize, rptr = struct.unpack_from("<IIII", data, off + 8)
+        secs.append((off, name, vsize, va, rsize, rptr))
+    debug = [s for s in secs if s[1].startswith(".debug")]
+    keep = [s for s in secs if not s[1].startswith(".debug")]
+    if not debug or secs[:len(keep)] != keep:                    # phần gỡ lỗi phải nằm cuối
+        return 0
+    end = max(s[5] + s[4] for s in keep)
+    if min(s[5] for s in debug) < end or (cert_size and cert_ptr < end):
+        return 0
+    image = max(s[3] + s[2] for s in keep)
+    struct.pack_into("<H", data, coff + 2, len(keep))
+    struct.pack_into("<II", data, coff + 8, 0, 0)                # bỏ bảng ký hiệu COFF (nằm sau phần gỡ lỗi)
+    struct.pack_into("<I", data, opt + 56, (image + sec_align - 1) // sec_align * sec_align)   # SizeOfImage
+    struct.pack_into("<I", data, opt + 64, 0)                    # CheckSum (DLL thường không kiểm tra)
+    struct.pack_into("<II", data, opt + 112 + 4 * 8, 0, 0)       # chữ ký số đã mất hiệu lực
+    for s in debug:
+        data[s[0]:s[0] + 40] = b"\0" * 40
+    before = len(data)
+    del data[end:]
+    path.write_bytes(bytes(data))
+    return before - len(data)
+
+
 def stage_tesseract(dest: Path) -> None:
     sys.path.insert(0, str(ROOT))
     import tesseract_engine
@@ -365,8 +418,12 @@ def stage_tesseract(dest: Path) -> None:
         raise SystemExit("Chua cai Tesseract tren may dung de dong goi (xem README.md).")
     dest.mkdir(parents=True)
     needed = pe_closure(exe.parent, TESSERACT_ROOTS)
+    stripped = 0
     for name in sorted(needed):
         shutil.copy2(exe.parent / name, dest / name)
+        stripped += strip_pe_debug(dest / name)
+    if stripped:
+        log(f"  bo thong tin go loi trong DLL: {stripped / 1048576:.0f} MB")
     skipped = [f for f in exe.parent.glob("*.dll") if f.name not in needed]
     log(f"  giu {len(needed)} file, bo {len(skipped)} DLL chi dung cho cong cu huan luyen "
         f"({sum(f.stat().st_size for f in skipped) / 1048576:.0f} MB)")
@@ -396,7 +453,8 @@ def stage_app(dest: Path) -> None:
     for name in APP_FILES:
         shutil.copy2(ROOT / name, dest / name)
     for name in APP_DIRS:
-        shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns("__pycache__"))
+        # kieu_tu_tao.json: kiểu văn bản người dùng tự tạo trên máy này – không đưa vào bộ cài
+        shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns("__pycache__", "kieu_tu_tao*.json*"))
     for name in UNINSTALL_FILES:  # chỉ có trong bản cài; để ở installer\ vì chạy nhầm trong thư mục mã nguồn sẽ xoá mã nguồn
         shutil.copy2(Path(__file__).with_name(name), dest / name)
 

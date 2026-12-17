@@ -95,6 +95,23 @@
   #dictList button { border: 0; background: none; color: var(--err); cursor: pointer; font-size: 13px; }
   .dict-empty { color: var(--muted); padding: 16px; text-align: center; font-size: 13.5px; }
   body.has-dict .fix-ok, body.has-dict .fix-review { cursor: pointer; }
+  .kieu-pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .kieu-pick select { width: auto; max-width: 300px; padding: 7px 8px; font-size: 13.5px; }
+  dialog#kieuDlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(980px, 96vw); color: var(--text); }
+  dialog#kieuDlg::backdrop { background: rgba(20, 30, 45, .35); }
+  .kieu-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; padding: 14px 18px; }
+  @media (max-width: 760px) { .kieu-body { grid-template-columns: 1fr; } }
+  #kieuList { width: 100%; height: 52vh; font-size: 14px; padding: 4px; }
+  #kieuForm { max-height: 52vh; overflow: auto; padding-right: 6px; }
+  #kieuForm fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 6px 12px 10px; }
+  #kieuForm legend { font-weight: 600; font-size: 13.5px; padding: 0 4px; }
+  .kf-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; align-items: center; margin-top: 6px; font-size: 13.5px; }
+  .kf-row.wide { grid-template-columns: 1fr; }
+  .kf-row input[type=number], .kf-row select, .kf-row input[type=text] { padding: 5px 7px; font-size: 13.5px; }
+  .kf-row input[type=checkbox] { justify-self: start; width: 18px; height: 18px; }
+  .kieu-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 18px 14px; border-top: 1px solid var(--line); }
+  .kieu-foot .btn { padding: 7px 12px; }
+  .kieu-foot select { width: auto; max-width: 280px; padding: 6px 8px; font-size: 13.5px; }
 </style>
 </head>
 <body>
@@ -186,6 +203,7 @@
     <input id="pages" type="text" placeholder="ví dụ: 1-3,5">
 
     <label class="check" style="margin-top:14px"><input id="pageBreak" type="checkbox" checked> Ngắt trang Word giữa các trang</label>
+    <div id="kieuLink" style="margin-top:6px"><a href="#" id="openKieu2" class="hint" style="color:var(--accent-d); font-weight:600">⚙ Kiểu văn bản cho Word căn chỉnh</a> <span class="hint">– NĐ 30, Đảng, Đoàn, Công đoàn… và kiểu tự tạo</span></div>
 
     <details id="advVintern">
       <summary>Nâng cao</summary>
@@ -209,7 +227,11 @@
       <div class="statusline"><span id="jobDetail"></span><span id="jobTime"></span></div>
       <div class="actions">
         <a id="downloadBtn" class="btn word" style="display:none">⬇ Tải file Word (.docx)</a>
-        <a id="downloadNd30Btn" class="btn word" style="display:none" title="Khổ A4, lề, phông chữ, cỡ chữ theo Nghị định 30/2020/NĐ-CP; khối tiêu đề (cơ quan – quốc hiệu, số – ngày tháng) và khối chữ ký (nơi nhận – người ký) dựng lại thành bảng không viền. Chỉ định dạng, không sửa chữ. Hợp với văn bản hành chính; bảng biểu, mẫu đơn nên dùng file thường.">⬇ Word căn chỉnh theo NĐ 30</a>
+        <span id="kieuPick" class="kieu-pick" style="display:none">
+          <a id="downloadNd30Btn" class="btn word" title="Khổ A4, lề, phông chữ, cỡ chữ theo kiểu văn bản chọn bên cạnh (Nghị định 30, văn bản Đảng, Đoàn, Công đoàn … hoặc kiểu tự tạo); khối tiêu đề (cơ quan – quốc hiệu, số – ngày tháng) và khối chữ ký (nơi nhận – người ký) dựng lại thành bảng không viền. Chỉ định dạng, không sửa chữ. Hợp với văn bản hành chính; bảng biểu, mẫu đơn nên dùng file thường.">⬇ Word căn chỉnh</a>
+          <select id="kieuSel" title="Kiểu văn bản (thể thức) dùng khi căn chỉnh"><option value="tu_dong">Tự nhận biết theo phần đầu văn bản</option><option value="nd30">Hành chính – Nghị định 30/2020/NĐ-CP</option></select>
+          <a href="#" id="openKieu" class="hint" style="color:var(--accent-d); font-weight:600" title="Xem, tạo, sửa kiểu văn bản">⚙ Kiểu văn bản…</a>
+        </span>
         <button id="cancelBtn" class="btn ghost" style="display:none">Dừng</button>
         <span id="savedAt" class="hint"></span>
       </div>
@@ -229,6 +251,25 @@
     <ul id="dictList"></ul>
     <div id="dictMsg" class="hint" style="margin-top:8px"></div>
   </div>
+</dialog>
+<dialog id="kieuDlg">
+  <div class="dict-head"><h2>⚙ Kiểu văn bản cho Word căn chỉnh</h2><button type="button" id="kieuClose" title="Đóng">×</button></div>
+  <div class="kieu-body">
+    <div>
+      <select id="kieuList" size="12"></select>
+      <div class="hint" style="margin-top:6px">Kiểu có sẵn lấy theo VBTM, chỉ xem được. Bấm «Tạo bản sao để sửa» để làm kiểu riêng (vd theo quy định thực tế của đơn vị).</div>
+    </div>
+    <div id="kieuForm"></div>
+  </div>
+  <div class="kieu-foot">
+    <button type="button" class="btn ghost" id="kieuCopy">Tạo bản sao để sửa</button>
+    <button type="button" class="btn primary" id="kieuSave" style="width:auto; margin:0">Lưu</button>
+    <button type="button" class="btn ghost" id="kieuDel">Xoá kiểu này</button>
+    <span style="flex:1"></span>
+    <label class="hint" for="kieuFallback" style="margin:0">Tự nhận biết không ra thì dùng:</label>
+    <select id="kieuFallback"></select>
+  </div>
+  <div id="kieuMsg" class="hint" style="padding:0 18px 12px"></div>
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -522,11 +563,11 @@ function renderJob(job) {
   if (job.has_docx) {
     dl.style.display = "inline-flex";
     dl.href = `/api/jobs/${job.id}/docx`;
-    const nd = $("downloadNd30Btn");
-    nd.href = `/api/jobs/${job.id}/docx?kieu=nd30`;
-    nd.style.display = job.engine === "tesseract" ? "inline-flex" : "none";
+    kieuJob = job.id;
+    updateKieuHref();
+    $("kieuPick").style.display = job.engine === "tesseract" ? "inline-flex" : "none";
     $("savedAt").textContent = "Đã lưu sẵn tại thư mục outputs\\" + job.docx_name;
-  } else { dl.style.display = "none"; $("downloadNd30Btn").style.display = "none"; $("savedAt").textContent = ""; }
+  } else { dl.style.display = "none"; $("kieuPick").style.display = "none"; $("savedAt").textContent = ""; }
   $("jobMsg").innerHTML = job.error ? `<div class="msg err">${esc(job.error)}</div>`
     : job.status === "cancelled" && job.has_docx ? `<div class="msg info">Đã dừng giữa chừng – file Word chứa phần đã nhận dạng được.</div>` : "";
 
@@ -629,6 +670,106 @@ $("results").addEventListener("click", (e) => {
   const sp = e.target.closest(".fix-ok, .fix-review");
   if (sp && sp.dataset.wrong) openDict("dung", sp.dataset.wrong);
 });
+
+// ---------- kiểu văn bản (thể thức) cho «Word căn chỉnh»: có sẵn theo VBTM + tự tạo ----------
+let kieuJob = null, kieuData = null, kieuCur = null;
+const KIEU_KEY = "ocr_kieu_van_ban";
+function updateKieuHref() {
+  if (kieuJob) $("downloadNd30Btn").href = `/api/jobs/${kieuJob}/docx?kieu=${encodeURIComponent($("kieuSel").value)}`;
+}
+function fillKieuSel() {
+  const sel = $("kieuSel"), want = localStorage.getItem(KIEU_KEY) || sel.value || "tu_dong";
+  const opts = [["tu_dong", "Tự nhận biết theo phần đầu văn bản"]].concat(kieuData.kieu.map((k) => [k.id, k.ten + (k.co_san ? "" : " (tự tạo)")]));
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  sel.value = opts.some((o) => o[0] === want) ? want : "tu_dong";
+  $("kieuFallback").innerHTML = kieuData.kieu.map((k) => `<option value="${esc(k.id)}">${esc(k.ten)}</option>`).join("");
+  $("kieuFallback").value = kieuData.du_phong;
+  updateKieuHref();
+}
+async function kieuCall(body) {
+  const r = await fetch("/api/kieu-van-ban", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  kieuData = d;
+  fillKieuSel();
+  return d;
+}
+function renderKieuList() {
+  $("kieuList").innerHTML = kieuData.kieu.map((k) => `<option value="${esc(k.id)}">${k.co_san ? "📄" : "✏️"} ${esc(k.ten)}</option>`).join("")
+    + (kieuCur && !kieuCur.id ? `<option value="">✏️ ${esc(kieuCur.ten)} (chưa lưu)</option>` : "");
+  $("kieuList").value = kieuCur ? kieuCur.id : "";
+}
+function renderKieuForm() {
+  const k = kieuCur, ro = !!k.co_san, groups = {};
+  kieuData.truong.forEach((f) => (groups[f.nhom] = groups[f.nhom] || []).push(f));
+  $("kieuForm").innerHTML = Object.entries(groups).map(([g, fs]) => `<fieldset><legend>${esc(g)}</legend>` + fs.map((f) => {
+    const v = k[f.ma], id = "kf_" + f.ma, dis = ro ? " disabled" : "";
+    let input;
+    if (f.loai === "so") input = `<input type="number" id="${id}" min="${f.min}" max="${f.max}" step="${f.buoc || 1}" value="${v}"${dis}>`;
+    else if (f.loai === "bat") input = `<input type="checkbox" id="${id}"${v ? " checked" : ""}${dis}>`;
+    else if (f.loai === "chon") input = `<select id="${id}"${dis}>${f.chon.map(([cv, ct]) => `<option value="${esc(cv)}"${cv === v ? " selected" : ""}>${esc(ct)}</option>`).join("")}</select>`;
+    else input = `<input type="text" id="${id}" maxlength="200" value="${esc(f.loai === "ds" ? (v || []).join(", ") : (v ?? ""))}"${dis}>`;
+    const wide = f.loai === "chu" || f.loai === "ds";
+    return `<div class="kf-row${wide ? " wide" : ""}"><label for="${id}" style="margin:0">${esc(f.nhan)}</label>${input}</div>`;
+  }).join("") + "</fieldset>").join("");
+  $("kieuSave").disabled = ro;
+  $("kieuDel").disabled = ro || !k.id;
+}
+function readKieuForm() {
+  const out = { id: kieuCur.id || "" };
+  kieuData.truong.forEach((f) => {
+    const el = $("kf_" + f.ma);
+    out[f.ma] = f.loai === "so" ? parseFloat(el.value) : f.loai === "bat" ? el.checked
+      : f.loai === "ds" ? el.value.split(",").map((x) => x.trim()).filter(Boolean) : el.value;
+  });
+  return out;
+}
+function selectKieu(id) {
+  kieuCur = kieuData.kieu.find((k) => k.id === id) || kieuData.kieu[0];
+  renderKieuList();
+  renderKieuForm();
+}
+async function openKieu() {
+  $("kieuMsg").textContent = "";
+  try { await kieuCall(); } catch (e) { alert("Không đọc được kiểu văn bản: " + e.message); return; }
+  const sel = $("kieuSel").value;
+  selectKieu(sel === "tu_dong" ? kieuData.du_phong : sel);
+  if (!$("kieuDlg").open) $("kieuDlg").showModal();
+}
+$("kieuSel").addEventListener("change", () => { localStorage.setItem(KIEU_KEY, $("kieuSel").value); updateKieuHref(); });
+$("openKieu").addEventListener("click", (e) => { e.preventDefault(); openKieu(); });
+$("openKieu2").addEventListener("click", (e) => { e.preventDefault(); openKieu(); });
+$("kieuClose").addEventListener("click", () => $("kieuDlg").close());
+$("kieuList").addEventListener("change", () => { const v = $("kieuList").value; if (v) { selectKieu(v); $("kieuMsg").textContent = ""; } });
+$("kieuCopy").addEventListener("click", () => {
+  const src = kieuCur.co_san ? kieuCur : readKieuForm();
+  kieuCur = Object.assign({}, src, { id: "", co_san: false, ten: (src.ten || "") + " (bản sao)" });
+  renderKieuList();
+  renderKieuForm();
+  $("kieuMsg").textContent = "Đặt tên, sửa thông số rồi bấm «Lưu». Muốn app tự chọn kiểu này: điền từ khoá ở ô «Tự chọn kiểu này khi phần đầu văn bản có» (vd AGRIBANK).";
+  $("kf_ten").focus();
+  $("kf_ten").select();
+});
+$("kieuSave").addEventListener("click", async () => {
+  try {
+    const d = await kieuCall({ luu: readKieuForm() });
+    selectKieu(d.id);
+    $("kieuMsg").textContent = "Đã lưu. Lần tải «Word căn chỉnh» sau dùng thông số mới.";
+  } catch (e) { $("kieuMsg").textContent = "Lỗi: " + e.message; }
+});
+$("kieuDel").addEventListener("click", async () => {
+  if (!kieuCur.id || kieuCur.co_san || !confirm(`Xoá kiểu «${kieuCur.ten}»?`)) return;
+  try {
+    await kieuCall({ xoa: kieuCur.id });
+    selectKieu(kieuData.du_phong);
+    $("kieuMsg").textContent = "Đã xoá.";
+  } catch (e) { $("kieuMsg").textContent = "Lỗi: " + e.message; }
+});
+$("kieuFallback").addEventListener("change", async () => {
+  try { await kieuCall({ du_phong: $("kieuFallback").value }); $("kieuMsg").textContent = "Đã đổi kiểu dùng khi tự nhận biết không ra."; }
+  catch (e) { $("kieuMsg").textContent = "Lỗi: " + e.message; }
+});
+kieuCall().catch(() => { $("openKieu").style.display = "none"; $("kieuLink").style.display = "none"; });
 </script>
 </body>
 </html>

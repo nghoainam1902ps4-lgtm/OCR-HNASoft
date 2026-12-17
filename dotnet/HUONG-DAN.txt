@@ -1,8 +1,13 @@
 OCR TIẾNG VIỆT – BẢN .NET FRAMEWORK
 ===================================
 
-Chạy: bấm đúp OCR-TiengViet.exe. Trình duyệt tự mở http://127.0.0.1:8687 (cửa sổ đen phải để mở;
-đóng nó là tắt app). Cổng khác: đặt biến môi trường OCR_PORT.
+Chạy: bấm đúp OCR-TiengViet.exe – mở cửa sổ app.
+  1. Kéo thả file PDF / ảnh vào cửa sổ (hoặc bấm "Thêm file…"); kéo thả file lên biểu tượng exe cũng được.
+  2. Chọn tuỳ chọn nếu cần (mặc định đã hợp với văn bản Agribank), bấm "Bắt đầu".
+  3. Xong thì app hỏi chỗ lưu file Word (mặc định cạnh file gốc, kiểu Word chọn ở ô "File Word").
+     Trước khi lưu có thể xem ảnh từng trang bên cạnh chữ, sửa tay trực tiếp; chuột phải vào chữ tô xanh / vàng
+     để đổi qua lại giữa chữ OCR và chữ đã sửa, hoặc thêm vào từ điển. Nút "Lưu Word…" để lưu thêm kiểu khác.
+Giao diện web như bản Python vẫn còn: OCR-TiengViet.exe --web (http://127.0.0.1:8687, đổi cổng bằng biến OCR_PORT).
 
 Cần: Windows 10 (từ bản 1803) hoặc Windows 11, 64-bit – đều có sẵn .NET Framework 4.7.2 trở lên.
 Không cần cài Python hay thư viện Visual C++ (đã kèm trong thư mục).
@@ -19,11 +24,16 @@ Bản này có:
     Quản lý trên giao diện: bấm "📖 Quản lý từ điển" dưới ô sửa chính tả, hoặc bấm vào chữ tô xanh/vàng trong
     kết quả để thêm chữ OCR gốc vào "Từ đúng". Có thể sửa thẳng các tệp .txt bằng Notepad (UTF-8).
     Khi chép bản mới đè lên, giữ lại tu_dien\tudung.txt và tu_dien\tusai.txt của bạn;
-  - Tải file Word thường và Word căn chỉnh theo Nghị định 30.
+  - Lưu Word thường hoặc Word căn chỉnh theo kiểu văn bản (ô "File Word"):
+    6 kiểu sẵn theo VBTM – Nghị định 30, văn bản Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26),
+    Quân đội (TT 68). "Tự nhận biết" chọn kiểu cho từng văn bản theo phần đầu của nó (quốc hiệu, tên cơ quan).
+    Tự cấu hình: bấm "⚙ Kiểu văn bản", chọn kiểu gần nhất, "Tạo bản sao để sửa", sửa lề / phông / cỡ chữ / giãn dòng /
+    khối chữ ký…, điền từ khoá nhận biết (vd AGRIBANK) rồi "Lưu kiểu này". Kiểu tự tạo nằm ở
+    kieu_van_ban\kieu_tu_tao.json – khi chép bản mới đè lên, giữ lại tệp này.
 Không có: Vintern, trang huấn luyện Tesseract (dùng bản Python). Ảnh nhận PDF, PNG, JPG, BMP, TIFF (không WEBP).
 
 Dùng không cần giao diện (vd từ chương trình khác):
-  OCR-TiengViet.exe --ocr van_ban.pdf --chinh-ta --nd30 ket_qua.docx
+  OCR-TiengViet.exe --ocr van_ban.pdf --chinh-ta --nd30 ket_qua.docx --kieu tu_dong
   OCR-TiengViet.exe --chinh-ta-tep thu_muc_ra a.txt b.txt     sửa chính tả tệp văn bản có sẵn
   OCR-TiengViet.exe --help        xem các tuỳ chọn
 

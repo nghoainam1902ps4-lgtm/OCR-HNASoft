@@ -1,11 +1,9 @@
-"""Xuất Word theo thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP) từ kết quả OCR.
+"""Xuất Word căn chỉnh theo thể thức văn bản từ kết quả OCR.
 
-Thông số lấy theo Nghị định 30 (cùng giá trị add-in Word VBTM dùng khi «Chuẩn hoá toàn văn bản»):
-A4, lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman; nội dung cỡ 14, căn đều hai bên, thụt đầu
-dòng 10 mm, cách đoạn sau 6 pt, giãn dòng 1,15; quốc hiệu 13 in hoa đậm, tiêu ngữ 13 đậm gạch chân; tên cơ
-quan 13 in hoa; tên loại văn bản 14 in hoa đậm; địa danh, ngày tháng 14 nghiêng; căn cứ 14 nghiêng;
-«Nơi nhận» 12 đậm nghiêng, các dòng nơi nhận 11; chức vụ và họ tên người ký 14 đậm; số trang giữa đầu
-trang, bỏ ở trang đầu.
+Thông số (lề, phông, cỡ chữ, giãn dòng, dấu ngăn cách, khối chữ ký …) lấy từ KIỂU VĂN BẢN (kieu_van_ban.py):
+Nghị định 30/2020/NĐ-CP (mặc định, cùng giá trị add-in Word VBTM dùng khi «Chuẩn hoá toàn văn bản»), văn bản
+của Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26), Quân đội (TT 68) và kiểu người dùng tự tạo.
+Chế độ «tự nhận biết» chọn kiểu cho từng văn bản theo phần đầu của nó.
 
 Chỉ ĐỊNH DẠNG, không sửa chữ của bản OCR. Khối tiêu đề (cơ quan | quốc hiệu, số | ngày tháng) và khối chữ
 ký (nơi nhận | người ký) được dựng lại thành bảng không viền, tách cột theo VỊ TRÍ chữ trên trang mà
@@ -29,22 +27,13 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 
-from docx_export import FONT_NAME, _add_inline, _add_table, _clean, _is_table_line, _set_font
+import kieu_van_ban
+from docx_export import _add_inline, _add_table, _clean, _is_table_line, _set_font
 
 # ----------------------------------------------------------------------------
-# Thông số thể thức
+# Khổ giấy (các thông số khác theo kiểu văn bản)
 # ----------------------------------------------------------------------------
-PAGE_W, PAGE_H = 210, 297
-MARGIN_TOP, MARGIN_BOTTOM, MARGIN_LEFT, MARGIN_RIGHT = 20, 20, 30, 15
-TEXT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT   # 165 mm
-BODY_PT = 14
-HEADER_PT = 13
-INDENT_MM = 10
-LINE_SPACING = 1.15
-SPACE_AFTER_PT = 6
-RECIPIENT_HEAD_PT = 12
-RECIPIENT_PT = 11
-SIGN_LEFT_MM = 75                                 # cột «Nơi nhận» của khối chữ ký
+PAGE_W, PAGE_H = 210, 297                         # A4
 
 MARKS = re.compile("[-]")              # ký tự đánh dấu của spell_correct.mark()
 
@@ -441,30 +430,70 @@ def classify(body: list[str]) -> list[tuple[str, str]]:
 
 
 # ----------------------------------------------------------------------------
-# Dựng Word
+# Dựng Word (thông số lấy từ kiểu văn bản – xem kieu_van_ban.py)
 # ----------------------------------------------------------------------------
-def _fmt(par, align=WD_ALIGN_PARAGRAPH.JUSTIFY, indent=True, before=0, after=SPACE_AFTER_PT, spacing=LINE_SPACING,
-         left_mm=0):
+ORG_HEADER = re.compile(r"DANG\s*CONG\s*SAN\s*VIET\s*NAM|DOAN\s*TNCS\s*HO\s*CHI\s*MINH|THANH\s*NIEN\s*CONG\s*SAN\s*HO\s*CHI")
+
+
+def is_org_header(text: str) -> bool:
+    """Dòng tiêu đề «ĐẢNG CỘNG SẢN VIỆT NAM» / «ĐOÀN TNCS HỒ CHÍ MINH» (chỉ dòng đó, không phải câu có cụm này)."""
+    n = norm(text)
+    m = ORG_HEADER.search(n)
+    return bool(m) and len(n) - (m.end() - m.start()) <= 6
+
+
+class Kieu(dict):
+    """Thông số một kiểu văn bản, đọc được dạng thuộc tính (k.co_chu)."""
+
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError as exc:
+            raise AttributeError(key) from exc
+
+    @property
+    def text_w(self) -> float:
+        return PAGE_W - self.le_trai - self.le_phai
+
+
+def _fmt(k: Kieu, par, align=WD_ALIGN_PARAGRAPH.JUSTIFY, indent=True, before=0, after=None, spacing=None, left_mm=0):
+    """spacing=None: giãn dòng của nội dung theo kiểu; số: giãn dòng theo lần (1.0 trong bảng tiêu đề, chữ ký)."""
     pf = par.paragraph_format
     pf.alignment = align
-    pf.first_line_indent = Mm(INDENT_MM) if indent else Mm(0)
+    pf.first_line_indent = Mm(k.thut_dau_dong) if indent else Mm(0)
     pf.left_indent = Mm(left_mm)
     pf.space_before = Pt(before)
-    pf.space_after = Pt(after)
-    pf.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
-    pf.line_spacing = spacing
+    pf.space_after = Pt(k.cach_sau if after is None else after)
+    if spacing is None and k.gian_dong_pt > 0:
+        pf.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+        pf.line_spacing = Pt(k.gian_dong_pt)
+    else:
+        pf.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+        pf.line_spacing = k.gian_dong if spacing is None else spacing
     pf.widow_control = True
 
 
-def _runs(par, text: str, size=BODY_PT, bold=False, italic=False, underline=False):
+def _runs(k: Kieu, par, text: str, size=None, bold=False, italic=False, underline=False):
+    start = len(par.runs)
     _add_inline(par, text, bold=bold)
-    for run in par.runs:
-        run.font.size = Pt(size)
-        run.font.name = FONT_NAME
+    for run in par.runs[start:]:
+        run.font.size = Pt(k.co_chu if size is None else size)
+        _run_font(run, k.phong_chu)
         if italic:
             run.italic = True
         if underline:
             run.underline = True
+
+
+def _run_font(run, name: str):
+    run.font.name = name
+    rpr = run._r.get_or_add_rPr()
+    fonts = rpr.find(qn("w:rFonts"))
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        rpr.insert(0, fonts)
+    for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+        fonts.set(qn(attr), name)
 
 
 def _short_rule(container, width_mm: float, total_mm: float):
@@ -481,11 +510,26 @@ def _short_rule(container, width_mm: float, total_mm: float):
     ppr = par._p.get_or_add_pPr()
     bdr = OxmlElement("w:pBdr")
     bottom = OxmlElement("w:bottom")
-    for k, v in (("w:val", "single"), ("w:sz", "6"), ("w:space", "1"), ("w:color", "000000")):
-        bottom.set(qn(k), v)
+    for key, v in (("w:val", "single"), ("w:sz", "6"), ("w:space", "1"), ("w:color", "000000")):
+        bottom.set(qn(key), v)
     bdr.append(bottom)
     ppr.append(bdr)
     return par
+
+
+def _separator(k: Kieu, container, style: str, width_mm: float, total_mm: float, size: float, bold: bool):
+    """Dấu ngăn cách theo kiểu: «gach» đường kẻ ngắn, «*», «***», «-----» chữ ở giữa, «khong» không có."""
+    if style == "khong":
+        return
+    if style == "gach":
+        _short_rule(container, width_mm, total_mm)
+        return
+    par = container.add_paragraph()
+    _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
+    run = par.add_run(style)                     # chữ thường, không qua _add_inline («***» là cú pháp in nghiêng)
+    run.font.size = Pt(size)
+    run.bold = bold or None
+    _run_font(run, k.phong_chu)
 
 
 def _text_mm(text: str, size_pt: float, bold: bool) -> float:
@@ -530,43 +574,42 @@ def _borderless(table, widths_mm: list[float]):
         col.width = Mm(w)
 
 
-def _cell_lines(cell, lines: list[str], size, bold=False, italic=False, underline_idx=(), first=True,
-                before=0):
-    for k, text in enumerate(lines):
-        par = cell.paragraphs[0] if first and k == 0 else cell.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=before if k == 0 else 0, after=0, spacing=1.0)
-        _runs(par, text, size=size, bold=bold, italic=italic, underline=k in underline_idx)
+def header_text(h: Header) -> str:
+    """Chữ phần đầu văn bản dùng để tự nhận biết kiểu (quốc hiệu/tiêu đề Đảng, Đoàn, tên cơ quan, số)."""
+    return " ".join(h.national + h.agency + h.number)
 
 
-def add_header(doc, h: Header):
+def add_header(doc, h: Header, k: Kieu):
     if h.stamp:
         par = doc.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, after=4, spacing=1.0)
-        _runs(par, " – ".join(h.stamp), size=9, italic=True)
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, after=4, spacing=1.0)
+        _runs(k, par, " – ".join(h.stamp), size=9, italic=True)
     # Tên cơ quan: «VÀ …» (hay dòng bắt đầu chữ thường) là phần tiếp của dòng trên. Có từ 2 cơ quan trở lên thì
-    # cơ quan đầu là cơ quan cấp trên (chữ thường, cỡ 12), các dòng sau là cơ quan ban hành (đậm, cỡ 13).
+    # cơ quan đầu là cơ quan cấp trên, các dòng sau là cơ quan ban hành (đậm).
     agency = h.agency or [""]
     unit, units = 0, []
-    for k, text in enumerate(agency):
-        if k and not (norm(text).startswith("VA ") or text[:1].islower()):
+    for i, text in enumerate(agency):
+        if i and not (norm(text).startswith("VA ") or text[:1].islower()):
             unit += 1
         units.append(unit)
-    style = [(12, False) if unit and u == 0 else (HEADER_PT, True) for u in units]
-    need_right = max([_text_mm(t, HEADER_PT, True) for t in h.national]
-                     + [_text_mm(t, BODY_PT, False) for t in h.date] + [0]) + 3
+    style = [(k.co_quan_tren_co, k.co_quan_tren_dam) if unit and u == 0 else (k.dau_co, True) for u in units]
+    national = h.national or [""]
+    nat_style = [(k.tieu_de_to_chuc_co, True) if is_org_header(t) else (k.dau_co, True) for t in national]
+    need_right = max([_text_mm(t, sz, b) for t, (sz, b) in zip(national, nat_style)]
+                     + [_text_mm(t, k.ngay_co, False) for t in h.date] + [0]) + 3
     right_w = min(max(need_right, 95), 110)
-    left_w = TEXT_W - right_w
+    left_w = k.text_w - right_w
 
     def need(st):
         return max([_text_mm(t, sz, b) for t, (sz, b) in zip(agency, st)]
-                   + [_text_mm(t, HEADER_PT, False) for t in h.number[:1]] + [0]) + 3
+                   + [_text_mm(t, k.so_co, False) for t in h.number[:1]] + [0]) + 3
 
     need_left = need(style)
     if need_left > left_w + 20:                 # tên cơ quan dài: cỡ 12 (Nghị định 30 cho phép 12–13)
-        style = [(12, bold) for _, bold in style]
+        style = [(min(12, sz), bold) for sz, bold in style]
         need_left = need(style)
     shift = 0.0
-    if need_left > left_w:                      # kéo bảng sang lề trái (lề trái 30 mm) cho vừa tên cơ quan
+    if need_left > left_w:                      # kéo bảng sang lề trái cho vừa tên cơ quan
         shift = min(need_left - left_w, 20)
         left_w += shift
     table = doc.add_table(rows=2, cols=2)
@@ -579,39 +622,43 @@ def add_header(doc, h: Header):
         table._tbl.tblPr.append(ind)
     c_agency, c_nat = table.cell(0, 0), table.cell(0, 1)
     c_num, c_date = table.cell(1, 0), table.cell(1, 1)
-    for k, (text, (size, bold)) in enumerate(zip(agency, style)):
-        par = c_agency.paragraphs[0] if k == 0 else c_agency.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
-        _runs(par, text, size=size, bold=bold)
+    for i, (text, (size, bold)) in enumerate(zip(agency, style)):
+        par = c_agency.paragraphs[0] if i == 0 else c_agency.add_paragraph()
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
+        _runs(k, par, text, size=size, bold=bold)
     if h.agency:
-        _short_rule(c_agency, min(_text_mm(agency[-1], HEADER_PT, True) * 0.45, left_w * 0.5), left_w)
-    motto = [k for k, t in enumerate(h.national) if MOTTO.search(norm(t))]
-    for k, text in enumerate(h.national or [""]):
-        par = c_nat.paragraphs[0] if k == 0 else c_nat.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
-        _runs(par, text, size=HEADER_PT, bold=True, underline=k in motto)
-    # Số/ký hiệu một dòng; trích yếu công văn (V/v …) các dòng nối thành một đoạn cỡ 12 cho Word tự xuống dòng
+        _separator(k, c_agency, k.ngan_cach_co_quan, min(_text_mm(agency[-1], k.dau_co, True) * 0.45, left_w * 0.5),
+                   left_w, k.dau_co, False)
+    for i, (text, (size, bold)) in enumerate(zip(national, nat_style)):
+        par = c_nat.paragraphs[0] if i == 0 else c_nat.add_paragraph()
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
+        underline = bool(MOTTO.search(norm(text))) or is_org_header(text)
+        _runs(k, par, text, size=size, bold=bold, underline=underline)
+    # Số/ký hiệu một dòng; trích yếu công văn (V/v …) các dòng nối thành một đoạn cho Word tự xuống dòng
     number = h.number or [""]
     if len(number) > 1 and not SUBJECT.match(norm(number[0])):
         number = [number[0], " ".join(number[1:])]
     elif len(number) > 1:
         number = [" ".join(number)]
-    for k, text in enumerate(number):
-        par = c_num.paragraphs[0] if k == 0 else c_num.add_paragraph()
-        is_subject = bool(SUBJECT.match(norm(text))) or k > 0
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if k == 0 else 2, after=0, spacing=1.0)
-        _runs(par, text, size=12 if is_subject else HEADER_PT)
-    for k, text in enumerate(h.date or [""]):
-        par = c_date.paragraphs[0] if k == 0 else c_date.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if k == 0 else 0, after=0, spacing=1.0)
-        _runs(par, text, size=BODY_PT, italic=True)
+    for i, text in enumerate(number):
+        par = c_num.paragraphs[0] if i == 0 else c_num.add_paragraph()
+        is_subject = bool(SUBJECT.match(norm(text))) or i > 0
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if i == 0 else 2, after=0, spacing=1.0)
+        if is_subject:
+            _runs(k, par, text, size=k.trich_yeu_cv_co, italic=k.trich_yeu_cv_nghieng)
+        else:
+            _runs(k, par, text, size=k.so_co)
+    for i, text in enumerate(h.date or [""]):
+        par = c_date.paragraphs[0] if i == 0 else c_date.add_paragraph()
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if i == 0 else 0, after=0, spacing=1.0)
+        _runs(k, par, text, size=k.ngay_co, italic=k.ngay_nghieng)
     gap = doc.add_paragraph()
-    _fmt(gap, indent=False, after=0, spacing=1.0)
+    _fmt(k, gap, indent=False, after=0, spacing=1.0)
 
 
-def add_body(doc, items: list[tuple[str, str]]):
+def add_body(doc, items: list[tuple[str, str]], k: Kieu):
     rule_after = None
-    for k, (role, text) in enumerate(items):
+    for i, (role, text) in enumerate(items):
         if role == "page_number":
             continue
         if _is_table_line(text):
@@ -619,107 +666,114 @@ def add_body(doc, items: list[tuple[str, str]]):
             continue
         par = doc.add_paragraph()
         if role == "title":
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6, after=0)
-            _runs(par, text, bold=True)
-            rule_after = k
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6, after=0)
+            _runs(k, par, text, size=k.ten_loai_co, bold=True)
+            rule_after = i
         elif role == "subtitle":
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0)
-            _runs(par, text, bold=True)
-            rule_after = k
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0)
+            _runs(k, par, text, size=k.trich_yeu_co, bold=True)
+            rule_after = i
         elif role == "subtitle_note":
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0)
-            _runs(par, text, italic=True)
-            rule_after = k
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0)
+            _runs(k, par, text, size=k.trich_yeu_co, italic=True)
+            rule_after = i
         elif role in ("issuer", "heading"):
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
-            _runs(par, text, bold=True)
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
+            _runs(k, par, text, bold=True)
         elif role == "greeting":
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
-            _runs(par, text)
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
+            _runs(k, par, text)
         elif role == "greeting_item":
-            _fmt(par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, after=0, left_mm=45)
-            _runs(par, text)
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, after=0, left_mm=45)
+            _runs(k, par, text)
         elif role == "basis":
-            _fmt(par)
-            _runs(par, text, italic=True)
+            _fmt(k, par)
+            _runs(k, par, text, italic=k.can_cu_nghieng)
         elif role in ("chapter", "section"):
-            _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
-            _runs(par, text, bold=True)
+            _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6)
+            _runs(k, par, text, bold=True)
         elif role == "article":
-            _fmt(par)
+            _fmt(k, par)
             if len(text) <= 160:
-                _runs(par, text, bold=True)
+                _runs(k, par, text, bold=True)
             else:
                 m = re.match(r"\s*\S+\s+\S+?[.:]?\s", text)
                 head = m.group(0) if m else ""
-                _runs(par, head, bold=True)
-                tail = doc.add_paragraph()   # nối phần còn lại vào cùng đoạn
-                _runs(tail, text[len(head):])
-                for r in tail.runs:
-                    par._p.append(r._r)
-                tail._p.getparent().remove(tail._p)
+                _runs(k, par, head, bold=True)
+                _runs(k, par, text[len(head):])
         elif role == "roman":
-            _fmt(par)
-            _runs(par, text, bold=True)
+            _fmt(k, par)
+            _runs(k, par, text, bold=True)
         else:
-            _fmt(par)
-            _runs(par, text)
-        if rule_after == k and (k + 1 >= len(items) or items[k + 1][0] not in ("subtitle", "subtitle_note", "title")):
-            width = min(max(_text_mm(MARKS.sub("", text), BODY_PT, True) * 0.4, 30), 60)
-            _short_rule(doc, width, TEXT_W)
+            _fmt(k, par)
+            _runs(k, par, text)
+        if rule_after == i and (i + 1 >= len(items) or items[i + 1][0] not in ("subtitle", "subtitle_note", "title")):
+            width = min(max(_text_mm(MARKS.sub("", text), k.trich_yeu_co, True) * 0.4, 30), 60)
+            _separator(k, doc, k.ngan_cach_trich_yeu, width, k.text_w, k.co_chu, k.ngan_cach_trich_yeu == "-----")
             rule_after = None
 
 
-def add_signature(doc, sig: Signature):
-    right_w = TEXT_W - SIGN_LEFT_MM
+def add_signature(doc, sig: Signature, k: Kieu):
+    left_w = min(k.cot_noi_nhan, k.text_w - 50)
+    right_w = k.text_w - left_w
     table = doc.add_table(rows=1, cols=2)
-    _borderless(table, [SIGN_LEFT_MM, right_w])
+    _borderless(table, [left_w, right_w])
     trpr = table.rows[0]._tr.get_or_add_trPr()
     trpr.append(OxmlElement("w:cantSplit"))           # không tách khối chữ ký sang hai trang
     left, right = table.cell(0, 0), table.cell(0, 1)
-    for k, text in enumerate(sig.left or [""]):
-        par = left.paragraphs[0] if k == 0 else left.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, before=6 if k == 0 else 0, after=0, spacing=1.0)
+    for i, text in enumerate(sig.left or [""]):
+        par = left.paragraphs[0] if i == 0 else left.add_paragraph()
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.LEFT, indent=False, before=6 if i == 0 else 0, after=0, spacing=1.0)
         if RECIPIENTS.match(norm(text)):
-            _runs(par, text, size=RECIPIENT_HEAD_PT, bold=True, italic=True)
+            _runs(k, par, text, size=k.noi_nhan_tieu_de_co, bold=k.noi_nhan_tieu_de_dam,
+                  italic=k.noi_nhan_tieu_de_nghieng, underline=k.noi_nhan_tieu_de_gach_chan)
         else:
-            _runs(par, text, size=RECIPIENT_PT)
+            _runs(k, par, text, size=k.noi_nhan_co)
     lines = sig.titles or [""]
-    for k, text in enumerate(lines):
-        par = right.paragraphs[0] if k == 0 else right.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if k == 0 else 0, after=0, spacing=1.0)
-        _runs(par, text, bold=True)
+    for i, text in enumerate(lines):
+        par = right.paragraphs[0] if i == 0 else right.add_paragraph()
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=6 if i == 0 else 0, after=0, spacing=1.0)
+        _runs(k, par, text, size=k.ky_co, bold=k.chuc_vu_dam or bool(AUTHORITY.match(norm(text))))
     if sig.name:
-        for _ in range(3):
+        for _ in range(int(k.dong_trong_chu_ky)):
             blank = right.add_paragraph()
-            _fmt(blank, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
+            _fmt(k, blank, WD_ALIGN_PARAGRAPH.CENTER, indent=False, after=0, spacing=1.0)
         par = right.add_paragraph()
-        _fmt(par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=12, after=0, spacing=1.0)
-        _runs(par, sig.name, bold=True)
+        _fmt(k, par, WD_ALIGN_PARAGRAPH.CENTER, indent=False, before=12, after=0, spacing=1.0)
+        _runs(k, par, sig.name, size=k.ky_co, bold=True)
 
 
-def _page_setup(section, first: bool):
-    section.page_width, section.page_height = Mm(PAGE_W), Mm(PAGE_H)
-    section.top_margin, section.bottom_margin = Mm(MARGIN_TOP), Mm(MARGIN_BOTTOM)
-    section.left_margin, section.right_margin = Mm(MARGIN_LEFT), Mm(MARGIN_RIGHT)
-    section.header_distance = Mm(10)
-    section.different_first_page_header_footer = True     # trang đầu không đánh số
-    section.header.is_linked_to_previous = False
-    par = section.header.paragraphs[0]
-    par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+def _page_number_field(par, k: Kieu):
     run = par.add_run()
     for tag, attrs in (("w:fldChar", {"w:fldCharType": "begin"}), ("w:instrText", None),
                        ("w:fldChar", {"w:fldCharType": "end"})):
         el = OxmlElement(tag)
         if attrs:
-            for k, v in attrs.items():
-                el.set(qn(k), v)
+            for key, v in attrs.items():
+                el.set(qn(key), v)
         else:
             el.set(qn("xml:space"), "preserve")
             el.text = " PAGE "
         run._r.append(el)
-    run.font.size = Pt(BODY_PT)
-    run.font.name = FONT_NAME
+    run.font.size = Pt(k.co_chu)
+    _run_font(run, k.phong_chu)
+
+
+def _page_setup(section, k: Kieu):
+    section.page_width, section.page_height = Mm(PAGE_W), Mm(PAGE_H)
+    section.top_margin, section.bottom_margin = Mm(k.le_tren), Mm(k.le_duoi)
+    section.left_margin, section.right_margin = Mm(k.le_trai), Mm(k.le_phai)
+    section.header_distance = Mm(10)
+    section.different_first_page_header_footer = not k.so_trang_trang_dau    # trang đầu không đánh số
+    section.header.is_linked_to_previous = False
+    if k.so_trang in ("cuoi_giua", "cuoi_phai"):
+        section.footer_distance = Mm(10)
+        section.footer.is_linked_to_previous = False
+    if k.so_trang != "khong":
+        part = section.header if k.so_trang == "dau_giua" else section.footer
+        par = part.paragraphs[0]
+        par.alignment = WD_ALIGN_PARAGRAPH.RIGHT if k.so_trang == "cuoi_phai" else WD_ALIGN_PARAGRAPH.CENTER
+        _page_number_field(par, k)
     sect = section._sectPr
     pg = sect.find(qn("w:pgNumType"))
     if pg is None:
@@ -734,28 +788,35 @@ class PageInput:
     layout: Optional[dict] = None  # Page.layout
 
 
-def build_docx_nd30(pages: Iterable[PageInput], out_path: Path) -> Path:
+def build_docx_nd30(pages: Iterable[PageInput], out_path: Path, kieu=kieu_van_ban.MAC_DINH) -> Path:
+    """kieu: id kiểu văn bản, «tu_dong» (theo phần đầu từng văn bản) hoặc dict thông số. Mỗi văn bản (trang có
+    khối tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó."""
+    choose = kieu_van_ban.resolver(kieu)
+    parsed = [split_page(page.text or "", page.layout) for page in pages]
+    first = next((p.header for p in parsed if p.header), None)
+    k = Kieu(choose(header_text(first) if first else None))
     doc = Document()
     normal = doc.styles["Normal"]
-    _set_font(normal, size=BODY_PT)
-    normal.paragraph_format.space_after = Pt(SPACE_AFTER_PT)
-    _page_setup(doc.sections[0], True)
+    _set_font(normal, size=k.co_chu)
+    normal.font.name = k.phong_chu
+    normal.paragraph_format.space_after = Pt(k.cach_sau)
+    _page_setup(doc.sections[0], k)
     started = False
     after_signature = False
     pending: list[tuple[str, str]] = []
 
     def flush():
-        add_body(doc, pending)
+        add_body(doc, pending, k)
         pending.clear()
 
-    for page in pages:
-        parts = split_page(page.text or "", page.layout)
+    for parts in parsed:
         items = classify(parts.body)
         if parts.header:
             if started:                       # văn bản mới: sang trang, đánh số lại từ 1
                 flush()
-                _page_setup(doc.add_section(WD_SECTION.NEW_PAGE), False)
-            add_header(doc, parts.header)
+                k = Kieu(choose(header_text(parts.header)))
+                _page_setup(doc.add_section(WD_SECTION.NEW_PAGE), k)
+            add_header(doc, parts.header, k)
         else:
             # Trang tiếp theo của cùng văn bản: nối đoạn bị ngắt giữa hai trang
             items = [it for it in items if it[0] != "page_number"]
@@ -771,7 +832,7 @@ def build_docx_nd30(pages: Iterable[PageInput], out_path: Path) -> Path:
         pending.extend(items)
         if parts.signature:
             flush()
-            add_signature(doc, parts.signature)
+            add_signature(doc, parts.signature, k)
         after_signature = bool(parts.signature)
         started = True
     flush()
