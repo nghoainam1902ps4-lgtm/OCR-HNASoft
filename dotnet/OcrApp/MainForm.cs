@@ -22,7 +22,7 @@ namespace OcrTiengViet.App
         readonly ComboBox langBox = new ComboBox(), psmBox = new ComboBox(), carefulBox = new ComboBox(), wordStyleBox = new ComboBox();
         readonly TextBox pagesBox = new TextBox();
         readonly UiToggle joinLines = new UiToggle("Nối dòng bị ngắt trong đoạn"), tablesBox = new UiToggle("Dựng lại bảng kẻ khung"),
-            pageBreak = new UiToggle("Ngắt trang Word giữa các trang"), spellBox = new UiToggle("Sửa chính tả bằng AI (ProtonX)");
+            pageBreak = new UiToggle("Ngắt trang Word giữa các trang"), spellBox = new UiToggle("Sửa chính tả bằng AI");
         readonly UiButton startBtn = new UiButton("Bắt đầu OCR", UiKind.Primary, Theme.IcoPlay), stopBtn = new UiButton("Dừng", UiKind.Secondary, Theme.IcoStop),
             saveNd30Btn = new UiButton("Word căn chỉnh", UiKind.Primary, Theme.IcoSave), saveWordBtn = new UiButton("Word giữ nguyên", UiKind.Secondary, Theme.IcoWord),
             openFileBtn = new UiButton("Mở file", UiKind.Secondary, Theme.IcoOpen), openDirBtn = new UiButton("Mở thư mục", UiKind.Secondary, Theme.IcoFolder),
@@ -52,7 +52,7 @@ namespace OcrTiengViet.App
 
         public MainForm(IEnumerable<string> initialFiles = null)
         {
-            Text = "OCR tiếng Việt — Nhận dạng PDF / ảnh thành Word";
+            Text = "OCR tiếng Việt — Nhận dạng PDF / ảnh thành Word · HNA Soft";
             TitleIcon = Theme.IcoDoc;
             ClientSize = new Size(Theme.S(1280), Theme.S(800));
             MinimumSize = new Size(Theme.S(1000), Theme.S(620));
@@ -63,6 +63,7 @@ namespace OcrTiengViet.App
             DragDrop += OnDragDrop;
 
             BuildLayout();
+            AddTitleAction("Giới thiệu", Theme.IcoInfo, (s, e) => { using (var f = new AboutForm()) f.ShowDialog(this); });
             LoadOptions();
             UpdateFileCount();
             if (initialFiles != null) AddFiles(initialFiles);
@@ -88,7 +89,7 @@ namespace OcrTiengViet.App
 
         Panel BuildSidebar()
         {
-            var side = new Panel { Dock = DockStyle.Left, Width = Theme.S(310), BackColor = Theme.Surface };
+            var side = new Panel { Dock = DockStyle.Left, Width = Theme.S(340), BackColor = Theme.Surface };
             side.Paint += (s, e) => { using (var p = new Pen(Theme.Border)) e.Graphics.DrawLine(p, side.Width - 1, 0, side.Width - 1, side.Height); };
 
             // tên app, phiên bản (như «5400MauBieu / Phiên bản» ở thanh bên)
@@ -96,9 +97,9 @@ namespace OcrTiengViet.App
             brand.Paint += (s, e) =>
             {
                 var g = e.Graphics;
-                Theme.DrawIcon(g, Theme.IcoDoc, new Rectangle(Theme.S(16), Theme.S(12), Theme.S(22), Theme.S(22)), Theme.Primary, 13f);
-                TextRenderer.DrawText(g, "OCR tiếng Việt", Theme.Brand, new Point(Theme.S(46), Theme.S(11)), Theme.Primary);
-                TextRenderer.DrawText(g, "Phiên bản: " + Version + " · Tesseract 5", Theme.Caption, new Point(Theme.S(47), Theme.S(35)), Theme.Text2);
+                Theme.DrawLogo(g, new Rectangle(Theme.S(14), Theme.S(12), Theme.S(36), Theme.S(36)));
+                TextRenderer.DrawText(g, "OCR tiếng Việt", Theme.Brand, new Point(Theme.S(56), Theme.S(10)), Theme.Primary);
+                TextRenderer.DrawText(g, "HNA Soft · Phiên bản: " + Version, Theme.Caption, new Point(Theme.S(57), Theme.S(34)), Theme.Text2);
                 using (var p = new Pen(Theme.Border)) g.DrawLine(p, Theme.S(16), brand.Height - 1, side.Width - Theme.S(17), brand.Height - 1);
             };
 
@@ -187,7 +188,7 @@ namespace OcrTiengViet.App
 
             add(Theme.Section("Tuỳ chọn"));
             var grid = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Theme.Surface, Margin = new Padding(0) };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(92)));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(98)));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             foreach (var kv in new[]
             {
@@ -213,7 +214,7 @@ namespace OcrTiengViet.App
             var gap = new Panel { Height = Theme.S(6), BackColor = Theme.Surface };
             add(gap);
             foreach (var t in new[] { joinLines, tablesBox, pageBreak, spellBox }) add(t);
-            tips.SetToolTip(spellBox, "Tự sửa chỗ chắc chắn (tô xanh), tô vàng chỗ cần xem lại. Mô hình ProtonX chỉ dùng cho mục đích phi thương mại.");
+            tips.SetToolTip(spellBox, "Tự sửa chỗ chắc chắn (tô xanh), tô vàng chỗ cần xem lại.");
 
             var links = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = Theme.Surface, Margin = new Padding(0, Theme.S(4), 0, 0) };
             var kieuBtn = new UiButton("Kiểu văn bản", UiKind.Secondary, Theme.IcoSettings);
@@ -271,7 +272,7 @@ namespace OcrTiengViet.App
             dict.Click += (s, e) => OpenDictionary(null);
             btns.Controls.AddRange(new Control[] { pick, kieu, dict });
             add(btns);
-            add(new Label { Text = "Phiên bản " + Version + " · chạy hoàn toàn trên máy, không gửi dữ liệu ra ngoài", AutoSize = true, Font = Theme.Caption, ForeColor = Theme.Text2 });
+            add(new Label { Text = "HNA Soft · Phiên bản " + Version + " · chạy hoàn toàn trên máy, không gửi dữ liệu ra ngoài", AutoSize = true, Font = Theme.Caption, ForeColor = Theme.Text2 });
             emptyCard.Controls.Add(inner);
             emptyCard.Resize += (s, e) => inner.Location = new Point(Math.Max(0, (emptyCard.Width - inner.Width) / 2), Math.Max(0, (emptyCard.Height - inner.Height) / 2 - Theme.S(20)));
             inner.SizeChanged += (s, e) => inner.Location = new Point(Math.Max(0, (emptyCard.Width - inner.Width) / 2), Math.Max(0, (emptyCard.Height - inner.Height) / 2 - Theme.S(20)));
@@ -459,9 +460,10 @@ namespace OcrTiengViet.App
             SelectValue(langBox, TesseractEngine.DefaultLang());
             psmBox.Items.AddRange(new object[] { new Item("3", "Tự động (khuyên dùng)"), new Item("4", "Một cột chữ"), new Item("6", "Một khối văn bản đều"), new Item("11", "Chữ rải rác") });
             psmBox.SelectedIndex = 0;
-            carefulBox.Items.AddRange(new object[] { new Item("auto", "Tự động khi bản quét mờ (khuyên dùng)"), new Item("on", "Luôn đọc kỹ"), new Item("off", "Tắt") });
+            carefulBox.Items.AddRange(new object[] { new Item("auto", "Tự động (khi bản quét mờ)"), new Item("on", "Luôn đọc kỹ"), new Item("off", "Tắt") });
             carefulBox.SelectedIndex = 0;
             FillWordStyles(KieuStore.TuDong);
+            foreach (var c in new[] { langBox, psmBox, carefulBox, wordStyleBox }) Theme.FitDropDown(c, tips);
             joinLines.Checked = true;
             pageBreak.Checked = true;
             tablesBox.Checked = true;
@@ -485,14 +487,15 @@ namespace OcrTiengViet.App
         void FillWordStyles(string select)
         {
             wordStyleBox.Items.Clear();
-            wordStyleBox.Items.Add(new Item(KieuStore.TuDong, "Căn chỉnh – tự nhận biết kiểu văn bản"));
+            wordStyleBox.Items.Add(new Item(KieuStore.TuDong, "Tự nhận biết kiểu văn bản"));
             try
             {
-                foreach (var k in KieuStore.All()) wordStyleBox.Items.Add(new Item(k.Id, "Căn chỉnh – " + k.Ten + (k.CoSan ? "" : " (tự tạo)")));
+                foreach (var k in KieuStore.All()) wordStyleBox.Items.Add(new Item(k.Id, k.Ten + (k.CoSan ? "" : " (tự tạo)")));
             }
             catch (Exception ex) { tips.SetToolTip(wordStyleBox, "Không đọc được kiểu văn bản: " + ex.Message); }
             wordStyleBox.Items.Add(new Item("plain", "Giữ như bản OCR (không căn chỉnh)"));
             SelectValue(wordStyleBox, select);
+            Theme.FitDropDown(wordStyleBox);
         }
 
         void OpenKieu()

@@ -242,8 +242,8 @@ namespace OcrTiengViet.App
                 { "accept=\".pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff\"", "accept=\".pdf,.png,.jpg,.jpeg,.bmp,.tif,.tiff\"" },
                 { "/\\.(pdf|png|jpe?g|bmp|webp|tiff?)$/i", "/\\.(pdf|png|jpe?g|bmp|tiff?)$/i" },
                 { "Vintern: khoảng 1–3 phút mỗi trang trên CPU. Tesseract: vài giây mỗi trang.", "Vài giây mỗi trang; trang quét mờ được đọc kỹ thì lâu gấp đôi." },
-                { "Sửa chính tả bằng AI (ChinhtaAI)", "Sửa chính tả bằng AI (mô hình ProtonX, chạy ngay trong app)" },
-                { "Lần đầu mất khoảng 30–60 giây để nạp mô hình.", "Thêm khoảng 1 giây mỗi trang. Mô hình ProtonX chỉ dùng cho mục đích phi thương mại." },
+                { "Sửa chính tả bằng AI (ChinhtaAI)", "Sửa chính tả bằng AI (chạy ngay trong app)" },
+                { "Lần đầu mất khoảng 30–60 giây để nạp mô hình.", "Thêm khoảng 1 giây mỗi trang." },
                 { "Tô màu chỗ ChinhtaAI đã sửa", "Tô màu chỗ đã sửa chính tả" },
             };
             for (int i = 0; i < repl.GetLength(0); i++) html = html.Replace(repl[i, 0], repl[i, 1]);

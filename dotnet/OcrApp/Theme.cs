@@ -39,6 +39,47 @@ namespace OcrTiengViet.App
 
         static Color Hex(int rgb) { return Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
 
+        public const string Brand2 = "HNA Soft", AppName = "OCR tiếng Việt";
+
+        static Image logo;
+        /// <summary>Logo HNA Soft (ảnh vuông 256 px nhúng trong exe), null nếu không đọc được.</summary>
+        public static Image Logo
+        {
+            get
+            {
+                if (logo == null)
+                    try
+                    {
+                        using (var st = typeof(Theme).Assembly.GetManifestResourceStream("Logo-HNA.png"))
+                            if (st != null) logo = new Bitmap(st);
+                    }
+                    catch { }
+                return logo;
+            }
+        }
+
+        public static void DrawLogo(Graphics g, Rectangle r)
+        {
+            if (Logo == null) { DrawIcon(g, IcoDoc, r, Primary, 11f); return; }
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(Logo, r);
+        }
+
+        /// <summary>Danh sách xổ xuống rộng bằng mục dài nhất (ô chọn hẹp không làm mất chữ); chú thích hiện chữ đầy đủ.</summary>
+        public static void FitDropDown(ComboBox c, ToolTip tips = null)
+        {
+            int w = c.Width;
+            foreach (var it in c.Items) w = Math.Max(w, TextRenderer.MeasureText(Convert.ToString(it), c.Font).Width + SystemInformation.VerticalScrollBarWidth + S(12));
+            c.DropDownWidth = w;
+            if (tips != null)
+            {
+                EventHandler upd = (s, e) => tips.SetToolTip(c, Convert.ToString(c.SelectedItem));
+                c.SelectedIndexChanged -= upd;
+                c.SelectedIndexChanged += upd;
+                upd(c, EventArgs.Empty);
+            }
+        }
+
         static Font SemiboldFont(float pt)
         {
             try
@@ -428,6 +469,7 @@ namespace OcrTiengViet.App
         readonly Panel titleBar = new Panel();
         readonly Label titleLabel = new Label();
         readonly Panel buttons = new Panel();
+        readonly FlowLayoutPanel actions = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Theme.Primary };
         readonly Panel body = new Panel();
         readonly bool dialog;
         Button maxBtn;
@@ -453,6 +495,7 @@ namespace OcrTiengViet.App
             titleLabel.Visible = false;
             buttons.Dock = DockStyle.Right;
             buttons.BackColor = Theme.Primary;
+            titleBar.Controls.Add(actions);
             titleBar.Controls.Add(buttons);
             body.Dock = DockStyle.Fill;
             body.BackColor = Theme.Bg;
@@ -491,6 +534,43 @@ namespace OcrTiengViet.App
                     if (p.X < b || p.Y < b || p.X >= form.ClientSize.Width - b || p.Y >= form.ClientSize.Height - b) { m.Result = new IntPtr(-1); return; }  // HTTRANSPARENT
                 }
                 base.WndProc(ref m);
+            }
+        }
+
+        /// <summary>Nút viền trắng trên thanh tiêu đề (như nút «Tối» của thiết kế), ngay trước các nút cửa sổ.</summary>
+        public Button AddTitleAction(string text, string icon, EventHandler click)
+        {
+            var b = new TitleAction(text, icon) { Height = titleBar.Height - Theme.S(14) };
+            b.Margin = new Padding(0, Theme.S(7), Theme.S(10), 0);
+            b.Click += click;
+            actions.Controls.Add(b);
+            return b;
+        }
+
+        sealed class TitleAction : Button
+        {
+            readonly string icon; bool hover;
+            public TitleAction(string text, string icon)
+            {
+                Text = text; this.icon = icon;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; TabStop = false; Cursor = Cursors.Hand; Font = Theme.Label;
+                Width = TextRenderer.MeasureText(text, Font).Width + Theme.S(42);
+            }
+            protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+            protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.Clear(Theme.Primary);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), Theme.S(4)))
+                {
+                    if (hover) using (var b = new SolidBrush(Theme.PrimaryHover)) g.FillPath(b, path);
+                    using (var p = new Pen(Color.FromArgb(150, 255, 255, 255))) g.DrawPath(p, path);
+                }
+                Theme.DrawIcon(g, icon, new Rectangle(Theme.S(9), 0, Theme.S(16), Height), Color.White, 9.5f);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(30), 0, Width - Theme.S(32), Height), Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             }
         }
 
@@ -534,17 +614,18 @@ namespace OcrTiengViet.App
             int h = titleBar.Height, s = Theme.S(dialog ? 18 : 20), x = Theme.S(12);
             if (!dialog)
             {
-                var tile = new Rectangle(x, (h - s) / 2, s, s);              // ô trắng bo góc có biểu tượng đỏ đô (như logo 5400MauBieu)
+                var tile = new Rectangle(x, (h - s) / 2, s, s);              // ô trắng bo góc có logo (như logo 5400MauBieu)
                 using (var path = Theme.Round(tile, Theme.S(4)))
                 using (var b = new SolidBrush(Color.White)) g.FillPath(b, path);
-                Theme.DrawIcon(g, titleIcon, tile, Theme.Primary, 9f);
+                if (Theme.Logo != null) Theme.DrawLogo(g, Rectangle.Inflate(tile, -Theme.S(2), -Theme.S(2)));
+                else Theme.DrawIcon(g, titleIcon, tile, Theme.Primary, 9f);
             }
             else Theme.DrawIcon(g, titleIcon, new Rectangle(x, 0, s, h), Color.White, 10f);
             x += s + Theme.S(10);
             string t = Text ?? "";
             int dash = t.IndexOf(" — ", StringComparison.Ordinal);
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
-            int maxW = titleBar.Width - buttons.Width - x - Theme.S(12);
+            int maxW = titleBar.Width - buttons.Width - actions.Width - x - Theme.S(12);
             if (dash > 0)
             {
                 string a = t.Substring(0, dash), rest = t.Substring(dash);
