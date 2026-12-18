@@ -7,6 +7,8 @@ Chạy: bấm đúp OCR-TiengViet.exe – mở cửa sổ app.
   3. Xong thì app hỏi chỗ lưu file Word (mặc định cạnh file gốc, kiểu Word chọn ở ô "File Word").
      Trước khi lưu có thể xem ảnh từng trang bên cạnh chữ, sửa tay trực tiếp; chuột phải vào chữ tô xanh / vàng
      để đổi qua lại giữa chữ OCR và chữ đã sửa, hoặc thêm vào từ điển. Nút "Lưu Word…" để lưu thêm kiểu khác.
+  File đã OCR xong được đánh dấu "✓" (chữ xám): bấm "Bắt đầu" lần nữa chỉ chạy các file chưa OCR (toàn file đã xong
+  thì app hỏi có chạy lại không); thêm file mới thì các file đã xong tự rời danh sách.
 Giao diện web như bản Python vẫn còn: OCR-TiengViet.exe --web (http://127.0.0.1:8687, đổi cổng bằng biến OCR_PORT).
 
 Cần: Windows 10 (từ bản 1803) hoặc Windows 11, 64-bit – đều có sẵn .NET Framework 4.7.2 trở lên.

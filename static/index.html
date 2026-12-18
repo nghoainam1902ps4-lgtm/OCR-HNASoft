@@ -275,6 +275,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let files = [];
+// file đã OCR xong: bấm Bắt đầu chỉ chạy file chưa OCR; thêm file mới thì các file này tự rời danh sách
+const doneFiles = new Set();
+let sentFiles = [];
 let jobId = null;
 let pollTimer = null;
 let modelReady = false;
@@ -422,14 +425,20 @@ window.addEventListener("drop", (e) => e.preventDefault());
 
 function addFiles(list) {
   const bad = [];
+  if (doneFiles.size && [...list].some((f) => OK_EXT.test(f.name))) {
+    files = files.filter((f) => !doneFiles.has(f));
+    doneFiles.clear();
+  }
   for (const f of list) (OK_EXT.test(f.name) ? files : bad).push(f);
   $("formMsg").innerHTML = bad.length ? `<div class="msg err">Bỏ qua file không hỗ trợ: ${esc(bad.map((f) => f.name).join(", "))}</div>` : "";
   renderFiles();
 }
 function renderFiles() {
-  $("fileList").innerHTML = files.map((f, i) =>
-    `<li><span title="${esc(f.name)}">${esc(f.name)}</span><span>${(f.size / 1048576).toFixed(1)} MB <button data-i="${i}" title="Bỏ file">✕</button></span></li>`).join("");
-  $("fileList").querySelectorAll("button").forEach((b) => b.onclick = () => { files.splice(+b.dataset.i, 1); renderFiles(); });
+  $("fileList").innerHTML = files.map((f, i) => {
+    const done = doneFiles.has(f);
+    return `<li${done ? ' style="color:var(--muted)" title="Đã OCR xong – bấm Bắt đầu sẽ không chạy lại file này"' : ""}><span title="${esc(f.name)}">${done ? "✓ " : ""}${esc(f.name)}</span><span>${done ? "đã OCR · " : ""}${(f.size / 1048576).toFixed(1)} MB <button data-i="${i}" title="Bỏ file">✕</button></span></li>`;
+  }).join("");
+  $("fileList").querySelectorAll("button").forEach((b) => b.onclick = () => { doneFiles.delete(files[+b.dataset.i]); files.splice(+b.dataset.i, 1); renderFiles(); });
   updateStartBtn();
 }
 function isBusy() { return pollTimer !== null; }
@@ -476,8 +485,16 @@ $("agriFile").onchange = async () => {
 // ---------- submit ----------
 $("startBtn").onclick = async () => {
   $("formMsg").innerHTML = "";
+  let todo = files.filter((f) => !doneFiles.has(f));
+  if (!todo.length) {
+    if (!confirm("Các file trong danh sách đã OCR xong. Chạy lại các file này?")) return;
+    doneFiles.clear();
+    todo = files.slice();
+    renderFiles();
+  }
+  sentFiles = todo;
   const fd = new FormData();
-  files.forEach((f) => fd.append("files", f, f.name));
+  todo.forEach((f) => fd.append("files", f, f.name));
   fd.append("engine", $("engine").value);
   fd.append("psm", $("psm").value);
   fd.append("tess_lang", $("tessLang").value);
@@ -519,7 +536,10 @@ async function poll() {
     if (!res.ok) throw new Error("Server không còn giữ tác vụ này (có thể app đã được khởi động lại).");
     const job = await res.json();
     renderJob(job);
-    if (["done", "cancelled", "error"].includes(job.status)) stopPolling();
+    if (["done", "cancelled", "error"].includes(job.status)) {
+      stopPolling();
+      if (job.status === "done") { sentFiles.forEach((f) => doneFiles.add(f)); sentFiles = []; renderFiles(); }
+    }
   } catch (e) {
     $("jobMsg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     if (!/fetch/i.test(e.message)) stopPolling();

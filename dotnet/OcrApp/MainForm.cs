@@ -35,6 +35,8 @@ namespace OcrTiengViet.App
         bool rendering;
         string lastSaved;
         readonly List<string> files = new List<string>();
+        // file đã OCR xong (mọi trang): bấm Bắt đầu chỉ chạy file chưa OCR; thêm file mới thì các file này tự rời danh sách
+        readonly HashSet<string> doneFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public MainForm(IEnumerable<string> initialFiles = null)
         {
@@ -92,7 +94,7 @@ namespace OcrTiengViet.App
             var fileBtns = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = false };
             fileBtns.Controls.Add(MakeButton("Thêm file…", (s, e) => BrowseFiles()));
             fileBtns.Controls.Add(MakeButton("Bỏ file chọn", (s, e) => RemoveSelected()));
-            fileBtns.Controls.Add(MakeButton("Bỏ hết", (s, e) => { files.Clear(); fileList.Items.Clear(); }));
+            fileBtns.Controls.Add(MakeButton("Bỏ hết", (s, e) => { files.Clear(); doneFiles.Clear(); fileList.Items.Clear(); }));
             left.Controls.Add(fileBtns);
             left.Controls.Add(Hint("Kéo thả file vào cửa sổ này cũng được. Nhận PDF, PNG, JPG, BMP, TIFF."));
 
@@ -304,7 +306,12 @@ namespace OcrTiengViet.App
         void AddFiles(IEnumerable<string> paths)
         {
             var skipped = new List<string>();
-            foreach (string p in paths)
+            var list = paths.ToList();
+            // thêm file mới: các file đã OCR xong là của lần trước – bỏ khỏi danh sách để không chạy lại
+            if (doneFiles.Count > 0 && list.Any(p => File.Exists(p) && !files.Any(f => string.Equals(f, p, StringComparison.OrdinalIgnoreCase))))
+                for (int i = files.Count - 1; i >= 0; i--)
+                    if (doneFiles.Contains(files[i])) { doneFiles.Remove(files[i]); files.RemoveAt(i); fileList.Items.RemoveAt(i); }
+            foreach (string p in list)
             {
                 if (!File.Exists(p) || !Exts.Contains(Path.GetExtension(p).ToLowerInvariant())) { skipped.Add(Path.GetFileName(p)); continue; }
                 if (files.Any(f => string.Equals(f, p, StringComparison.OrdinalIgnoreCase))) continue;
@@ -324,7 +331,7 @@ namespace OcrTiengViet.App
 
         void RemoveSelected()
         {
-            foreach (int i in fileList.SelectedIndices.Cast<int>().OrderByDescending(i => i)) { files.RemoveAt(i); fileList.Items.RemoveAt(i); }
+            foreach (int i in fileList.SelectedIndices.Cast<int>().OrderByDescending(i => i)) { doneFiles.Remove(files[i]); files.RemoveAt(i); fileList.Items.RemoveAt(i); }
         }
 
         // ================================================================== chạy
@@ -334,16 +341,25 @@ namespace OcrTiengViet.App
         {
             if (Busy) return;
             if (files.Count == 0) { BrowseFiles(); if (files.Count == 0) return; }
+            var todo = files.Where(f => !doneFiles.Contains(f)).ToList();
+            if (todo.Count == 0)
+            {
+                var ans = MessageBox.Show(this, "Các file trong danh sách đã OCR xong.\n\nChạy lại các file này?\n(Chọn No để chọn file mới.)",
+                                          Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (ans == DialogResult.Cancel) return;
+                if (ans == DialogResult.No) { BrowseFiles(); todo = files.Where(f => !doneFiles.Contains(f)).ToList(); if (todo.Count == 0) return; }
+                else { doneFiles.Clear(); RefreshFileMarks(); todo = files.ToList(); }
+            }
             var o = new OcrOptions
             {
                 Lang = Value(langBox) ?? TesseractEngine.DefaultLang(), Psm = int.Parse(Value(psmBox) ?? "3"), Careful = Value(carefulBox) ?? "auto",
                 JoinLines = joinLines.Checked, Spell = spellBox.Enabled && spellBox.Checked, PageBreak = pageBreak.Checked, Tables = tablesBox.Checked,
             };
-            var j = new OcrJob { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(files[0]), Options = o };
+            var j = new OcrJob { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(todo[0]), Options = o };
             j.Dir = Path.Combine(Path.Combine(Path.GetTempPath(), "ocr_tieng_viet"), j.Id);
             try
             {
-                foreach (string f in files)
+                foreach (string f in todo)
                 {
                     if (Path.GetExtension(f).ToLowerInvariant() == ".pdf")
                     {
@@ -440,9 +456,25 @@ namespace OcrTiengViet.App
                 + (errors.Count > 0 ? " Lỗi ở " + errors.Count + " trang: " + errors[0].SpellError : "")
                 + (j.Error != null ? " Lỗi: " + j.Error : "");
             for (int i = 0; i < j.Pages.Count; i++) pageList.Items[i] = PageTitle(j.Pages[i]);
+            foreach (var g in j.Pages.GroupBy(p => p.Source, StringComparer.OrdinalIgnoreCase))   // file đọc xong mọi trang
+                if (g.All(p => p.Status == "done")) doneFiles.Add(g.Key);
+            RefreshFileMarks();
             bool any = j.Pages.Any(Usable);
             saveNd30Btn.Enabled = saveWordBtn.Enabled = any;
             if (any && j.Status == "done") SaveWord(Value(wordStyleBox) != "plain");
+        }
+
+        /// <summary>Đánh dấu file đã OCR xong trong danh sách: "✓" và chữ xám.</summary>
+        void RefreshFileMarks()
+        {
+            for (int i = 0; i < files.Count && i < fileList.Items.Count; i++)
+            {
+                bool done = doneFiles.Contains(files[i]);
+                var it = fileList.Items[i];
+                it.Text = (done ? "✓ " : "") + Path.GetFileName(files[i]);
+                it.ForeColor = done ? SystemColors.GrayText : SystemColors.WindowText;
+                it.ToolTipText = files[i] + (done ? "\nĐã OCR xong – bấm Bắt đầu sẽ không chạy lại file này" : "");
+            }
         }
 
         void SetBusy(bool busy)
@@ -601,7 +633,7 @@ namespace OcrTiengViet.App
         void SaveWord(bool nd30)
         {
             if (job == null || !job.Pages.Any(Usable)) return;
-            string first = files.Count > 0 ? files[0] : null;
+            string first = job.Pages.Count > 0 ? job.Pages[0].Source : files.Count > 0 ? files[0] : null;
             using (var dlg = new SaveFileDialog
             {
                 Title = nd30 ? "Lưu Word căn chỉnh – " + KieuLabel() : "Lưu Word giữ như bản OCR",
