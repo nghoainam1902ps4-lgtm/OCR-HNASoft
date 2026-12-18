@@ -10,11 +10,13 @@ mô hình models\\protonx (dựng bằng installer\\protonx_onnx.py). Bản dự
 64-bit, vốn có sẵn .NET Framework 4.7.2 trở lên; không cần cài thêm gì.
 
 Nội dung gói (thư mục OCR-TiengViet-NET):
-    OCR-TiengViet.exe, OcrCore.dll       app và thư viện OCR (C#, .NET Framework 4.7.2)
-    pdfium.dll                           đọc PDF (PDFium, giấy phép BSD/Apache – PDFIUM_LICENSE.txt)
-    onnxruntime.dll, Microsoft.ML.OnnxRuntime.dll, System.*.dll
+    OCR-TiengViet.exe (+ .exe.config)    app (C#, .NET Framework 4.7.2); thư mục gốc không có DLL nào
+    Thu_vien\\                          mọi DLL của app (.exe.config khai báo probing; DLL gốc nạp qua SetDllDirectory):
+        OcrCore.dll                      thư viện OCR
+        pdfium.dll                       đọc PDF (PDFium, giấy phép BSD/Apache – licenses\\PDFIUM_LICENSE.txt)
+        onnxruntime.dll, Microsoft.ML.OnnxRuntime.dll, System.*.dll
                                          chạy mô hình sửa chính tả (ONNX Runtime, MIT – licenses\\)
-    msvcp140*.dll, vcruntime140*.dll     thư viện Visual C++ 2022 (ONNX Runtime cần; Windows cũ chỉ có bản 2015/2017)
+        msvcp140*.dll, vcruntime140*.dll thư viện Visual C++ 2022 (ONNX Runtime cần; Windows cũ chỉ có bản 2015/2017)
     tools\\tesseract\\                    tesseract.exe và DLL
     models\\tessdata_best\\               vie, vie_agri, vie_agri150 – chuyển sang dạng số nguyên khi đóng gói (1,7 MB thay
                                          vì 12,4 MB mỗi bộ; trên 29 trang có đáp án đọc đúng bằng / hơn bản số thực, nhanh hơn)
@@ -46,8 +48,10 @@ DIST = ROOT / "dist" / "OCR-TiengViet-NET.zip"
 OUT = DOTNET / "OcrApp" / "bin" / "Release" / "net472"
 PROTONX = ROOT / "models" / "protonx"
 PROTONX_FILES = ["encoder_model.onnx", "decoder_model_merged.onnx", "embed_tokens.bin", "tokenizer.json", "phrase_rules.json", "LICENSE.md"]
-MANAGED = ["OCR-TiengViet.exe", "OCR-TiengViet.exe.config", "OcrCore.dll", "Microsoft.ML.OnnxRuntime.dll", "onnxruntime.dll",
-           "System.Buffers.dll", "System.Memory.dll", "System.Numerics.Vectors.dll", "System.Runtime.CompilerServices.Unsafe.dll"]
+APP_FILES = ["OCR-TiengViet.exe", "OCR-TiengViet.exe.config"]
+LIBS = ["OcrCore.dll", "Microsoft.ML.OnnxRuntime.dll", "onnxruntime.dll",
+        "System.Buffers.dll", "System.Memory.dll", "System.Numerics.Vectors.dll", "System.Runtime.CompilerServices.Unsafe.dll"]
+LIB_DIR = "Thu_vien"
 VCRT = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
 ORT_VERSION = "1.32.0"
 TESSDATA = ["vie", "vie_agri", "vie_agri150"]
@@ -106,19 +110,23 @@ def stage() -> None:
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
-    for name in MANAGED:
+    for name in APP_FILES:
         shutil.copy2(OUT / name, STAGE / name)
+    libs = STAGE / LIB_DIR                       # mọi DLL vào Thu_vien cho thư mục app gọn
+    libs.mkdir()
+    for name in LIBS:
+        shutil.copy2(OUT / name, libs / name)
     crt = find_vcredist()
     for name in VCRT:
-        shutil.copy2(crt / name, STAGE / name)
+        shutil.copy2(crt / name, libs / name)
     log(f"  Visual C++: {crt}")
     lic = STAGE / "licenses"
     lic.mkdir()
     nuget = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget" / "packages"))
     shutil.copy2(nuget / "microsoft.ml.onnxruntime" / ORT_VERSION / "LICENSE", lic / "onnxruntime_LICENSE.txt")
     shutil.copy2(nuget / "microsoft.ml.onnxruntime" / ORT_VERSION / "ThirdPartyNotices.txt", lic / "onnxruntime_ThirdPartyNotices.txt")
-    shutil.copy2(DOTNET / "native" / "pdfium.dll", STAGE / "pdfium.dll")
-    shutil.copy2(DOTNET / "native" / "PDFIUM_LICENSE.txt", STAGE / "PDFIUM_LICENSE.txt")
+    shutil.copy2(DOTNET / "native" / "pdfium.dll", libs / "pdfium.dll")
+    shutil.copy2(DOTNET / "native" / "PDFIUM_LICENSE.txt", lic / "PDFIUM_LICENSE.txt")
     shutil.copy2(DOTNET / "HUONG-DAN.txt", STAGE / "HUONG-DAN.txt")
     (STAGE / "static").mkdir()
     for name in ("index.html", "app.ico"):
@@ -163,6 +171,10 @@ def smoke_test() -> None:
     exe = STAGE / "OCR-TiengViet.exe"
     tmp = Path(tempfile.mkdtemp(prefix="ocrnet_"))
     failed = 0
+    root_dlls = sorted(p.name for p in STAGE.glob("*.dll"))
+    ok = not root_dlls and len(list((STAGE / LIB_DIR).glob("*.dll"))) == len(LIBS) + len(VCRT) + 1
+    log(f"  [{'OK' if ok else 'LOI'}] thu muc goc khong co DLL, {LIB_DIR}: {len(list((STAGE / LIB_DIR).glob('*.dll')))} DLL" + ("" if ok else f" – goc con {root_dlls}"))
+    failed += not ok
     for sample, extra in (("mau_2_trang.pdf", ["--kieu", "tu_dong"]), ("mau_quyet_dinh.png", ["--chinh-ta"])):
         out = tmp / (Path(sample).stem + ".json")
         p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / sample), "--json", str(out),

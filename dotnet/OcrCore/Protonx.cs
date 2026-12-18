@@ -35,13 +35,15 @@ namespace OcrTiengViet
             string dir = ModelDir;
             foreach (string f in new[] { "encoder_model.onnx", "decoder_model_merged.onnx", "tokenizer.json", "phrase_rules.json" })
                 if (!File.Exists(Path.Combine(dir, f))) { note = "Thiếu mô hình sửa chính tả: " + Path.Combine(dir, f); return false; }
-            if (!File.Exists(Path.Combine(TesseractEngine.BaseDir, "onnxruntime.dll"))) { note = "Thiếu onnxruntime.dll"; return false; }
+            if (!File.Exists(NativeLibs.PathOf("onnxruntime.dll"))) { note = "Thiếu onnxruntime.dll"; return false; }
+            NativeLibs.Ensure();
             note = "";
             return true;
         }
 
         public Protonx(string dir = null, int threads = 0)
         {
+            NativeLibs.Ensure();                          // onnxruntime.dll trong Thu_vien
             dir = dir ?? ModelDir;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             bool debug = Environment.GetEnvironmentVariable("OCR_DEBUG") == "1";

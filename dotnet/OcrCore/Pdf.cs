@@ -36,6 +36,8 @@ namespace OcrTiengViet
 
         static readonly object Lock = new object();
 
+        static PdfDocument() { NativeLibs.Ensure(); }      // pdfium.dll trong Thu_vien
+
         static bool initialized;
 
         IntPtr doc, mem;

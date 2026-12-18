@@ -43,9 +43,12 @@ Dùng không cần giao diện (vd từ chương trình khác):
   OCR-TiengViet.exe --chinh-ta-tep thu_muc_ra a.txt b.txt     sửa chính tả tệp văn bản có sẵn
   OCR-TiengViet.exe --help        xem các tuỳ chọn
 
-Dùng trong chương trình C# (.NET Framework 4.7.2 trở lên, x64): tham chiếu OcrCore.dll (cùng Microsoft.ML.OnnxRuntime.dll,
-System.*.dll đi kèm), đặt các DLL, tools\, models\ cạnh chương trình, rồi gọi OcrTiengViet.OcrPipeline /
+Thư mục app: OCR-TiengViet.exe ở ngoài, mọi DLL nằm trong Thu_vien\ (đừng xoá hay đổi tên thư mục này).
+
+Dùng trong chương trình C# (.NET Framework 4.7.2 trở lên, x64): tham chiếu Thu_vien\OcrCore.dll (cùng
+Microsoft.ML.OnnxRuntime.dll, System.*.dll đi kèm), chép Thu_vien\, tools\, models\ cạnh chương trình (thêm
+<probing privatePath="Thu_vien"/> vào .exe.config, hoặc để các DLL cạnh exe), rồi gọi OcrTiengViet.OcrPipeline /
 TesseractEngine / SpellCorrector / Nd30Docx (xem mã nguồn thư mục dotnet trong kho).
 
-Giấy phép: PDFium (PDFIUM_LICENSE.txt), ONNX Runtime (licenses\), mô hình ProtonX (models\protonx\LICENSE.md,
+Giấy phép: PDFium, ONNX Runtime (licenses\), mô hình ProtonX (models\protonx\LICENSE.md,
 phi thương mại), thư viện Visual C++ (phân phối kèm theo giấy phép Visual Studio).

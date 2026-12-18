@@ -74,6 +74,7 @@ namespace OcrTiengViet.App
         static int Main(string[] args)
         {
             TesseractEngine.BaseDir = AppDomain.CurrentDomain.BaseDirectory;
+            NativeLibs.Ensure();                       // DLL gốc (onnxruntime, pdfium, Visual C++) trong Thu_vien
             bool cli = args.Length > 0 && args[0].StartsWith("-") || args.Length > 0 && args[0] == "/?";
             if (!cli)
             {
