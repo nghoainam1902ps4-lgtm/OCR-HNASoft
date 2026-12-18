@@ -76,19 +76,39 @@ namespace OcrTiengViet
 
         public const string MergeLeft = "<<", MergeUp = "^^";   // ô gộp vào ô bên trái / phía trên (BangBieu)
 
-        /// <summary>Độ rộng cột (mm): mỗi cột ít nhất least; bảng rộng hơn limit thì co phần vượt least (như _fit_widths).</summary>
-        static double[] FitWidths(IEnumerable<double> raw, double limit, double least = 10.0)
+        /// <summary>Độ rộng cột (mm): mỗi cột ít nhất leasts[k]; bảng rộng hơn limit thì co phần vượt least (như _fit_widths).</summary>
+        static double[] FitWidths(IEnumerable<double> raw, double limit, double[] leasts)
         {
-            var mm = raw.Select(v => Math.Max(v, least)).ToArray();
+            var mm = raw.Select((v, k) => Math.Max(v, leasts[k])).ToArray();
             double total = mm.Sum();
             if (total <= limit) return mm;
-            double extra = mm.Sum(v => v - least);
+            double extra = mm.Select((v, k) => v - leasts[k]).Sum();
             if (extra > total - limit)
             {
-                double k = 1 - (total - limit) / extra;
-                return mm.Select(v => least + (v - least) * k).ToArray();
+                double f = 1 - (total - limit) / extra;
+                return mm.Select((v, k) => leasts[k] + (v - leasts[k]) * f).ToArray();
             }
             return mm.Select(v => v * limit / total).ToArray();
+        }
+
+        /// <summary>Như _least_widths: độ rộng tối thiểu từng cột theo từ dài nhất trong các ô một cột, 10-15 mm.</summary>
+        static double[] LeastWidths(List<List<string>> rows, double fontPt)
+        {
+            int n = rows[0].Count;
+            var o = new double[n];
+            for (int k = 0; k < n; k++)
+            {
+                int longest = 0;
+                foreach (var r in rows)
+                {
+                    string c = r[k];
+                    if (c == MergeLeft || c == MergeUp || (k + 1 < r.Count && r[k + 1] == MergeLeft)) continue;
+                    foreach (var wd in Regex.Split(Regex.Replace(c, "[*_]", ""), @"\s+|<br>"))
+                        longest = Math.Max(longest, wd.Length);           // như len() của Python (chữ Việt dựng sẵn)
+                }
+                o[k] = Math.Min(15.0, Math.Max(10.0, longest * 0.65 * fontPt * 0.3528 + 4.2));
+            }
+            return o;
         }
 
         /// <summary>Bảng markdown -> bảng Word (như _add_table): dòng phân cách sau hàng đầu = hàng tiêu đề in đậm, trước
@@ -109,7 +129,7 @@ namespace OcrTiengViet
             if (fromImage)
             {
                 double limit = widthsMm ?? (doc.Section.PageWmm - doc.Section.LeftMm - doc.Section.RightMm);
-                t.WidthsMm = FitWidths(dashes.Select(d => d * 2.0), limit);
+                t.WidthsMm = FitWidths(dashes.Select(d => d * 2.0), limit, LeastWidths(rows, fontPt ?? 12));
             }
             // vùng gộp: từ ô gốc kéo sang phải qua "<<", xuống dưới qua "^^"
             var spanOf = new Dictionary<int, int[]>();            // ô gốc (r * nCols + c) -> [số hàng, số cột]

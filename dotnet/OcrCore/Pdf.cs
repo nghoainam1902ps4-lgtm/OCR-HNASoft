@@ -32,6 +32,7 @@ namespace OcrTiengViet
 
         const int FPDF_PAGEOBJ_IMAGE = 3;
         const int FPDF_ANNOT = 0x01;
+        const int FPDF_RENDER_NO_SMOOTHIMAGE = 0x2000;   // ảnh quét: không làm mượt khi co giãn (kẻ mảnh giữ nét, như PyMuPDF)
         const uint FPDF_ERR_PASSWORD = 4;
 
         static readonly object Lock = new object();
@@ -112,7 +113,7 @@ namespace OcrTiengViet
                     try
                     {
                         FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xFFFFFFFF);
-                        FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, FPDF_ANNOT);
+                        FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, FPDF_ANNOT | FPDF_RENDER_NO_SMOOTHIMAGE);
                         int stride = FPDFBitmap_GetStride(bmp);
                         IntPtr buf = FPDFBitmap_GetBuffer(bmp);
                         var img = new RgbImage(w, h);

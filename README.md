@@ -111,7 +111,12 @@ chính tả. Bảng kẻ khung ra thành bảng Word (xem mục dưới).
 Tuỳ chọn **Dựng lại bảng kẻ khung thành bảng Word** (Tesseract, bật sẵn; `bang_bieu.py`, bản .NET `BangBieu.cs`):
 
 1. Tìm đường kẻ ngang / dọc trên ảnh (cho phép kẻ in mờ, đứt nét; nối đoạn kẻ hở, kéo đầu kẻ chạm kẻ vuông góc).
+   Kẻ mảnh in xám / quét nhạt (thường gặp ở phụ lục) được tìm thêm ở ngưỡng sáng hơn, nhưng chỉ nhận nét mảnh, gần
+   liền, đủ dài hoặc nối liền kẻ đã có – để nét chữ đậm («STT», dòng tiêu đề in đậm) không thành đường kẻ. Kẻ dọc
+   chỉ được nối qua chỗ hở còn vết mực (không nối xuyên dòng chữ giữa hai bảng con thẳng cột).
 2. Vùng trắng được kẻ bao kín là một ô – ô gộp cột, gộp hàng ra đúng. Đường biên hàng / cột gom từ mép các ô.
+   Bảng con nằm trong ô «Nội dung» (bảng mức giảm lãi suất, bảng mã sản phẩm) được ghép vào bảng ngoài: cột bảng con
+   thành cột gộp, đoạn chữ trên / giữa / dưới bảng con là ô gộp ngang; khe hẹp giữa bảng con và kẻ ô ngoài bị bỏ.
 3. Tesseract đọc cả trang như khi không dựng bảng (chữ không đổi), rồi từng từ được xếp vào ô theo vị trí. Chữ rác do
    kẻ sinh ra («|», «1», «]» nằm trên đường kẻ) bị bỏ; ô trống (số thứ tự đứng một mình hay bị bỏ) được đọc lại riêng.
 4. Ô gộp nhiều hàng nhưng chữ là hai khối rời (kẻ hàng in mất) được tách lại theo hàng.
@@ -127,6 +132,12 @@ ra bảng đúng cấu trúc (danh sách khen thưởng có ô gộp, lịch đo
 có bảng của PDF Agribank (phụ lục mẫu biểu, sổ theo dõi 19 cột tiêu đề hai tầng, danh sách chi nhánh chữ nhỏ) bảng
 nhận ra đúng khung; tiêu đề nhiều tầng chữ nhỏ thì chữ trong ô còn sai như khi đọc thường. Bản .NET cho đúng cùng
 bảng, cùng chữ trong ô với bản Python (so trên 16 trang).
+
+Bổ sung cùng ngày – văn bản 64 trang có phụ lục kẻ mảnh in xám, bảng con trong ô «Nội dung»: trước chỉ nhận bảng ở
+15 trang, nay 58 trang (đủ các trang có bảng), bảng con ra thành cột gộp, chữ giữa hai bảng con thành một ô. Trên
+257 trang PDF thử, các trang khác với trước đều tốt hơn (không còn tách ô ở nét chữ «STT» / chữ gạch ngang, nhận
+thêm cột kẻ mờ, ô trống thấp không bị gộp mất); 29 trang có đáp án vẫn 39 / 140 / 92. Ảnh trang của bản .NET (PDFium)
+và bản Python (PyMuPDF) lệch nhau dưới một điểm ảnh – bộ tìm bảng cho cùng kết quả trên cả hai (khác 3-4 ô / 64 trang).
 
 Thử ngày 17/12/2026 trên 24 văn bản (20 văn bản công đoàn, hành chính 150 dpi và 4 văn bản Agribank 300 dpi), chuyển
 sang PDF bằng Word rồi so bằng mắt với bản gốc: khối tiêu đề đặt đúng cột ở cả 24 (vài văn bản còn ký tự rác do chữ

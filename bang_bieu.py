@@ -1,11 +1,16 @@
 """Tìm bảng KẺ KHUNG trên ảnh trang và dựng lại thành bảng (bản Python của OcrCore/BangBieu.cs).
 
 Tesseract chỉ đọc chữ: bảng ra thành các dòng chữ trộn cột. Ở đây:
-1. Tìm đường kẻ: các đoạn đen liền dài (ngang và dọc) trên ảnh, vẽ lên một ảnh mặt nạ thu nhỏ.
+1. Tìm đường kẻ: các đoạn đen liền dài (ngang và dọc) trên ảnh, vẽ lên một ảnh mặt nạ thu nhỏ. Hai lượt: điểm ảnh
+   tối (< LINE_DARK) và – cho kẻ mảnh in xám / quét nhạt – điểm ảnh xám (< LINE_GRAY), lượt này chỉ nhận nét mảnh,
+   gần liền, dài từ GRAY_LEN hoặc nối liền kẻ đã có (_mark, _thin). Đoạn ngang ngắn đứng riêng (nét ngang chữ đậm
+   «STT») không tính là kẻ.
 2. Mỗi cụm đường kẻ liền nhau là một bảng ứng viên; các vùng trắng được đường kẻ bao kín (không chạm mép cụm) là
-   các ô. Ô gộp (gộp cột, gộp hàng) tự ra đúng vì là một vùng trắng lớn. Cần ít nhất 2 ô.
+   các ô. Ô gộp (gộp cột, gộp hàng) tự ra đúng vì là một vùng trắng lớn. Cần ít nhất 2 ô. Bảng con nằm trọn trong
+   ô bảng ngoài được ghép vào bảng ngoài; ô bao quanh bảng con tách thành các dải chữ trên / giữa / dưới (_bands).
 3. Đường biên cột / hàng = gom mép trái-phải / trên-dưới của các ô (gom liên kết đơn, chịu được trang hơi nghiêng);
-   mỗi ô biết hàng, cột, số cột / hàng nó chiếm.
+   mỗi ô biết hàng, cột, số cột / hàng nó chiếm. Nhóm chứa cả hai mép của một ô bị tách (_split_groups); cột / hàng
+   không có ô thật nào bắt đầu (khe hẹp cạnh bảng con) bị bỏ (_drop_empty_lines).
 4. Tesseract đọc cả trang như khi không dựng bảng (KHÔNG xoá kẻ: đã thử, bố cục trang đổi làm Tesseract đọc sai
    chữ khác, độ tin cậy đổi theo), rồi gán từng từ vào ô theo vị trí (tâm từ). Chữ rác do kẻ sinh ra ("|", "1", "]"
    nằm trên đường kẻ) bị bỏ; ô trống được đọc lại riêng (fill_empty).
@@ -30,6 +35,10 @@ from typing import Optional
 from PIL import Image, ImageChops, ImageFilter
 
 MERGE_LEFT, MERGE_UP = "<<", "^^"
+LINE_DARK = 150                         # điểm ảnh tối hơn mức này mới tính là nét kẻ
+LINE_GRAY = 210                         # kẻ mảnh in xám / quét nhạt (tối 120-190): tính thêm, nhưng chỉ đoạn dài –
+FAINT = 230                             # vết mực mờ nhất còn tính ở chỗ kẻ dọc bị đứt
+GRAY_LEN = 0.6                          # (inch) ở ngưỡng này nét chữ đậm («STT») liền thành đoạn ngắn như kẻ
 _ON = re.compile(rb"[^\x00]+")
 _OFF = re.compile(rb"\x00+")
 _NUMERIC = re.compile(r"^[\d\s.,%()/+\-–:]*$")
@@ -88,8 +97,71 @@ def _long_runs(data: bytes, w: int, h: int, min_len: int, gap: int):
                 yield y, a, b
 
 
-def _bridge(img: Image.Image, gap: int, seg: int) -> Image.Image:
-    """Nối các đoạn kẻ cùng hàng (ảnh mặt nạ) cách nhau không quá gap điểm ảnh – kẻ quét đứt quãng dài."""
+def _thin(data: bytes, w: int, h: int, runs, t: int):
+    """Chỉ giữ đoạn mảnh: hai hàng cách t điểm ảnh trên và dưới đều trắng quá nửa – kẻ mảnh thì vậy; dòng chữ in đậm
+    (đoạn chạy giữa thân chữ) thì không."""
+    for y, a, b in runs:
+        if y - t >= 0 and y + t < h and data.count(b"\xff", (y - t) * w + a, (y - t) * w + b) < 0.5 * (b - a) \
+                and data.count(b"\xff", (y + t) * w + a, (y + t) * w + b) < 0.5 * (b - a):
+            yield y, a, b
+
+
+def _touch(mask: bytearray, w: int, h: int, r: int, x0: int, x1: int, other: Optional[bytearray], ow: int,
+           reach: int) -> bool:
+    """Đoạn (hàng r, x0..x1 của mặt nạ w×h) nối liền kẻ cùng chiều (hàng kề, đầu cách không quá reach) hoặc cả hai
+    đầu chạm kẻ vuông góc (other lưu theo ảnh xoay: other[x * ow + y]) – cạnh ô hẹp giữa hai kẻ dọc."""
+    lo, hi = max(x0 - reach, 0), min(x1 + reach, w)
+    if any(0 <= rr < h and mask.find(b"\xff", rr * w + lo, rr * w + hi) >= 0 for rr in (r - 1, r, r + 1)):
+        return True
+    if other is None:
+        return False
+    ys = range(max(r - 1, 0), min(r + 2, ow))
+
+    def hit(xa, xb):
+        return any(other[x * ow + y] for x in range(max(xa, 0), min(xb, w)) for y in ys)
+    return hit(x0 - 2, x0 + 2) and hit(x1 - 2, x1 + 2)
+
+
+def _mark(masks: list, dims: list, f: int, runs: list, alones: list, reach: int, perp: bool) -> None:
+    """Ghi các đoạn kẻ (dòng, đầu, cuối – tọa độ ảnh gốc) vào hai mặt nạ thu nhỏ f lần: masks[0] kẻ ngang (w×h),
+    masks[1] kẻ dọc theo ảnh xoay (h×w). Đoạn ngắn hơn alones[k] chỉ ghi khi nối liền kẻ đã có (_touch): kẻ quét
+    nghiêng thành bậc thang nhiều đoạn ngắn, cạnh ô hẹp (perp: hai đầu chạm kẻ vuông góc) – vẫn nhận; nét ngang chữ
+    đậm («STT») đứng riêng thì không."""
+    pending = []
+    for k in (0, 1):
+        mw = dims[k][0]
+        for y, a, b in runs[k]:
+            r, x0, x1 = y // f, a // f, (b - 1) // f + 1
+            if b - a >= alones[k]:
+                masks[k][r * mw + x0:r * mw + x1] = b"\xff" * (x1 - x0)
+            else:
+                pending.append((k, r, x0, x1))
+    while pending:
+        rest = []
+        for k, r, x0, x1 in pending:
+            (mw, mh), o = dims[k], 1 - k
+            if _touch(masks[k], mw, mh, r, x0, x1, masks[o] if perp else None, dims[o][0], reach):
+                masks[k][r * mw + x0:r * mw + x1] = b"\xff" * (x1 - x0)
+            else:
+                rest.append((k, r, x0, x1))
+        if len(rest) == len(pending):
+            break
+        pending = rest
+
+
+def _thicken(img: Image.Image) -> Image.Image:
+    """Mặt nạ kẻ (theo hàng) dày thêm một hàng mỗi bên: kẻ quét nghiêng lệch một hàng hai bên chỗ hở vẫn nối được
+    (_bridge nối theo từng hàng). Chỉ dùng để tìm chỗ nối – mặt nạ chỉ nhận thêm các đoạn nối."""
+    w, h = img.size
+    up, down = Image.new("L", (w, h)), Image.new("L", (w, h))
+    up.paste(img.crop((0, 1, w, h)), (0, 0))
+    down.paste(img.crop((0, 0, w, h - 1)), (0, 1))
+    return ImageChops.lighter(img, ImageChops.lighter(up, down))
+
+
+def _bridge(img: Image.Image, gap: int, seg: int, ok=None) -> Image.Image:
+    """Nối các đoạn kẻ cùng hàng (ảnh mặt nạ) cách nhau không quá gap điểm ảnh – kẻ quét đứt quãng dài; ok(hàng, đầu,
+    cuối) (nếu có) xét thêm chỗ hở."""
     w, h = img.size
     data = bytearray(img.tobytes())
     pat = re.compile(rb"\xff{%d,}" % seg)
@@ -97,48 +169,55 @@ def _bridge(img: Image.Image, gap: int, seg: int) -> Image.Image:
         row = bytes(data[y * w:(y + 1) * w])
         prev_end = None
         for m in pat.finditer(row):
-            if prev_end is not None and 0 < m.start() - prev_end <= gap:
+            if prev_end is not None and 0 < m.start() - prev_end <= gap and (ok is None or ok(y, prev_end, m.start())):
                 data[y * w + prev_end:y * w + m.start()] = b"\xff" * (m.start() - prev_end)
             prev_end = m.end()
     return Image.frombytes("L", (w, h), bytes(data))
 
 
-def _snap(img: Image.Image, other: Image.Image, d: int) -> Image.Image:
+def _snap(img: Image.Image, other: Image.Image, d: int, far: int = 0, ok=None) -> Image.Image:
     """Kéo dài hai đầu mỗi đoạn kẻ (theo hàng) tới điểm kẻ của ảnh other (cùng chiều, kẻ vuông góc) gần nhất trong
-    khoảng d điểm ảnh, xét hàng đó và hai hàng kề."""
+    khoảng d điểm ảnh, xét hàng đó và hai hàng kề. Không tới: thử xa tới far nếu ok(hàng, đầu, cuối) – chỗ hở còn vết
+    mực (kẻ quét nhạt dần trước khi chạm kẻ vuông góc, hay gặp ở góc bảng)."""
     w, h = img.size
     data = bytearray(img.tobytes())
     oth = other.tobytes()
     pat = re.compile(rb"\xff+")
+    tries = [(d, None)] + ([(far, ok)] if far > d and ok else [])
     for y in range(h):
         row = bytes(data[y * w:(y + 1) * w])
         for m in pat.finditer(row):
             a, b = m.start(), m.end()
             if b - a < 2 * d:
                 continue
-            for yy in (y, y - 1, y + 1):
-                if not 0 <= yy < h:
-                    continue
-                seg = oth[yy * w + b:yy * w + min(b + d, w)]
-                k = seg.find(b"\xff")
-                if k > 0:
-                    data[y * w + b:y * w + b + k + 1] = b"\xff" * (k + 1)
-                    break
-            for yy in (y, y - 1, y + 1):
-                if not 0 <= yy < h:
-                    continue
-                seg = oth[yy * w + max(a - d, 0):yy * w + a]
-                k = seg.rfind(b"\xff")
-                if 0 <= k < len(seg) - 1:
-                    start = max(a - d, 0) + k
-                    data[y * w + start:y * w + a] = b"\xff" * (a - start)
-                    break
+            done = False
+            for dist, check in tries:
+                for yy in (y, y - 1, y + 1):
+                    if done or not 0 <= yy < h:
+                        continue
+                    seg = oth[yy * w + b:yy * w + min(b + dist, w)]
+                    k = seg.find(b"\xff")
+                    if k > 0 and (check is None or check(y, b, b + k)):
+                        data[y * w + b:y * w + b + k + 1] = b"\xff" * (k + 1)
+                        done = True
+            done = False
+            for dist, check in tries:
+                for yy in (y, y - 1, y + 1):
+                    if done or not 0 <= yy < h:
+                        continue
+                    seg = oth[yy * w + max(a - dist, 0):yy * w + a]
+                    k = seg.rfind(b"\xff")
+                    if 0 <= k < len(seg) - 1:
+                        start = max(a - dist, 0) + k
+                        if check is None or check(y, start + 1, a):
+                            data[y * w + start:y * w + a] = b"\xff" * (a - start)
+                            done = True
     return Image.frombytes("L", (w, h), bytes(data))
 
 
-def _components(mask: bytes, w: int, box: tuple[int, int, int, int], on: bool):
+def _components(mask: bytes, w: int, box: tuple[int, int, int, int], on: bool, profile: bool = False):
     """Thành phần liên thông (4 hướng) của điểm bật (on) hoặc tắt trong vùng box của mặt nạ, ghép theo đoạn liền
-    từng hàng. Trả về [(trái, trên, phải, dưới, số điểm)], phải/dưới không tính."""
+    từng hàng. Trả về [(trái, trên, phải, dưới, số điểm)], phải/dưới không tính; profile: thêm {hàng: đoạn dài nhất}."""
     x0, y0, x1, y1 = box
     pat = _ON if on else _OFF
     parent: list[int] = []
@@ -175,11 +254,13 @@ def _components(mask: bytes, w: int, box: tuple[int, int, int, int], on: bool):
         r = find(i)
         c = comps.get(r)
         if c is None:
-            comps[r] = [a, y, b, y + 1, b - a]
+            c = comps[r] = [a, y, b, y + 1, b - a, {}]
         else:
             c[0], c[1], c[2], c[3] = min(c[0], a), min(c[1], y), max(c[2], b), max(c[3], y + 1)
             c[4] += b - a
-    return [tuple(c) for c in comps.values()]
+        if profile:
+            c[5][y] = max(c[5].get(y, 0), b - a)
+    return [tuple(c) if profile else tuple(c[:5]) for c in comps.values()]
 
 
 def _cluster(values: list[float], tol: float) -> list[list[float]]:
@@ -193,11 +274,62 @@ def _cluster(values: list[float], tol: float) -> list[list[float]]:
     return out
 
 
+def _split_groups(groups: list[list[float]], spans: list[tuple]) -> list[list[float]]:
+    """Gom đơn liên kết có thể nối chuỗi qua cả một hàng thấp (dòng trống ~3 mm ở 150 dpi): nhóm chứa cả đầu lẫn cuối
+    của cùng một ô thì tách ở khe lớn nhất trong nhóm, tới khi không còn."""
+    out = []
+    todo = list(groups)
+    while todo:
+        g = todo.pop(0)
+        if len(g) > 1 and any(g[0] <= a and b <= g[-1] for a, b in spans):
+            k = max(range(1, len(g)), key=lambda i: g[i] - g[i - 1])
+            todo[:0] = [g[:k], g[k:]]
+        else:
+            out.append(g)
+    return out
+
+
 def _index(groups: list[list[float]], v: float) -> int:
     for i, g in enumerate(groups):
         if g[0] <= v <= g[-1]:
             return i
     return min(range(len(groups)), key=lambda i: min(abs(v - g) for g in groups[i]))
+
+
+def _bands(cx0: int, cy0: int, cx1: int, cy1: int, area: int, prof: dict) -> list[tuple]:
+    """Ô có bảng con nằm trong (vùng trắng vòng qua khe hẹp giữa bảng con và kẻ ô ngoài)
+    thì khung bao trùm cả bảng con, làm lệch lưới: tách thành các dải hàng trắng chạy hết bề ngang ô (đoạn chữ trên,
+    giữa, dưới bảng con – hàng trắng liền một đoạn, không bị kẻ dọc chia), bỏ khe hẹp hai bên bảng con."""
+    if area >= 0.9 * (cx1 - cx0) * (cy1 - cy0):
+        return [(cx0, cy0, cx1, cy1)]
+    full = 0.8 * (cx1 - cx0)
+    out, start = [], None
+    for y in range(cy0, cy1 + 1):
+        if y < cy1 and prof.get(y, 0) >= full:
+            if start is None:
+                start = y
+        elif start is not None:
+            if y - start >= 3:
+                out.append((cx0, start, cx1, y))
+            start = None
+    return out or [(cx0, cy0, cx1, cy1)]
+
+
+def _drop_empty_lines(out: list[Cell], cols: list[int], rows: list[int]) -> tuple[list[Cell], list[int], list[int]]:
+    """Bỏ cột (hàng) không có ô thật nào bắt đầu ở đó – khe hẹp giữa bảng con và kẻ ô ngoài, chỉ có ô gộp đi qua và
+    ô trống: gộp vào cột (hàng) bên trái (trên)."""
+    cols, rows = list(cols), list(rows)
+    for k in range(len(cols) - 2, 0, -1):
+        if not any(c.c == k for c in out):
+            cols.pop(k)
+            out = [Cell(c.r, c.c if c.c < k else c.c - 1, c.rs, c.cs - (1 if c.c < k < c.c + c.cs else 0), c.box)
+                   for c in out]
+    for k in range(len(rows) - 2, 0, -1):
+        if not any(c.r == k for c in out):
+            rows.pop(k)
+            out = [Cell(c.r if c.r < k else c.r - 1, c.c, c.rs - (1 if c.r < k < c.r + c.rs else 0), c.cs, c.box)
+                   for c in out]
+    return out, cols, rows
 
 
 def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
@@ -207,44 +339,100 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
     dpi = dpi or 300
     f = max(1, int(round(dpi / 100)))              # mặt nạ thu nhỏ f lần (~100 điểm/inch)
     w, h = (W + f - 1) // f, (H + f - 1) // f
-    black = gray.point(lambda v: 255 if v < 150 else 0)
     min_len = max(int(dpi * 0.3), 30)              # kẻ ngang: dài hơn nét ngang của mọi cỡ chữ thường dùng
     min_len_v = max(int(dpi * 0.25), 20)           # kẻ dọc: dài hơn nét đứng chữ in đậm cỡ lớn («T», «1»); nét chữ
     gap = max(int(dpi * 0.04), 2)                  # ~1/3 mm
+    long_len = max(int(dpi * GRAY_LEN), min_len)
     hmask = bytearray(w * h)                       # lẻ loi không chạm kẻ ngang thì không tạo thành ô
-    for y, a, b in _long_runs(black.tobytes(), W, H, min_len, gap):      # kẻ ngang
-        hmask[(y // f) * w + a // f:(y // f) * w + (b - 1) // f + 1] = b"\xff" * ((b - 1) // f - a // f + 1)
     vmask = bytearray(w * h)                       # kẻ dọc, lưu theo ảnh đã xoay (hàng = cột của trang)
-    for x, a, b in _long_runs(black.transpose(Image.Transpose.TRANSPOSE).tobytes(), H, W, min_len_v, gap):
-        vmask[(x // f) * h + a // f:(x // f) * h + (b - 1) // f + 1] = b"\xff" * ((b - 1) // f - a // f + 1)
+    alone_h = max(int(dpi * 0.4), min_len)         # đoạn ngang đứng riêng phải dài hơn: «STT» in đậm ~0,32 inch
+    thin = max(int(dpi * 0.02), 2)                 # ~0,5 mm
+    for level in (LINE_DARK, LINE_GRAY):
+        black = gray.point(lambda v: 255 if v < level else 0)
+        hd, vd = black.tobytes(), black.transpose(Image.Transpose.TRANSPOSE).tobytes()
+        g = gap if level == LINE_DARK else 2       # ngưỡng xám: kẻ mờ đã gần liền nét – khe rộng thì nét chữ nối kẻ
+        runs = [list(_long_runs(hd, W, H, min_len, g)), list(_long_runs(vd, H, W, min_len_v, g))]
+        if level == LINE_GRAY:                     # ngưỡng xám: chữ đậm dày đặc – chỉ nhận nét mảnh
+            runs = [list(_thin(hd, W, H, runs[0], thin)), list(_thin(vd, H, W, runs[1], thin))]
+        _mark([hmask, vmask], [(w, h), (h, w)], f, runs,
+              [long_len, long_len] if level == LINE_GRAY else [alone_h, min_len_v], gap // f + 1, level != LINE_GRAY)
     if not any(hmask) or not any(vmask):
         return []
     T = Image.Transpose.TRANSPOSE
     bridge, snap = max(int(dpi * 0.5 / f), 4), max(int(dpi * 0.1 / f), 3)
     hl = _bridge(Image.frombytes("L", (w, h), bytes(hmask)), bridge, max(int(dpi * 0.3 / f), 4))   # kẻ đứt quãng
-    vl = _bridge(Image.frombytes("L", (h, w), bytes(vmask)), bridge, max(int(dpi * 0.2 / f), 4))   # (nét chữ ngắn:
-    hl2 = _snap(hl, vl.transpose(T), snap)                                                         #  không nối)
-    vl = _snap(vl, hl.transpose(T), snap)          # đầu kẻ dừng sát kẻ vuông góc: kéo cho chạm (ô khép kín)
+    gt = gray.transpose(Image.Transpose.TRANSPOSE).tobytes()
+    gr = gray.tobytes()
+
+    def faint(xr, a, b):                           # chỗ hở kẻ dọc còn vết mực (kẻ mờ) – không phải khoảng trắng giữa
+        rows = range(a * f, min(b * f, H))         # hai bảng con có dòng chữ chạy ngang qua
+        cols = range(max(xr * f - 1, 0), min(xr * f + f + 1, W))
+        inked = sum(1 for y in rows if any(gt[x * H + y] < FAINT for x in cols))
+        return inked >= 0.6 * len(rows)
+
+    hb = hl.tobytes()
+
+    def gap_ok(xr, a, b):                          # nối kẻ dọc: chỗ hở còn vết mực, hoặc trắng hẳn (máy quét làm rơi
+        if faint(xr, a, b):                        # nét giữa một kẻ liền) – không nối khi có chữ chạy ngang qua, hay
+            return True                            # chỗ hở nằm giữa hai kẻ ngang (khe giữa hai khung xếp chồng)
+        for yy in (a, b - 1):
+            if any(0 <= y < h and 0 <= x < w and hb[y * w + x] for y in range(yy - 2, yy + 3)
+                   for x in range(xr - 2, xr + 3)):
+                return False
+        rows = range(a * f, min(b * f, H))
+        cols = range(max(xr * f - 1, 0), min(xr * f + f + 1, W))
+        return sum(1 for y in rows if any(gt[x * H + y] < LINE_DARK for x in cols)) <= 0.05 * len(rows)
+
+    def hfaint(yr, a, b):                          # như faint, cho kẻ ngang
+        cols = range(a * f, min(b * f, W))
+        rows = range(max(yr * f - 1, 0), min(yr * f + f + 1, H))
+        inked = sum(1 for x in cols if any(gr[y * W + x] < FAINT for y in rows))
+        return inked >= 0.6 * len(cols)
+    # kẻ dọc: tìm chỗ nối trên kẻ dày thêm (kẻ nghiêng lệch một hàng hai bên chỗ hở), chỉ thêm đoạn nối
+    v0 = Image.frombytes("L", (h, w), bytes(vmask))
+    tv = _thicken(v0)
+    vl = ImageChops.lighter(v0, ImageChops.subtract(_bridge(tv, bridge, max(int(dpi * 0.2 / f), 4), gap_ok), tv))
+    hl2 = _snap(hl, vl.transpose(T), snap, bridge, hfaint)
+    vl = _snap(vl, hl.transpose(T), snap, bridge, faint)   # đầu kẻ dừng sát kẻ vuông góc: kéo cho chạm (ô khép kín)
     lines = ImageChops.lighter(hl2, vl.transpose(T))
     closed = lines.filter(ImageFilter.MaxFilter(5)).tobytes()           # nối chỗ kẻ đứt, góc hở
     tol = max(3.0, dpi * 0.08 / f)                                      # ~2 mm
     tables: list[Table] = []
+    groups = []
     for (bx0, by0, bx1, by1, _n) in _components(closed, w, (0, 0, w, h), on=True):
         if bx1 - bx0 < dpi * 0.8 / f or by1 - by0 < dpi * 0.25 / f:
             continue
         cells = []
-        for (cx0, cy0, cx1, cy1, area) in _components(closed, w, (bx0, by0, bx1, by1), on=False):
+        for (cx0, cy0, cx1, cy1, area, prof) in _components(closed, w, (bx0, by0, bx1, by1), on=False, profile=True):
             if cx0 == bx0 or cy0 == by0 or cx1 == bx1 or cy1 == by1:      # chạm mép cụm: ngoài bảng
                 continue
             if cx1 - cx0 < 3 or cy1 - cy0 < 3:
                 continue
-            cells.append((cx0, cy0, cx1, cy1))
-        if len(cells) < 2:
+            cells.append((cx0, cy0, cx1, cy1, area, prof))
+        groups.append(((bx0, by0, bx1, by1), cells))
+    nested = set()                                  # bảng con nằm trọn trong ô bảng ngoài (không chạm kẻ ngoài):
+    for i, (bi, ci) in enumerate(groups):           # ghép ô vào bảng ngoài – cột bảng con thành cột gộp của bảng
+        for j, (bj, cj) in enumerate(groups):
+            if i != j and j not in nested and len(cj) >= 2 and len(ci) >= 2 and \
+                    bj[0] < bi[0] and bj[1] < bi[1] and bi[2] < bj[2] and bi[3] < bj[3]:
+                cj.extend(ci)
+                nested.add(i)
+                break
+    for i, ((bx0, by0, bx1, by1), raw) in enumerate(groups):
+        if i in nested or len(raw) < 2:
             continue
-        if any((c[3] - c[1]) * f > 0.5 * H for c in cells):             # khung viền cả trang, không phải bảng
-            continue
-        colg = _cluster([v for c in cells for v in (c[0], c[2])], tol)
-        rowg = _cluster([v for c in cells for v in (c[1], c[3])], tol)
+        cells = []
+        for c in raw:                               # ô bao quanh bảng con: tách dải
+            if any(d is not c and c[0] <= d[0] and d[2] <= c[2] and c[1] <= d[1] and d[3] <= c[3] for d in raw):
+                cells.extend(_bands(*c))
+            else:
+                cells.append(c[:4])
+        if len(cells) <= 2 and any((c[3] - c[1]) * f > 0.5 * H for c in cells):   # khung viền cả trang, không phải bảng
+            continue                                       # (bảng thật cả trang có nhiều ô: ô «Nội dung» cao vẫn giữ)
+        colg = _split_groups(_cluster([v for c in cells for v in (c[0], c[2])], tol),
+                             [(c[0], c[2]) for c in cells if c[2] - c[0] > tol])       # khe hẹp cạnh bảng con: bỏ qua
+        rowg = _split_groups(_cluster([v for c in cells for v in (c[1], c[3])], tol),
+                             [(c[1], c[3]) for c in cells if c[3] - c[1] > tol])
         if len(colg) < 2 or len(rowg) < 2:
             continue
         ncols, nrows = len(colg) - 1, len(rowg) - 1
@@ -273,6 +461,13 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
             out.append(Cell(r0, c0, r1 - r0, c1 - c0, (cx0 * f, cy0 * f, cx1 * f, cy1 * f)))
         if sum(map(sum, taken)) < 0.7 * nrows * ncols:  # lưới phần lớn không khớp ô thật: kẻ quá mờ / quá dày
             continue
+        out, cols, rows = _drop_empty_lines(out, cols, rows)
+        nrows, ncols = len(rows) - 1, len(cols) - 1
+        taken = [[False] * ncols for _ in range(nrows)]
+        for c in out:
+            for r in range(c.r, c.r + c.rs):
+                for k in range(c.c, c.c + c.cs):
+                    taken[r][k] = True
         for r in range(nrows):                         # ô không nhận ra (kẻ đứt quá nhiều): ô trống
             for c in range(ncols):
                 if not taken[r][c]:
@@ -416,15 +611,19 @@ def assign(tables: list[Table], words: list[tuple]) -> dict:
 
 
 def cell_texts(tables: list[Table], words: list[tuple], owner: dict) -> tuple[list[dict], list[dict]]:
-    """(chữ của từng ô, số dòng chỉ toàn số của từng ô) – theo id(ô). Chữ rác do đường kẻ sinh ra bị bỏ."""
+    """(chữ của từng ô, số dòng chỉ toàn số của từng ô) – theo id(ô). Chữ rác do đường kẻ sinh ra bị bỏ, cả «từ» 1-2
+    ký tự thấp chưa tới nửa chiều cao chữ thường (dấu thanh đọc thành chữ)."""
     texts = [dict() for _ in tables]
     numeric = [dict() for _ in tables]
     groups: dict = {}
     for i, (ti, cell) in owner.items():
         groups.setdefault((ti, id(cell)), (cell, []))[1].append(words[i])
+    hs = sorted(w[3] - w[1] for w in words)
+    small = 0.5 * hs[len(hs) // 2] if hs else 0     # dấu thanh của dòng chữ đậm Tesseract đọc thành «Á», «2», «1»
     for (ti, _), (cell, ws) in groups.items():
         x0, y0, x1, y1 = cell.box
         ws = [w for w in ws if not (_LINE_JUNK.match(w[4]) and not (x0 <= (w[0] + w[2]) / 2 <= x1))]
+        ws = [w for w in ws if not (len(w[4]) <= 2 and any(ch.isalnum() for ch in w[4]) and w[3] - w[1] < small)]
         lines: dict = {}
         for w in ws:
             lines.setdefault(w[5], []).append(w)

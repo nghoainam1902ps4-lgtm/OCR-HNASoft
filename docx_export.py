@@ -131,23 +131,41 @@ def _table_text_width_mm(doc) -> float:
         return 165.0
 
 
-def _fit_widths(mm: list[float], limit: float, least: float = 10.0) -> list[float]:
-    """Độ rộng cột (mm): mỗi cột ít nhất least; bảng rộng hơn limit thì co phần vượt least của các cột."""
-    mm = [max(v, least) for v in mm]
+def _fit_widths(mm: list[float], limit: float, least=10.0) -> list[float]:
+    """Độ rộng cột (mm): mỗi cột ít nhất least (một số, hay danh sách theo từng cột); bảng rộng hơn limit thì co phần
+    vượt least của các cột."""
+    leasts = least if isinstance(least, list) else [least] * len(mm)
+    mm = [max(v, lo) for v, lo in zip(mm, leasts)]
     total = sum(mm)
     if total <= limit:
         return mm
-    extra = sum(v - least for v in mm)
+    extra = sum(v - lo for v, lo in zip(mm, leasts))
     if extra > total - limit:
         k = 1 - (total - limit) / extra
-        return [least + (v - least) * k for v in mm]
+        return [lo + (v - lo) * k for v, lo in zip(mm, leasts)]
     return [v * limit / total for v in mm]
+
+
+def _least_widths(rows: list[list[str]], font_pt: float) -> list[float]:
+    """Độ rộng tối thiểu từng cột (mm): từ dài nhất trong các ô một cột (chữ cỡ font_pt, ~0,65 em một ký tự, cộng lề
+    ô ~4,2 mm) – «STT» in đậm không bị ngắt «ST / T»; trong khoảng 10-15 mm (mã dài thì cứ xuống dòng như cũ)."""
+    out = []
+    for k in range(len(rows[0])):
+        longest = 0
+        for r in rows:
+            c = r[k]
+            if c in (MERGE_LEFT, MERGE_UP) or (k + 1 < len(r) and r[k + 1] == MERGE_LEFT):
+                continue
+            words = re.split(r"\s+|<br>", re.sub(r"[*_]", "", c))
+            longest = max([longest] + [len(w) for w in words])
+        out.append(min(15.0, max(10.0, longest * 0.65 * font_pt * 0.3528 + 4.2)))
+    return out
 
 
 def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt: Optional[float] = None):
     """Bảng markdown -> bảng Word. Dòng phân cách sau hàng đầu: hàng đầu là tiêu đề (in đậm); dòng phân cách đứng
     TRƯỚC hàng đầu: chỉ mang độ rộng cột. Số gạch của dòng phân cách = độ rộng cột / 2 mm khi có từ 4 gạch trở
-    lên ở cột nào đó (bảng dựng từ ảnh; mỗi cột ít nhất 10 mm rồi co cả bảng cho vừa khổ giấy, chữ trong bảng cỡ 12
+    lên ở cột nào đó (bảng dựng từ ảnh; mỗi cột ít nhất 10-15 mm theo từ dài nhất rồi co cả bảng cho vừa khổ giấy, chữ trong bảng cỡ 12
     hoặc font_pt); ô "<<" / "^^" gộp vào ô bên trái / phía trên."""
     has_header = len(lines) > 1 and _is_table_sep(lines[1])
     seps = [l for l in lines[:2] if _is_table_sep(l)]
@@ -164,7 +182,8 @@ def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt
     dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
     from_image = len(dashes) == n_cols and max(dashes) >= 4
     if from_image:
-        mm = _fit_widths([d * 2.0 for d in dashes], widths_mm or _table_text_width_mm(doc))
+        mm = _fit_widths([d * 2.0 for d in dashes], widths_mm or _table_text_width_mm(doc),
+                         _least_widths(rows, font_pt or 12))
         table.autofit = False
         for col, w in zip(table.columns, mm):
             col.width = Mm(w)

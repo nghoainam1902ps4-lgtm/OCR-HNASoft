@@ -119,7 +119,7 @@ namespace OcrTiengViet
             }
         }
 
-        static byte[] Bridge(byte[] src, int w, int h, int gap, int seg)
+        static byte[] Bridge(byte[] src, int w, int h, int gap, int seg, Func<int, int, int, bool> ok = null)
         {
             var d = (byte[])src.Clone();
             for (int y = 0; y < h; y++)
@@ -131,7 +131,7 @@ namespace OcrTiengViet
                     int a = x;
                     while (x < w && src[o + x] != 0) x++;
                     if (x - a < seg) continue;
-                    if (prevEnd >= 0 && a - prevEnd > 0 && a - prevEnd <= gap)
+                    if (prevEnd >= 0 && a - prevEnd > 0 && a - prevEnd <= gap && (ok == null || ok(y, prevEnd, a)))
                         for (int k = prevEnd; k < a; k++) d[o + k] = 255;
                     prevEnd = x;
                 }
@@ -139,9 +139,12 @@ namespace OcrTiengViet
             return d;
         }
 
-        static byte[] Snap(byte[] src, byte[] other, int w, int h, int dd)
+        static byte[] Snap(byte[] src, byte[] other, int w, int h, int dd, int far = 0, Func<int, int, int, bool> ok = null)
         {
             var d = (byte[])src.Clone();
+            // như _snap: thử trong dd; không tới thì thử xa tới far nếu ok(hàng, đầu, cuối) – chỗ hở còn vết mực
+            var tries = new List<KeyValuePair<int, Func<int, int, int, bool>>> { new KeyValuePair<int, Func<int, int, int, bool>>(dd, null) };
+            if (far > dd && ok != null) tries.Add(new KeyValuePair<int, Func<int, int, int, bool>>(far, ok));
             for (int y = 0; y < h; y++)
             {
                 int o = y * w, x = 0;
@@ -159,27 +162,56 @@ namespace OcrTiengViet
                 {
                     int a = r[0], b = r[1];
                     if (b - a < 2 * dd) continue;
-                    foreach (int yy in new[] { y, y - 1, y + 1 })
-                    {
-                        if (yy < 0 || yy >= h) continue;
-                        int end = Math.Min(b + dd, w), k = -1;
-                        for (int t = b; t < end; t++) if (other[yy * w + t] != 0) { k = t - b; break; }
-                        if (k > 0) { for (int t = 0; t <= k; t++) d[o + b + t] = 255; break; }
-                    }
-                    foreach (int yy in new[] { y, y - 1, y + 1 })
-                    {
-                        if (yy < 0 || yy >= h) continue;
-                        int st = Math.Max(a - dd, 0), len = a - st, k = -1;
-                        for (int t = a - 1; t >= st; t--) if (other[yy * w + t] != 0) { k = t - st; break; }
-                        if (k >= 0 && k < len - 1) { for (int t = st + k; t < a; t++) d[o + t] = 255; break; }
-                    }
+                    bool done = false;
+                    foreach (var tr in tries)
+                        foreach (int yy in new[] { y, y - 1, y + 1 })
+                        {
+                            if (done || yy < 0 || yy >= h) continue;
+                            int end = Math.Min(b + tr.Key, w), k = -1;
+                            for (int t = b; t < end; t++) if (other[yy * w + t] != 0) { k = t - b; break; }
+                            if (k > 0 && (tr.Value == null || tr.Value(y, b, b + k))) { for (int t = 0; t <= k; t++) d[o + b + t] = 255; done = true; }
+                        }
+                    done = false;
+                    foreach (var tr in tries)
+                        foreach (int yy in new[] { y, y - 1, y + 1 })
+                        {
+                            if (done || yy < 0 || yy >= h) continue;
+                            int st = Math.Max(a - tr.Key, 0), len = a - st, k = -1;
+                            for (int t = a - 1; t >= st; t--) if (other[yy * w + t] != 0) { k = t - st; break; }
+                            if (k >= 0 && k < len - 1 && (tr.Value == null || tr.Value(y, st + k + 1, a)))
+                            {
+                                for (int t = st + k; t < a; t++) d[o + t] = 255;
+                                done = true;
+                            }
+                        }
                 }
             }
             return d;
         }
 
+        /// <summary>Như _thicken: mặt nạ kẻ (theo hàng, w×h) dày thêm một hàng mỗi bên.</summary>
+        static byte[] Thicken(byte[] src, int w, int h)
+        {
+            var d = (byte[])src.Clone();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (y + 1 < h && src[(y + 1) * w + x] > d[y * w + x]) d[y * w + x] = src[(y + 1) * w + x];
+                    if (y > 0 && src[(y - 1) * w + x] > d[y * w + x]) d[y * w + x] = src[(y - 1) * w + x];
+                }
+            return d;
+        }
+
         /// <summary>Thành phần liên thông 4 hướng của điểm bật (on) / tắt trong vùng; [trái, trên, phải, dưới, số điểm].</summary>
         static List<int[]> Components(byte[] mask, int w, int bx0, int by0, int bx1, int by1, bool on)
+        {
+            List<Dictionary<int, int>> unused;
+            return Components(mask, w, bx0, by0, bx1, by1, on, false, out unused);
+        }
+
+        /// <summary>Như trên; profile: thêm cho mỗi thành phần {hàng: đoạn dài nhất}.</summary>
+        static List<int[]> Components(byte[] mask, int w, int bx0, int by0, int bx1, int by1, bool on, bool profile,
+            out List<Dictionary<int, int>> profiles)
         {
             var parent = new List<int>();
             var runs = new List<int[]>();
@@ -210,14 +242,22 @@ namespace OcrTiengViet
                 prev = cur;
             }
             var comps = new Dictionary<int, int[]>();
+            var profs = new Dictionary<int, Dictionary<int, int>>();
             var order = new List<int>();
             for (int i = 0; i < runs.Count; i++)
             {
                 int r = find(i), y = runs[i][0], a = runs[i][1], b = runs[i][2];
                 int[] c;
-                if (!comps.TryGetValue(r, out c)) { comps[r] = new[] { a, y, b, y + 1, b - a }; order.Add(r); }
+                if (!comps.TryGetValue(r, out c)) { comps[r] = new[] { a, y, b, y + 1, b - a }; order.Add(r); profs[r] = new Dictionary<int, int>(); }
                 else { c[0] = Math.Min(c[0], a); c[1] = Math.Min(c[1], y); c[2] = Math.Max(c[2], b); c[3] = Math.Max(c[3], y + 1); c[4] += b - a; }
+                if (profile)
+                {
+                    int old;
+                    profs[r].TryGetValue(y, out old);
+                    profs[r][y] = Math.Max(old, b - a);
+                }
             }
+            profiles = order.Select(r => profs[r]).ToList();
             return order.Select(r => comps[r]).ToList();
         }
 
@@ -244,57 +284,278 @@ namespace OcrTiengViet
             return best;
         }
 
+        /// <summary>Chỉ giữ đoạn mảnh (như _thin): hai hàng cách t điểm ảnh trên và dưới đều trắng quá nửa – dòng chữ in
+        /// đậm (đoạn chạy giữa thân chữ) thì không.</summary>
+        static List<int[]> Thin(byte[] data, int w, int h, List<int[]> runs, int t)
+        {
+            var o = new List<int[]>();
+            foreach (var r in runs)
+            {
+                int y = r[0], a = r[1], b = r[2];
+                if (y - t < 0 || y + t >= h) continue;
+                int up = 0, down = 0;
+                for (int x = a; x < b; x++)
+                {
+                    if (data[(y - t) * w + x] == 255) up++;
+                    if (data[(y + t) * w + x] == 255) down++;
+                }
+                if (up < 0.5 * (b - a) && down < 0.5 * (b - a)) o.Add(r);
+            }
+            return o;
+        }
+
+        /// <summary>Như _touch: đoạn (hàng r, x0..x1 của mặt nạ w×h) nối liền kẻ cùng chiều (hàng kề, đầu cách không quá
+        /// reach) hoặc (other khác null) cả hai đầu chạm kẻ vuông góc – other theo ảnh xoay: other[x * ow + y].</summary>
+        static bool Touch(byte[] mask, int w, int h, int r, int x0, int x1, byte[] other, int ow, int reach)
+        {
+            int lo = Math.Max(x0 - reach, 0), hi = Math.Min(x1 + reach, w);
+            for (int rr = r - 1; rr <= r + 1; rr++)
+            {
+                if (rr < 0 || rr >= h) continue;
+                for (int x = lo; x < hi; x++) if (mask[rr * w + x] != 0) return true;
+            }
+            if (other == null) return false;
+            int ya = Math.Max(r - 1, 0), yb = Math.Min(r + 2, ow);
+            Func<int, int, bool> hit = (xa, xb) =>
+            {
+                for (int x = Math.Max(xa, 0); x < Math.Min(xb, w); x++)
+                    for (int y = ya; y < yb; y++) if (other[x * ow + y] != 0) return true;
+                return false;
+            };
+            return hit(x0 - 2, x0 + 2) && hit(x1 - 2, x1 + 2);
+        }
+
+        /// <summary>Ghi các đoạn kẻ (như _mark) vào hai mặt nạ thu nhỏ f lần: masks[0] kẻ ngang (w×h), masks[1] kẻ dọc theo
+        /// ảnh xoay (h×w). Đoạn ngắn hơn alones[k] chỉ ghi khi nối liền kẻ đã có (Touch; perp: cả hai đầu chạm kẻ vuông góc).</summary>
+        static void Mark(byte[][] masks, int[][] dims, int f, List<int[]>[] runs, int[] alones, int reach, bool perp)
+        {
+            var pending = new List<int[]>();
+            for (int k = 0; k < 2; k++)
+            {
+                int mw = dims[k][0];
+                foreach (var r in runs[k])
+                {
+                    int row = r[0] / f, x0 = r[1] / f, x1 = (r[2] - 1) / f + 1;
+                    if (r[2] - r[1] >= alones[k]) { for (int x = x0; x < x1; x++) masks[k][row * mw + x] = 255; }
+                    else pending.Add(new[] { k, row, x0, x1 });
+                }
+            }
+            while (pending.Count > 0)
+            {
+                var rest = new List<int[]>();
+                foreach (var p in pending)
+                {
+                    int k = p[0], row = p[1], x0 = p[2], x1 = p[3], o = 1 - k, mw = dims[k][0], mh = dims[k][1];
+                    if (Touch(masks[k], mw, mh, row, x0, x1, perp ? masks[o] : null, dims[o][0], reach))
+                        for (int x = x0; x < x1; x++) masks[k][row * mw + x] = 255;
+                    else rest.Add(p);
+                }
+                if (rest.Count == pending.Count) break;
+                pending = rest;
+            }
+        }
+
+        /// <summary>Như _drop_empty_lines: bỏ cột (hàng) không có ô thật nào bắt đầu ở đó – khe hẹp giữa bảng con và kẻ
+        /// ô ngoài, chỉ có ô gộp đi qua và ô trống: gộp vào cột (hàng) bên trái (trên).</summary>
+        static void DropEmptyLines(List<BangCell> cells, List<int> cols, List<int> rows)
+        {
+            for (int k = cols.Count - 2; k > 0; k--)
+            {
+                if (cells.Any(c => c.C == k)) continue;
+                cols.RemoveAt(k);
+                foreach (var c in cells)
+                {
+                    if (c.C < k && k < c.C + c.Cs) c.Cs--;
+                    else if (c.C > k) c.C--;
+                }
+            }
+            for (int k = rows.Count - 2; k > 0; k--)
+            {
+                if (cells.Any(c => c.R == k)) continue;
+                rows.RemoveAt(k);
+                foreach (var c in cells)
+                {
+                    if (c.R < k && k < c.R + c.Rs) c.Rs--;
+                    else if (c.R > k) c.R--;
+                }
+            }
+        }
+
+        /// <summary>Như _split_groups: nhóm chứa cả đầu lẫn cuối của cùng một ô thì tách ở khe lớn nhất trong nhóm.</summary>
+        static List<List<double>> SplitGroups(List<List<double>> groups, List<double[]> spans)
+        {
+            var o = new List<List<double>>();
+            var todo = new List<List<double>>(groups);
+            while (todo.Count > 0)
+            {
+                var g = todo[0];
+                todo.RemoveAt(0);
+                if (g.Count > 1 && spans.Any(s => g[0] <= s[0] && s[1] <= g[g.Count - 1]))
+                {
+                    int k = 1;
+                    for (int i = 2; i < g.Count; i++) if (g[i] - g[i - 1] > g[k] - g[k - 1]) k = i;
+                    todo.InsertRange(0, new[] { g.GetRange(0, k), g.GetRange(k, g.Count - k) });
+                }
+                else o.Add(g);
+            }
+            return o;
+        }
+
+        /// <summary>Ô có bảng con nằm trong (như _bands): tách thành các dải hàng trắng liền một đoạn chạy hết bề ngang ô.</summary>
+        static IEnumerable<int[]> Bands(int[] c, Dictionary<int, int> prof)
+        {
+            int cx0 = c[0], cy0 = c[1], cx1 = c[2], cy1 = c[3];
+            if (c[4] >= 0.9 * (cx1 - cx0) * (cy1 - cy0)) return new[] { new[] { cx0, cy0, cx1, cy1 } };
+            double full = 0.8 * (cx1 - cx0);
+            var o = new List<int[]>();
+            int start = -1;
+            for (int y = cy0; y <= cy1; y++)
+            {
+                int run;
+                if (y < cy1 && prof.TryGetValue(y, out run) && run >= full) { if (start < 0) start = y; }
+                else if (start >= 0)
+                {
+                    if (y - start >= 3) o.Add(new[] { cx0, start, cx1, y });
+                    start = -1;
+                }
+            }
+            if (o.Count == 0) o.Add(new[] { cx0, cy0, cx1, cy1 });
+            return o;
+        }
+
         // ------------------------------------------------------------------------------------------------
         // Tìm bảng
         // ------------------------------------------------------------------------------------------------
+        /// <summary>Điểm ảnh tối hơn mức này là nét kẻ; kẻ mảnh in xám / quét nhạt: thêm lượt LineGray – chỉ nét mảnh, gần
+        /// liền, dài từ GrayLen inch (ở ngưỡng này nét chữ đậm «STT» liền thành đoạn ngắn như kẻ) hoặc nối liền kẻ đã có.</summary>
+        const int LineDark = 150, LineGray = 210, Faint = 230;
+        const double GrayLen = 0.6;
+
         public static List<BangTable> Detect(GrayImage gray, double dpi)
         {
             int W = gray.Width, H = gray.Height;
             if (dpi <= 0) dpi = 300;
             int f = Math.Max(1, (int)Math.Round(dpi / 100));
             int w = (W + f - 1) / f, h = (H + f - 1) / f;
-            var black = new byte[W * H];
-            for (int i = 0; i < black.Length; i++) black[i] = gray.Data[i] < 150 ? (byte)255 : (byte)0;
             int minLen = Math.Max((int)(dpi * 0.3), 30), minLenV = Math.Max((int)(dpi * 0.25), 20), gap = Math.Max((int)(dpi * 0.04), 2);
+            int longLen = Math.Max((int)(dpi * GrayLen), minLen), aloneH = Math.Max((int)(dpi * 0.4), minLen);
+            int thin = Math.Max((int)(dpi * 0.02), 2);
             var hmask = new byte[w * h];
-            foreach (var r in LongRuns(black, W, H, minLen, gap))
-            {
-                int y = r[0] / f, a = r[1] / f, b = (r[2] - 1) / f;
-                for (int x = a; x <= b; x++) hmask[y * w + x] = 255;
-            }
             var vmask = new byte[w * h];                       // theo ảnh đã xoay: hàng = cột của trang (h điểm mỗi hàng)
-            foreach (var r in LongRuns(Transpose(black, W, H), H, W, minLenV, gap))
+            var black = new byte[W * H];
+            foreach (int level in new[] { LineDark, LineGray })
             {
-                int x = r[0] / f, a = r[1] / f, b = (r[2] - 1) / f;
-                for (int y = a; y <= b; y++) vmask[x * h + y] = 255;
+                for (int i = 0; i < black.Length; i++) black[i] = gray.Data[i] < level ? (byte)255 : (byte)0;
+                var vd = Transpose(black, W, H);
+                int g = level == LineDark ? gap : 2;
+                var runs = new[] { LongRuns(black, W, H, minLen, g).ToList(), LongRuns(vd, H, W, minLenV, g).ToList() };
+                if (level == LineGray) runs = new[] { Thin(black, W, H, runs[0], thin), Thin(vd, H, W, runs[1], thin) };
+                Mark(new[] { hmask, vmask }, new[] { new[] { w, h }, new[] { h, w } }, f, runs,
+                    level == LineGray ? new[] { longLen, longLen } : new[] { aloneH, minLenV }, gap / f + 1, level != LineGray);
             }
             if (!hmask.Any(v => v != 0) || !vmask.Any(v => v != 0)) return new List<BangTable>();
             int bridge = Math.Max((int)(dpi * 0.5 / f), 4), snap = Math.Max((int)(dpi * 0.1 / f), 3);
             var hl = Bridge(hmask, w, h, bridge, Math.Max((int)(dpi * 0.3 / f), 4));
-            var vl = Bridge(vmask, h, w, bridge, Math.Max((int)(dpi * 0.2 / f), 4));
-            var hl2 = Snap(hl, Transpose(vl, h, w), w, h, snap);
-            vl = Snap(vl, Transpose(hl, w, h), h, w, snap);
+            // chỗ hở kẻ dọc còn vết mực (kẻ mờ) – không phải khoảng trắng giữa hai bảng con có dòng chữ chạy ngang qua
+            Func<int, int, int, bool> faint = (xr, a, b) =>
+            {
+                int y0 = a * f, y1 = Math.Min(b * f, H), x0 = Math.Max(xr * f - 1, 0), x1 = Math.Min(xr * f + f + 1, W), inked = 0;
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++) if (gray.Data[y * W + x] < Faint) { inked++; break; }
+                return inked >= 0.6 * Math.Max(y1 - y0, 0);
+            };
+            // nối kẻ dọc: chỗ hở còn vết mực, hoặc trắng hẳn (máy quét làm rơi nét) – chỉ không nối khi có chữ chạy ngang qua
+            Func<int, int, int, bool> gapOk = (xr, a, b) =>
+            {
+                if (faint(xr, a, b)) return true;
+                foreach (int yy in new[] { a, b - 1 })                  // chỗ hở giữa hai kẻ ngang: khe giữa hai khung
+                    for (int y = yy - 2; y < yy + 3; y++)
+                        for (int x = xr - 2; x < xr + 3; x++)
+                            if (y >= 0 && y < h && x >= 0 && x < w && hl[y * w + x] != 0) return false;
+                int y0 = a * f, y1 = Math.Min(b * f, H), x0 = Math.Max(xr * f - 1, 0), x1 = Math.Min(xr * f + f + 1, W), dark = 0;
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++) if (gray.Data[y * W + x] < LineDark) { dark++; break; }
+                return dark <= 0.05 * Math.Max(y1 - y0, 0);
+            };
+            Func<int, int, int, bool> hfaint = (yr, a, b) =>           // như faint, cho kẻ ngang
+            {
+                int x0 = a * f, x1 = Math.Min(b * f, W), y0 = Math.Max(yr * f - 1, 0), y1 = Math.Min(yr * f + f + 1, H), inked = 0;
+                for (int x = x0; x < x1; x++)
+                    for (int y = y0; y < y1; y++) if (gray.Data[y * W + x] < Faint) { inked++; break; }
+                return inked >= 0.6 * Math.Max(x1 - x0, 0);
+            };
+            // kẻ dọc: tìm chỗ nối trên kẻ dày thêm (kẻ nghiêng lệch một hàng hai bên chỗ hở), chỉ thêm đoạn nối
+            var tv = Thicken(vmask, h, w);
+            var bv = Bridge(tv, h, w, bridge, Math.Max((int)(dpi * 0.2 / f), 4), gapOk);
+            var vl = (byte[])vmask.Clone();
+            for (int i = 0; i < vl.Length; i++) if (bv[i] > tv[i] && bv[i] - tv[i] > vl[i]) vl[i] = (byte)(bv[i] - tv[i]);
+            var hl2 = Snap(hl, Transpose(vl, h, w), w, h, snap, bridge, hfaint);
+            vl = Snap(vl, Transpose(hl, w, h), h, w, snap, bridge, faint);
             var vlN = Transpose(vl, h, w);
             var lines = new byte[w * h];
             for (int i = 0; i < lines.Length; i++) lines[i] = Math.Max(hl2[i], vlN[i]);
             var closed = MaxFilter(lines, w, h, 5);
             double tol = Math.Max(3.0, dpi * 0.08 / f);
             var tables = new List<BangTable>();
+            // mỗi cụm kẻ: khung + các ô thô (trái, trên, phải, dưới, số điểm) kèm {hàng: đoạn trắng dài nhất}
+            var groups = new List<Tuple<int[], List<int[]>, List<Dictionary<int, int>>>>();
             foreach (var comp in Components(closed, w, 0, 0, w, h, true))
             {
                 int bx0 = comp[0], by0 = comp[1], bx1 = comp[2], by1 = comp[3];
                 if (bx1 - bx0 < dpi * 0.8 / f || by1 - by0 < dpi * 0.25 / f) continue;
-                var cells = new List<int[]>();
-                foreach (var c in Components(closed, w, bx0, by0, bx1, by1, false))
+                var raw = new List<int[]>();
+                var rawProf = new List<Dictionary<int, int>>();
+                List<Dictionary<int, int>> profs;
+                var cs = Components(closed, w, bx0, by0, bx1, by1, false, true, out profs);
+                for (int ci = 0; ci < cs.Count; ci++)
                 {
+                    var c = cs[ci];
                     if (c[0] == bx0 || c[1] == by0 || c[2] == bx1 || c[3] == by1) continue;
                     if (c[2] - c[0] < 3 || c[3] - c[1] < 3) continue;
-                    cells.Add(new[] { c[0], c[1], c[2], c[3] });
+                    raw.Add(c);
+                    rawProf.Add(profs[ci]);
                 }
-                if (cells.Count < 2) continue;
-                if (cells.Any(c => (c[3] - c[1]) * f > 0.5 * H)) continue;
-                var colg = Cluster(cells.SelectMany(c => new double[] { c[0], c[2] }), tol);
-                var rowg = Cluster(cells.SelectMany(c => new double[] { c[1], c[3] }), tol);
+                groups.Add(Tuple.Create(comp, raw, rawProf));
+            }
+            var nested = new HashSet<int>();                   // bảng con nằm trọn trong ô bảng ngoài: ghép ô vào bảng ngoài
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var bi = groups[i].Item1;
+                for (int j = 0; j < groups.Count; j++)
+                {
+                    var bj = groups[j].Item1;
+                    if (i != j && !nested.Contains(j) && groups[j].Item2.Count >= 2 && groups[i].Item2.Count >= 2 &&
+                        bj[0] < bi[0] && bj[1] < bi[1] && bi[2] < bj[2] && bi[3] < bj[3])
+                    {
+                        groups[j].Item2.AddRange(groups[i].Item2);
+                        groups[j].Item3.AddRange(groups[i].Item3);
+                        nested.Add(i);
+                        break;
+                    }
+                }
+            }
+            for (int gi = 0; gi < groups.Count; gi++)
+            {
+                var raw = groups[gi].Item2;
+                if (nested.Contains(gi) || raw.Count < 2) continue;
+                var cells = new List<int[]>();
+                for (int a = 0; a < raw.Count; a++)            // ô bao quanh bảng con: tách dải
+                {
+                    var c = raw[a];
+                    bool wraps = false;
+                    for (int b = 0; b < raw.Count && !wraps; b++)
+                    {
+                        var d = raw[b];
+                        wraps = b != a && c[0] <= d[0] && d[2] <= c[2] && c[1] <= d[1] && d[3] <= c[3];
+                    }
+                    if (wraps) cells.AddRange(Bands(c, groups[gi].Item3[a]));
+                    else cells.Add(new[] { c[0], c[1], c[2], c[3] });
+                }
+                if (cells.Count <= 2 && cells.Any(c => (c[3] - c[1]) * f > 0.5 * H)) continue;
+                var colg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c[0], c[2] }), tol),
+                    cells.Where(c => c[2] - c[0] > tol).Select(c => new double[] { c[0], c[2] }).ToList());
+                var rowg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c[1], c[3] }), tol),
+                    cells.Where(c => c[3] - c[1] > tol).Select(c => new double[] { c[1], c[3] }).ToList());
                 if (colg.Count < 2 || rowg.Count < 2) continue;
                 int ncols = colg.Count - 1, nrows = rowg.Count - 1;
                 if (ncols < 2) continue;
@@ -318,6 +579,11 @@ namespace OcrTiengViet
                 int covered = 0;
                 foreach (bool t in taken) if (t) covered++;
                 if (covered < 0.7 * nrows * ncols) continue;
+                DropEmptyLines(outCells, cols, rows);
+                nrows = rows.Count - 1; ncols = cols.Count - 1;
+                taken = new bool[nrows, ncols];
+                foreach (var c in outCells)
+                    for (int r = c.R; r < c.R + c.Rs; r++) for (int k = c.C; k < c.C + c.Cs; k++) taken[r, k] = true;
                 for (int r = 0; r < nrows; r++)
                     for (int k = 0; k < ncols; k++)
                         if (!taken[r, k]) outCells.Add(new BangCell { R = r, C = k, Rs = 1, Cs = 1, X0 = cols[k], Y0 = rows[r], X1 = cols[k + 1], Y1 = rows[r + 1] });
@@ -455,10 +721,13 @@ namespace OcrTiengViet
                 if (!groups.TryGetValue(kv.Value, out l)) { groups[kv.Value] = l = new List<TsvWord>(); groupOrder.Add(kv); }
                 l.Add(words[i]);
             }
+            var hs = words.Select(w => w.Bottom - w.Top).OrderBy(v => v).ToList();
+            double small = hs.Count > 0 ? 0.5 * hs[hs.Count / 2] : 0;   // dấu thanh của dòng chữ đậm đọc thành «Á», «2», «1»
             foreach (var kv in groupOrder)
             {
                 var cell = kv.Value;
-                var ws = groups[cell].Where(w => !(LineJunk.IsMatch(w.Text) && !(cell.X0 <= (w.Left + w.Right) / 2.0 && (w.Left + w.Right) / 2.0 <= cell.X1))).ToList();
+                var ws = groups[cell].Where(w => !(LineJunk.IsMatch(w.Text) && !(cell.X0 <= (w.Left + w.Right) / 2.0 && (w.Left + w.Right) / 2.0 <= cell.X1)))
+                    .Where(w => !(w.Text.Length <= 2 && w.Text.Any(char.IsLetterOrDigit) && w.Bottom - w.Top < small)).ToList();
                 var lines = new Dictionary<string, List<TsvWord>>();
                 var lineOrder = new List<string>();
                 foreach (var wd in ws)
