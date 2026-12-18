@@ -37,7 +37,13 @@ namespace OcrTiengViet
         }
     }
 
-    public class DocCell { public double? WidthMm; public List<object> Blocks = new List<object>(); }
+    public class DocCell
+    {
+        public double? WidthMm;
+        public List<object> Blocks = new List<object>();
+        public int GridSpan = 1;                     // gộp cột: ô chiếm bao nhiêu cột lưới (các ô bị gộp không có trong hàng)
+        public string VMerge;                        // gộp hàng: "restart" (ô đầu) | "continue" (ô bên dưới) | null
+    }
 
     public class DocTable
     {
@@ -162,7 +168,7 @@ namespace OcrTiengViet
 
         string TableXml(DocTable t, Dictionary<DocSection, string[]> headerIds)
         {
-            int cols = t.Rows.Count == 0 ? 0 : t.Rows.Max(r => r.Count);
+            int cols = t.WidthsMm != null ? t.WidthsMm.Length : t.Rows.Count == 0 ? 0 : t.Rows.Max(r => r.Sum(x => Math.Max(1, x.GridSpan)));
             var sb = new StringBuilder("<w:tbl><w:tblPr>");
             if (t.Grid) sb.Append("<w:tblStyle w:val=\"TableGrid\"/>");
             if (t.WidthsMm != null) sb.AppendFormat("<w:tblW w:w=\"{0}\" w:type=\"dxa\"/>", t.WidthsMm.Sum(w => Twips(w)));
@@ -181,13 +187,20 @@ namespace OcrTiengViet
             {
                 sb.Append("<w:tr>");
                 if (t.CantSplit) sb.Append("<w:trPr><w:cantSplit/></w:trPr>");
-                for (int c = 0; c < cols; c++)
+                int c = 0;                                       // cột lưới
+                for (int k = 0; c < cols; k++)
                 {
-                    var cell = c < row.Count ? row[c] : new DocCell();
-                    double? w = cell.WidthMm ?? (t.WidthsMm != null && c < t.WidthsMm.Length ? (double?)t.WidthsMm[c] : null);
+                    var cell = k < row.Count ? row[k] : new DocCell();
+                    int span = Math.Max(1, Math.Min(cell.GridSpan, cols - c));
+                    double? w = cell.WidthMm;
+                    if (!w.HasValue && t.WidthsMm != null && c + span <= t.WidthsMm.Length) w = t.WidthsMm.Skip(c).Take(span).Sum();
                     sb.Append("<w:tc><w:tcPr>");
                     sb.Append(w.HasValue ? string.Format("<w:tcW w:w=\"{0}\" w:type=\"dxa\"/>", Twips(w.Value)) : "<w:tcW w:w=\"0\" w:type=\"auto\"/>");
+                    if (span > 1) sb.AppendFormat("<w:gridSpan w:val=\"{0}\"/>", span);
+                    if (cell.VMerge == "restart") sb.Append("<w:vMerge w:val=\"restart\"/>");
+                    else if (cell.VMerge == "continue") sb.Append("<w:vMerge/>");
                     sb.Append("</w:tcPr>");
+                    c += span;
                     if (cell.Blocks.Count == 0 || !(cell.Blocks[cell.Blocks.Count - 1] is DocPara)) cell.Blocks.Add(new DocPara());
                     foreach (var b in cell.Blocks) sb.Append(BlockXml(b, headerIds));
                     sb.Append("</w:tc>");

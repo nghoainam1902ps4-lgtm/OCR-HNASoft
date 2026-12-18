@@ -177,6 +177,16 @@ def smoke_test() -> None:
         log(f"  [{'OK' if ok else 'LOI'}] dong lenh {sample} {' '.join(extra)}: {len(pages)} trang, {chars} ky tu"
             + ("" if ok else " - " + (p.stderr or p.stdout)[-400:]))
         failed += not ok
+    # Bảng kẻ khung: mau_bang_ke.jpg phải ra bảng 6 hàng x 5 cột (markdown) và bảng thật trong file Word
+    out = tmp / "bang.json"
+    p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / "mau_bang_ke.jpg"), "--json", str(out), "--word", str(tmp / "bang.docx")],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(tmp))
+    text = json.loads(out.read_text(encoding="utf-8"))[0]["text"] if out.is_file() else ""
+    rows = [l for l in text.split("\n") if l.startswith("|") and not re.fullmatch(r"[|\-\s:]+", l)]
+    tbl = (tmp / "bang.docx").is_file() and b"<w:tbl>" in zipfile.ZipFile(tmp / "bang.docx").read("word/document.xml")
+    ok = len(rows) == 6 and all(l.count("|") == 6 for l in rows) and "17.350.000" in text and tbl
+    log(f"  [{'OK' if ok else 'LOI'}] bang ke khung mau_bang_ke.jpg: {len(rows)} hang, Word co bang: {tbl}" + ("" if ok else " - " + ascii(text[:300]) + p.stderr[-200:]))
+    failed += not ok
     # Từ điển: "tổ chưc => tổ chức" trong tusai.txt phải được tự sửa (chạy trên bản sao, không đụng tu_dien của gói).
     dict_dir = tmp / "tu_dien"
     shutil.copytree(STAGE / "tu_dien", dict_dir)

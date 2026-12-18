@@ -134,6 +134,7 @@ namespace OcrTiengViet.App
         --lang vie_agri      model Tesseract (mặc định vie_agri; trang quét dưới 200 dpi tự dùng vie_agri150)
         --doc-ky auto|on|off đọc kỹ (mặc định auto)
         --psm 3              bố cục trang
+        --khong-bang         không dựng lại bảng kẻ khung (mặc định: bảng có kẻ khung ra thành bảng Word)
         --chinh-ta           sửa chính tả bằng mô hình ProtonX (models\protonx, phi thương mại)
         --word <file.docx>   xuất Word thường
         --nd30 <file.docx>   xuất Word căn chỉnh theo thể thức (mặc định Nghị định 30)
@@ -156,6 +157,7 @@ namespace OcrTiengViet.App
                 string a = args[i];
                 Func<string> next = () => i + 1 < args.Count ? args[++i] : "";
                 if (a == "--trang") pages = next();
+                else if (a == "--khong-bang") o.Tables = false;
                 else if (a == "--lang") o.Lang = next();
                 else if (a == "--doc-ky") o.Careful = next();
                 else if (a == "--psm") o.Psm = int.Parse(next());

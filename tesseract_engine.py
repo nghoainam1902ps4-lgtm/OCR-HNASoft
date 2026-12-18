@@ -16,6 +16,8 @@ from typing import Optional
 
 from PIL import Image
 
+import bang_bieu
+
 BASE_DIR = Path(__file__).parent
 TESSDATA_DIR = BASE_DIR / "models" / "tessdata_best"
 LANG = "vie"
@@ -159,10 +161,10 @@ def reflow(text: str) -> str:
     khi dòng trước dài gần tới lề phải và chưa kết thúc câu (tức là bị ngắt dòng tự nhiên),
     để không gộp nhầm tiêu đề, danh sách hay phần chữ ký.
     """
-    lengths = sorted(len(l.strip()) for l in text.split("\n") if l.strip())
-    if not lengths:
+    lengths = sorted(len(l.strip()) for l in text.split("\n") if l.strip() and not l.strip().startswith("|"))
+    if not text.strip():
         return ""
-    full_width = lengths[int(len(lengths) * 0.9)] if len(lengths) >= 5 else lengths[-1]
+    full_width = (lengths[int(len(lengths) * 0.9)] if len(lengths) >= 5 else lengths[-1]) if lengths else 0
     threshold = max(full_width * 0.75, 30)
     out: list[str] = []
     for block in re.split(r"\n[ \t]*\n", text):
@@ -171,8 +173,9 @@ def reflow(text: str) -> str:
             continue
         cur = prev = lines[0]
         for line in lines[1:]:
-            # Dòng trước đã kết thúc câu (. : ; ! ?) thì coi như hết ý, không nối
-            wrapped = len(prev) >= threshold and prev[-1] not in ".:;!?"
+            # Dòng trước đã kết thúc câu (. : ; ! ?) thì coi như hết ý, không nối; hàng bảng ("| … |") không nối
+            wrapped = len(prev) >= threshold and prev[-1] not in ".:;!?" \
+                and not prev.startswith("|") and not line.startswith("|")
             if wrapped and not _starts_new_item(line):
                 if _HYPHEN_BREAK.search(cur) and line[:1].islower():
                     cur = cur[:-1] + line    # từ bị ngắt bằng gạch nối ("trans-" + "action")
@@ -223,13 +226,33 @@ class OcrResult:
     layout: Optional[dict] = None   # vị trí các dòng chữ (xem _layout_from_tsv)
 
 
-def _text_from_tsv(rows: list[list[str]]) -> str:
+def _tsv_words(rows: list[list[str]]) -> list[tuple]:
+    """Các từ của bảng TSV: (trái, trên, phải, dưới, chữ, khoá dòng), theo thứ tự Tesseract đọc."""
+    return [(int(c[6]), int(c[7]), int(c[6]) + int(c[8]), int(c[7]) + int(c[9]), c[11].strip(), tuple(c[1:5]))
+            for c in rows if c[0] == "5" and c[11].strip()]
+
+
+def _text_from_tsv(rows: list[list[str]], owner: Optional[dict] = None, tables_md: Optional[list] = None) -> str:
     """Dựng lại văn bản từ bảng TSV đúng như đầu ra chữ của Tesseract (đã so trên 29 trang: giống hệt):
-    từ cách nhau một dấu cách, hết dòng xuống dòng, hết đoạn thêm một dòng trống."""
+    từ cách nhau một dấu cách, hết dòng xuống dòng, hết đoạn thêm một dòng trống.
+    owner / tables_md (bang_bieu.page_text_parts): từ thuộc bảng kẻ khung không ghi ra; bảng (các dòng markdown)
+    ghi thành một đoạn riêng ở chỗ từ đầu tiên của nó."""
     out: list[str] = []
     prev = None
+    wi = -1
+    done: set = set()
     for c in rows:
         if c[0] != "5" or not c[11].strip():
+            continue
+        wi += 1
+        if owner and wi in owner:
+            ti = owner[wi]
+            if ti not in done:
+                done.add(ti)
+                if out:
+                    out.append("\n\n")
+                out.append("\n".join(tables_md[ti]))
+                prev = ("bang",)
             continue
         line = (c[1], c[2], c[3], c[4])
         if prev is not None:
@@ -257,9 +280,31 @@ def _layout_from_tsv(rows: list[list[str]], size: tuple[int, int]) -> dict:
 
 
 def ocr_result(
-    image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG
+    image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG,
+    tables: Optional[list] = None,
 ) -> OcrResult:
-    """Như ``ocr`` nhưng trả thêm độ tin cậy của trang (Tesseract chỉ chạy một lần, xuất dạng TSV)."""
+    """Như ``ocr`` nhưng trả thêm độ tin cậy của trang (Tesseract chỉ chạy một lần, xuất dạng TSV).
+    tables: bảng kẻ khung (bang_bieu.detect, cùng toạ độ với image, đường kẻ đã xoá bằng bang_bieu.erase_lines):
+    chữ trong bảng ghi thành bảng markdown thay vì dòng chữ."""
+    rows = _run_tsv(image, psm, dpi, lang)
+    if tables:
+        owner, tables_md = bang_bieu.page_text_parts(
+            tables, _tsv_words(rows), image, lambda strip: _tsv_words(_run_tsv(strip, 6, dpi, lang, min_conf=30)))
+        text = _text_from_tsv(rows, owner, tables_md).strip()
+    else:
+        text = _text_from_tsv(rows).strip()
+    confs = [float(c[10]) for c in rows if c[0] == "5" and re.search(r"[^\W\d_]", c[11])]
+    heights = sorted(int(c[9]) for c in rows if c[0] == "4")
+    return OcrResult(
+        text=reflow(text) if join_lines else text,
+        confidence=sum(confs) / len(confs) if confs else 0.0,
+        line_height=float(heights[len(heights) // 2]) if heights else 0.0,
+        layout=_layout_from_tsv(rows, image.size),
+    )
+
+
+def _run_tsv(image: Image.Image, psm: int, dpi: Optional[int], lang: str, min_conf: float = -1) -> list[list[str]]:
+    """Chạy tesseract.exe một lần, trả các dòng TSV (từ có độ tin cậy dưới min_conf bị bỏ)."""
     exe = find_tesseract()
     ok, why = availability()
     if not ok or exe is None:
@@ -294,15 +339,9 @@ def ocr_result(
         raise RuntimeError(f"Tesseract lỗi (mã {proc.returncode}): {err}")
     raw = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")  # Windows xuất CRLF
     rows = [c for c in (line.split("\t") for line in raw.split("\n")[1:]) if len(c) >= 12]
-    text = _text_from_tsv(rows).strip()
-    confs = [float(c[10]) for c in rows if c[0] == "5" and re.search(r"[^\W\d_]", c[11])]
-    heights = sorted(int(c[9]) for c in rows if c[0] == "4")
-    return OcrResult(
-        text=reflow(text) if join_lines else text,
-        confidence=sum(confs) / len(confs) if confs else 0.0,
-        line_height=float(heights[len(heights) // 2]) if heights else 0.0,
-        layout=_layout_from_tsv(rows, image.size),
-    )
+    if min_conf >= 0:
+        rows = [c for c in rows if c[0] != "5" or float(c[10]) >= min_conf]
+    return rows
 
 
 def ocr(
@@ -392,7 +431,7 @@ def _vote(text: str, others: list[str]) -> tuple[str, list[tuple[int, int, str]]
 
 def ocr_careful(
     image: Image.Image, psm: int = 3, dpi: Optional[int] = None, join_lines: bool = True, lang: str = LANG,
-    line_height: float = 0.0,
+    line_height: float = 0.0, tables: Optional[list] = None,
 ) -> tuple[str, list[tuple[int, int, str]], Optional[dict]]:
     """Đọc trang quét thô bốn lần (bản xoá kẻ dọc + ba bản làm mờ / phóng to) rồi bỏ phiếu từng từ.
 
@@ -408,14 +447,16 @@ def ocr_careful(
     # Ảnh không rõ dpi: ước theo chiều cao dòng (chữ cỡ 12–13 cách dòng đơn ~ 1/5 inch)
     line_dpi = dpi or (line_height * 5 if line_height else 150)
     scale = (lambda f: round(dpi * f)) if dpi else (lambda f: None)
+    # bảng kẻ khung (đường kẻ đã xoá khỏi ảnh): mọi lần đọc dựng cùng một khung bảng, toạ độ theo tỉ lệ phóng
+    sc = lambda f: [t.scaled(f) for t in tables] if tables else None  # noqa: E731
     runs = [
-        (remove_vertical_lines(gray, int(line_dpi)), dpi),
-        (gray.filter(ImageFilter.GaussianBlur(0.7)), dpi),
-        (scaled(gray, 1.5), scale(1.5)),
-        (scaled(gray.filter(ImageFilter.GaussianBlur(1)), 2), scale(2)),
+        (remove_vertical_lines(gray, int(line_dpi)), dpi, tables),
+        (gray.filter(ImageFilter.GaussianBlur(0.7)), dpi, tables),
+        (scaled(gray, 1.5), scale(1.5), sc(1.5)),
+        (scaled(gray.filter(ImageFilter.GaussianBlur(1)), 2), scale(2), sc(2)),
     ]
     with ThreadPoolExecutor(len(runs)) as pool:
-        results = list(pool.map(lambda r: ocr_result(r[0], psm, r[1], join_lines, lang), runs))
+        results = list(pool.map(lambda r: ocr_result(r[0], psm, r[1], join_lines, lang, r[2]), runs))
     texts = [unicodedata.normalize("NFC", r.text) for r in results]
     text, doubts = _vote(texts[0], texts[1:])
     return text, doubts, results[0].layout

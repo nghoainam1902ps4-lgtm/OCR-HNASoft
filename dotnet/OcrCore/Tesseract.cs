@@ -185,9 +185,9 @@ namespace OcrTiengViet
         /// <summary>Nối các dòng bị ngắt do hết chiều ngang trang thành một đoạn (như tesseract_engine.reflow).</summary>
         public static string Reflow(string text)
         {
-            var lengths = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.Length).OrderBy(x => x).ToList();
-            if (lengths.Count == 0) return "";
-            int fullWidth = lengths.Count >= 5 ? lengths[(int)(lengths.Count * 0.9)] : lengths[lengths.Count - 1];
+            var lengths = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("|")).Select(l => l.Length).OrderBy(x => x).ToList();
+            if (text.Trim().Length == 0) return "";
+            int fullWidth = lengths.Count == 0 ? 0 : lengths.Count >= 5 ? lengths[(int)(lengths.Count * 0.9)] : lengths[lengths.Count - 1];
             double threshold = Math.Max(fullWidth * 0.75, 30);
             var outp = new List<string>();
             foreach (string block in BlockSplit.Split(text))
@@ -197,7 +197,8 @@ namespace OcrTiengViet
                 string cur = lines[0], prev = lines[0];
                 foreach (string line in lines.Skip(1))
                 {
-                    bool wrapped = prev.Length >= threshold && ".:;!?".IndexOf(prev[prev.Length - 1]) < 0;
+                    bool wrapped = prev.Length >= threshold && ".:;!?".IndexOf(prev[prev.Length - 1]) < 0
+                                   && !prev.StartsWith("|") && !line.StartsWith("|");   // hàng bảng ("| … |") không nối
                     if (wrapped && !StartsNewItem(line))
                     {
                         if (HyphenBreak.IsMatch(cur) && Py.IsLower(line.Substring(0, 1)))
@@ -230,17 +231,41 @@ namespace OcrTiengViet
             return all;
         }
 
-        public static OcrResult Recognize(RgbImage img, int psm, int? dpi, bool joinLines, string lang)
+        /// <summary>tables: bảng kẻ khung (BangBieu.Detect, cùng toạ độ với ảnh): chữ trong bảng ghi thành bảng markdown.</summary>
+        public static OcrResult Recognize(RgbImage img, int psm, int? dpi, bool joinLines, string lang, List<BangTable> tables = null)
         {
-            return Run(ToPnm(img), img.Width, img.Height, psm, dpi, joinLines, lang);
+            var rows = RunTsv(ToPnm(img), psm, dpi, lang, -1);
+            return Parse(rows, img.Width, img.Height, joinLines, tables, tables != null && tables.Count > 0 ? Imaging.ToGray(img) : null, dpi, lang);
         }
 
-        public static OcrResult Recognize(GrayImage img, int psm, int? dpi, bool joinLines, string lang)
+        public static OcrResult Recognize(GrayImage img, int psm, int? dpi, bool joinLines, string lang, List<BangTable> tables = null)
         {
-            return Run(Imaging.ToPgm(img), img.Width, img.Height, psm, dpi, joinLines, lang);
+            var rows = RunTsv(Imaging.ToPgm(img), psm, dpi, lang, -1);
+            return Parse(rows, img.Width, img.Height, joinLines, tables, img, dpi, lang);
         }
 
-        static OcrResult Run(byte[] input, int width, int height, int psm, int? dpi, bool joinLines, string lang)
+        /// <summary>Các từ (vị trí, chữ, khoá dòng) Tesseract đọc được trên ảnh; từ có độ tin cậy dưới minConf bị bỏ.</summary>
+        public static List<TsvWord> ReadWords(GrayImage img, int psm, int? dpi, string lang, double minConf = -1)
+        {
+            return TsvWords(RunTsv(Imaging.ToPgm(img), psm, dpi, lang, minConf));
+        }
+
+        /// <summary>Các từ của bảng TSV theo thứ tự Tesseract đọc.</summary>
+        static List<TsvWord> TsvWords(List<string[]> rows)
+        {
+            return rows.Where(c => c[0] == "5" && c[11].Trim().Length > 0).Select(c =>
+            {
+                int l = int.Parse(c[6], CultureInfo.InvariantCulture), t = int.Parse(c[7], CultureInfo.InvariantCulture);
+                return new TsvWord
+                {
+                    Left = l, Top = t, Right = l + int.Parse(c[8], CultureInfo.InvariantCulture), Bottom = t + int.Parse(c[9], CultureInfo.InvariantCulture),
+                    Text = c[11].Trim(), Key = c[1] + "|" + c[2] + "|" + c[3] + "|" + c[4],
+                };
+            }).ToList();
+        }
+
+        /// <summary>Chạy tesseract.exe một lần, trả các dòng TSV (từ có độ tin cậy dưới minConf bị bỏ).</summary>
+        static List<string[]> RunTsv(byte[] input, int psm, int? dpi, string lang, double minConf)
         {
             string exe = FindTesseract(), why;
             if (!Availability(out why) || exe == null) throw new InvalidOperationException(why);
@@ -276,21 +301,42 @@ namespace OcrTiengViet
                     throw new InvalidOperationException("Tesseract lỗi (mã " + p.ExitCode + "): " + Py.Last(err, 400));
                 }
                 string raw = Encoding.UTF8.GetString(stdout.ToArray()).Replace("\r\n", "\n").Replace("\r", "\n");
-                return Parse(raw, width, height, joinLines);
+                var rows = raw.Split('\n').Skip(1).Select(l => l.Split('\t')).Where(c => c.Length >= 12).ToList();
+                if (minConf >= 0) rows = rows.Where(c => c[0] != "5" || double.Parse(c[10], CultureInfo.InvariantCulture) >= minConf).ToList();
+                return rows;
             }
         }
 
         static readonly Regex HasLetter = new Regex(@"[^\W\d_]");
 
-        static OcrResult Parse(string raw, int width, int height, bool joinLines)
+        static OcrResult Parse(List<string[]> rows, int width, int height, bool joinLines, List<BangTable> tables, GrayImage image, int? dpi, string lang)
         {
-            var rows = raw.Split('\n').Skip(1).Select(l => l.Split('\t')).Where(c => c.Length >= 12).ToList();
+            // Bảng kẻ khung: từ thuộc bảng không ghi ra; bảng (các dòng markdown) ghi thành một đoạn riêng ở chỗ từ đầu tiên
+            Dictionary<int, int> owner = null;
+            List<List<string>> tablesMd = null;
+            if (tables != null && tables.Count > 0)
+                owner = BangBieu.PageTextParts(tables, TsvWords(rows), image,
+                    strip => TsvWords(RunTsv(Imaging.ToPgm(strip), 6, dpi, lang, 30)), out tablesMd);
             // Văn bản: từ cách nhau một dấu cách, hết dòng xuống dòng, hết đoạn thêm dòng trống (giống đầu ra chữ)
             var sb = new StringBuilder();
             string prevKey = null, prevPar = null;
+            int wi = -1;
+            var done = new HashSet<int>();
             foreach (var c in rows)
             {
                 if (c[0] != "5" || c[11].Trim().Length == 0) continue;
+                wi++;
+                int ti;
+                if (owner != null && owner.TryGetValue(wi, out ti))
+                {
+                    if (done.Add(ti))
+                    {
+                        if (sb.Length > 0) sb.Append("\n\n");
+                        sb.Append(string.Join("\n", tablesMd[ti].ToArray()));
+                        prevKey = prevPar = "bang";
+                    }
+                    continue;
+                }
                 string par = c[1] + "|" + c[2] + "|" + c[3], key = par + "|" + c[4];
                 if (prevKey != null) sb.Append(key == prevKey ? " " : par == prevPar ? "\n" : "\n\n");
                 sb.Append(c[11].Trim());
@@ -389,17 +435,19 @@ namespace OcrTiengViet
         /// <summary>Đọc trang bốn lần (bản xoá kẻ dọc + làm mờ nhẹ + phóng 1,5 + làm mờ rồi phóng 2) rồi bỏ phiếu.
         /// Trả về văn bản; doubts = chỗ không khớp; layout = vị trí chữ của lần đọc chính.</summary>
         public static string OcrCareful(GrayImage gray, int psm, int? dpi, bool joinLines, string lang, double lineHeight,
-                                        out List<Doubt> doubts, out PageLayout layout)
+                                        out List<Doubt> doubts, out PageLayout layout, List<BangTable> tables = null)
         {
+            // bảng kẻ khung: mọi lần đọc dựng cùng một khung bảng, toạ độ theo tỉ lệ phóng
+            Func<double, List<BangTable>> sc = fct => tables == null ? null : tables.Select(t => t.Scaled(fct)).ToList();
             double lineDpi = dpi.HasValue ? dpi.Value : (lineHeight > 0 ? lineHeight * 5 : 150);
             Func<double, int?> scale = f => dpi.HasValue ? (int?)(int)Math.Round(dpi.Value * f) : null;
             Func<GrayImage, double, GrayImage> scaled = (g, f) => Imaging.ResizeBicubic(g, (int)Math.Round(g.Width * f), (int)Math.Round(g.Height * f));
             var runs = new List<Func<OcrResult>>
             {
-                () => Recognize(Imaging.RemoveVerticalLines(gray, (int)lineDpi), psm, dpi, joinLines, lang),
-                () => Recognize(Imaging.GaussianBlur(gray, 0.7f), psm, dpi, joinLines, lang),
-                () => Recognize(scaled(gray, 1.5), psm, scale(1.5), joinLines, lang),
-                () => Recognize(scaled(Imaging.GaussianBlur(gray, 1f), 2), psm, scale(2), joinLines, lang),
+                () => Recognize(Imaging.RemoveVerticalLines(gray, (int)lineDpi), psm, dpi, joinLines, lang, tables),
+                () => Recognize(Imaging.GaussianBlur(gray, 0.7f), psm, dpi, joinLines, lang, tables),
+                () => Recognize(scaled(gray, 1.5), psm, scale(1.5), joinLines, lang, sc(1.5)),
+                () => Recognize(scaled(Imaging.GaussianBlur(gray, 1f), 2), psm, scale(2), joinLines, lang, sc(2)),
             };
             var tasks = runs.Select(f => Task.Factory.StartNew(f, TaskCreationOptions.LongRunning)).ToArray();
             Task.WaitAll(tasks);

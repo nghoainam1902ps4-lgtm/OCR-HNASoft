@@ -24,6 +24,8 @@ Bản này có:
     Quản lý trên giao diện: bấm "📖 Quản lý từ điển" dưới ô sửa chính tả, hoặc bấm vào chữ tô xanh/vàng trong
     kết quả để thêm chữ OCR gốc vào "Từ đúng". Có thể sửa thẳng các tệp .txt bằng Notepad (UTF-8).
     Khi chép bản mới đè lên, giữ lại tu_dien\tudung.txt và tu_dien\tusai.txt của bạn;
+  - Bảng có kẻ khung ra thành bảng Word thật (kể cả ô gộp) – tuỳ chọn "Dựng lại bảng kẻ khung thành bảng Word".
+    Trong ô kết quả, bảng hiện dạng "| ô | ô |" (<< / ^^ = ô gộp vào ô bên trái / phía trên), sửa tay được;
   - Lưu Word thường hoặc Word căn chỉnh theo kiểu văn bản (ô "File Word"):
     6 kiểu sẵn theo VBTM – Nghị định 30, văn bản Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26),
     Quân đội (TT 68). "Tự nhận biết" chọn kiểu cho từng văn bản theo phần đầu của nó (quốc hiệu, tên cơ quan).

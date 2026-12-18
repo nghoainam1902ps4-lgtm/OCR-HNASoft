@@ -104,7 +104,29 @@ Kiểu Nghị định 30 (cùng các thông số add-in Word VBTM dùng khi «Ch
 
 **Chỉ định dạng, không sửa chữ.** Khối tiêu đề và khối chữ ký được tách cột theo VỊ TRÍ chữ trên trang mà Tesseract trả
 về (văn bản OCR đã nối dòng thì hai cột trộn vào nhau), nên chữ trong hai khối này lấy từ lần đọc OCR, chưa qua sửa
-chính tả. Bảng biểu vẫn ra thành dòng chữ như file thường; mẫu đơn, bảng kê nên dùng file thường.
+chính tả. Bảng kẻ khung ra thành bảng Word (xem mục dưới).
+
+## Bảng kẻ khung
+
+Tuỳ chọn **Dựng lại bảng kẻ khung thành bảng Word** (Tesseract, bật sẵn; `bang_bieu.py`, bản .NET `BangBieu.cs`):
+
+1. Tìm đường kẻ ngang / dọc trên ảnh (cho phép kẻ in mờ, đứt nét; nối đoạn kẻ hở, kéo đầu kẻ chạm kẻ vuông góc).
+2. Vùng trắng được kẻ bao kín là một ô – ô gộp cột, gộp hàng ra đúng. Đường biên hàng / cột gom từ mép các ô.
+3. Tesseract đọc cả trang như khi không dựng bảng (chữ không đổi), rồi từng từ được xếp vào ô theo vị trí. Chữ rác do
+   kẻ sinh ra («|», «1», «]» nằm trên đường kẻ) bị bỏ; ô trống (số thứ tự đứng một mình hay bị bỏ) được đọc lại riêng.
+4. Ô gộp nhiều hàng nhưng chữ là hai khối rời (kẻ hàng in mất) được tách lại theo hàng.
+5. Bảng ghi vào văn bản dạng markdown `| ô | ô |`: dòng `|---|------|` mang độ rộng cột, `<<` / `^^` là ô gộp vào ô
+   bên trái / phía trên. Word thường và Word căn chỉnh dựng lại bảng thật (độ rộng cột theo ảnh, mỗi cột ít nhất
+   10 mm, chữ cỡ 12; hàng đầu in đậm khi là hàng tiêu đề), có thể sửa tay trong ô kết quả trước khi lưu.
+
+Bỏ qua (vẫn ra dòng chữ như trước): bảng không kẻ khung, khung một cột (dấu «CÔNG VĂN ĐẾN»), khung nhỏ dưới 2,5 inch,
+lưới phần lớn không khép kín, và bảng thiếu kẻ hàng (một ô có từ 3 dòng chỉ toàn số – nhiều bản ghi dồn vào một ô).
+
+Thử ngày 18/12/2026: trên 29 trang có đáp án, số từ sai giữ nguyên (39 / 140 / 92) khi bật hay tắt; 4 trang có bảng
+ra bảng đúng cấu trúc (danh sách khen thưởng có ô gộp, lịch đoàn công tác kẻ hàng mờ, bảng mẫu). Trên khoảng 30 trang
+có bảng của PDF Agribank (phụ lục mẫu biểu, sổ theo dõi 19 cột tiêu đề hai tầng, danh sách chi nhánh chữ nhỏ) bảng
+nhận ra đúng khung; tiêu đề nhiều tầng chữ nhỏ thì chữ trong ô còn sai như khi đọc thường. Bản .NET cho đúng cùng
+bảng, cùng chữ trong ô với bản Python (so trên 16 trang).
 
 Thử ngày 17/12/2026 trên 24 văn bản (20 văn bản công đoàn, hành chính 150 dpi và 4 văn bản Agribank 300 dpi), chuyển
 sang PDF bằng Word rồi so bằng mắt với bản gốc: khối tiêu đề đặt đúng cột ở cả 24 (vài văn bản còn ký tự rác do chữ
@@ -370,6 +392,7 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
 | `nd30_docx.py` | Xuất .docx căn chỉnh theo thể thức (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
+| `bang_bieu.py` | Tìm bảng kẻ khung trên ảnh trang, xếp chữ OCR vào ô, ghi bảng markdown (ô gộp `<<` / `^^`) |
 | `kieu_van_ban.py`, `kieu_van_ban/` | Kiểu văn bản: có sẵn theo VBTM (`kieu_co_san.json`), tự tạo (`kieu_tu_tao.json`), tự nhận biết |
 | `static/index.html` | Giao diện |
 | `download_model.py` | Tải model về `models/` (model đã đủ file thì bỏ qua, không dùng mạng): `download_model.py vintern`, `download_model.py tesseract`, hoặc không ghi gì để tải cả hai |

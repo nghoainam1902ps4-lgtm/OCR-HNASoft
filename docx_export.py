@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Optional
 
 from docx import Document
 from docx.enum.text import WD_BREAK, WD_COLOR_INDEX
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt, RGBColor
+from docx.shared import Cm, Mm, Pt, RGBColor
 
 FONT_NAME = "Times New Roman"
 FONT_SIZE = 13
@@ -120,23 +120,85 @@ def _is_table_sep(line: str) -> bool:
     return "|" in s and "--" in s and re.fullmatch(r"[\s|:\-]+", s) is not None
 
 
-def _add_table(doc, lines: list[str]):
+MERGE_LEFT, MERGE_UP = "<<", "^^"   # ô gộp vào ô bên trái / phía trên (bảng kẻ khung dựng lại từ ảnh, bang_bieu.py)
+
+
+def _table_text_width_mm(doc) -> float:
+    sec = doc.sections[-1]
+    try:
+        return (sec.page_width - sec.left_margin - sec.right_margin) / 36000
+    except TypeError:
+        return 165.0
+
+
+def _fit_widths(mm: list[float], limit: float, least: float = 10.0) -> list[float]:
+    """Độ rộng cột (mm): mỗi cột ít nhất least; bảng rộng hơn limit thì co phần vượt least của các cột."""
+    mm = [max(v, least) for v in mm]
+    total = sum(mm)
+    if total <= limit:
+        return mm
+    extra = sum(v - least for v in mm)
+    if extra > total - limit:
+        k = 1 - (total - limit) / extra
+        return [least + (v - least) * k for v in mm]
+    return [v * limit / total for v in mm]
+
+
+def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt: Optional[float] = None):
+    """Bảng markdown -> bảng Word. Dòng phân cách sau hàng đầu: hàng đầu là tiêu đề (in đậm); dòng phân cách đứng
+    TRƯỚC hàng đầu: chỉ mang độ rộng cột. Số gạch của dòng phân cách = độ rộng cột / 2 mm khi có từ 4 gạch trở
+    lên ở cột nào đó (bảng dựng từ ảnh; mỗi cột ít nhất 10 mm rồi co cả bảng cho vừa khổ giấy, chữ trong bảng cỡ 12
+    hoặc font_pt); ô "<<" / "^^" gộp vào ô bên trái / phía trên."""
     has_header = len(lines) > 1 and _is_table_sep(lines[1])
+    seps = [l for l in lines[:2] if _is_table_sep(l)]
     rows = [_split_row(l) for l in lines if not _is_table_sep(l)]
     # ô chỉ toàn dấu * hoặc _ là lỗi sinh chữ của model -> để trống
     rows = [["" if re.fullmatch(r"[*_\s]*", c) else c for c in r] for r in rows]
-    rows = [r for r in rows if any(c for c in r)]
+    rows = [r for r in rows if any(c and c not in (MERGE_LEFT, MERGE_UP) for c in r)]
     if not rows:
         return
     n_cols = max(len(r) for r in rows)
+    rows = [r + [""] * (n_cols - len(r)) for r in rows]
     table = doc.add_table(rows=len(rows), cols=n_cols)
     table.style = "Table Grid"
+    dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
+    from_image = len(dashes) == n_cols and max(dashes) >= 4
+    if from_image:
+        mm = _fit_widths([d * 2.0 for d in dashes], widths_mm or _table_text_width_mm(doc))
+        table.autofit = False
+        for col, w in zip(table.columns, mm):
+            col.width = Mm(w)
+        for row in table.rows:
+            for cell, w in zip(row.cells, mm):
+                cell.width = Mm(w)
     for r_idx, row in enumerate(rows):
         for c_idx in range(n_cols):
+            text = row[c_idx]
+            if text in (MERGE_LEFT, MERGE_UP):
+                continue
             cell = table.cell(r_idx, c_idx)
             par = cell.paragraphs[0]
             par.paragraph_format.space_after = Pt(0)
-            _add_inline(par, row[c_idx] if c_idx < len(row) else "", bold=has_header and r_idx == 0)
+            _add_inline(par, text, bold=has_header and r_idx == 0)
+            if from_image or font_pt:
+                for run in par.runs:
+                    run.font.size = Pt(font_pt or 12)
+    # ô gộp: từ ô gốc kéo sang phải qua các "<<", xuống dưới qua các "^^"
+    for r_idx, row in enumerate(rows):
+        for c_idx in range(n_cols):
+            if row[c_idx] in (MERGE_LEFT, MERGE_UP):
+                continue
+            c_end = c_idx
+            while c_end + 1 < n_cols and row[c_end + 1] == MERGE_LEFT:
+                c_end += 1
+            r_end = r_idx
+            while r_end + 1 < len(rows) and rows[r_end + 1][c_idx] == MERGE_UP:
+                r_end += 1
+            if c_end > c_idx or r_end > r_idx:
+                try:
+                    table.cell(r_idx, c_idx).merge(table.cell(r_end, c_end))
+                except Exception:  # noqa: BLE001 – vùng gộp không chữ nhật (bảng sửa tay): bỏ qua
+                    pass
     doc.add_paragraph()
 
 

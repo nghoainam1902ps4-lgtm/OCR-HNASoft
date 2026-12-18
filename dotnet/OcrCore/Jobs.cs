@@ -17,6 +17,7 @@ namespace OcrTiengViet
         public string Careful = "auto";       // auto | on | off
         public bool Spell;
         public bool PageBreak = true;
+        public bool Tables = true;            // dựng lại bảng kẻ khung (BangBieu)
     }
 
     public class OcrPage
@@ -109,11 +110,17 @@ namespace OcrTiengViet
             bool cleaned = page.ScanDpi >= 200 && Path.GetExtension(page.Source).ToLowerInvariant() == ".pdf";
             GrayImage gray = cleaned ? Imaging.CleanScan(image) : null;
             List<Doubt> doubts = new List<Doubt>();
+            List<BangTable> tables = null;
+            if (o.Tables)                     // bảng kẻ khung: chữ trong bảng ghi thành bảng (markdown) theo vị trí từng từ
+            {
+                tables = BangBieu.Detect(gray ?? Imaging.ToGray(image), dpi ?? (page.ScanDpi > 0 ? page.ScanDpi : 300));
+                if (tables.Count == 0) tables = null;
+            }
             OcrResult first = null;
             if (o.Careful != "on")
             {
-                first = cleaned ? TesseractEngine.Recognize(gray, o.Psm, dpi, o.JoinLines, page.Model)
-                                : TesseractEngine.Recognize(image, o.Psm, dpi, o.JoinLines, page.Model);
+                first = cleaned ? TesseractEngine.Recognize(gray, o.Psm, dpi, o.JoinLines, page.Model, tables)
+                                : TesseractEngine.Recognize(image, o.Psm, dpi, o.JoinLines, page.Model, tables);
                 page.Text = first.Text; page.Confidence = first.Confidence; page.Layout = first.Layout;
             }
             if (o.Careful == "on" || (o.Careful == "auto" && TesseractEngine.NeedsCareful(first)))
@@ -122,7 +129,7 @@ namespace OcrTiengViet
                 page.Careful = true;
                 PageLayout layout;
                 page.Text = TesseractEngine.OcrCareful(gray ?? Imaging.ToGray(image), o.Psm, dpi, o.JoinLines, page.Model,
-                                                       first != null ? first.LineHeight : 0.0, out doubts, out layout);
+                                                       first != null ? first.LineHeight : 0.0, out doubts, out layout, tables);
                 page.Layout = layout;
                 page.Stage = "";
             }

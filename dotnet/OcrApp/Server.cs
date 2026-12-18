@@ -407,7 +407,7 @@ namespace OcrTiengViet.App
                 Options = new OcrOptions
                 {
                     Psm = psm, JoinLines = Field(parts, "join_lines", "true") == "true", Lang = lang, Careful = careful, Spell = spell,
-                    PageBreak = Field(parts, "page_break", "true") == "true",
+                    PageBreak = Field(parts, "page_break", "true") == "true", Tables = Field(parts, "tables", "true") == "true",
                 },
             };
             job.Dir = Path.Combine(uploadDir, job.Id);

@@ -64,6 +64,8 @@ namespace OcrTiengViet
             return s.Contains("|") && s.Contains("--") && Regex.IsMatch(s, @"^[\s|:\-]+$");
         }
 
+        public static int SplitRowCount(string line) { return SplitRow(line).Count; }
+
         public static bool IsTableLine(string line) { string s = line.Trim(); return s.StartsWith("|") && s.Count(c => c == '|') >= 2; }
 
         static bool StartsTable(List<string> lines, int i)
@@ -72,25 +74,84 @@ namespace OcrTiengViet
             return lines[i].Contains("|") && i + 1 < lines.Count && IsTableSep(lines[i + 1]);
         }
 
-        public static void AddTable(DocxBuilder doc, List<string> lines)
+        public const string MergeLeft = "<<", MergeUp = "^^";   // ô gộp vào ô bên trái / phía trên (BangBieu)
+
+        /// <summary>Độ rộng cột (mm): mỗi cột ít nhất least; bảng rộng hơn limit thì co phần vượt least (như _fit_widths).</summary>
+        static double[] FitWidths(IEnumerable<double> raw, double limit, double least = 10.0)
+        {
+            var mm = raw.Select(v => Math.Max(v, least)).ToArray();
+            double total = mm.Sum();
+            if (total <= limit) return mm;
+            double extra = mm.Sum(v => v - least);
+            if (extra > total - limit)
+            {
+                double k = 1 - (total - limit) / extra;
+                return mm.Select(v => least + (v - least) * k).ToArray();
+            }
+            return mm.Select(v => v * limit / total).ToArray();
+        }
+
+        /// <summary>Bảng markdown -> bảng Word (như _add_table): dòng phân cách sau hàng đầu = hàng tiêu đề in đậm, trước
+        /// hàng đầu = chỉ mang độ rộng cột (số gạch x 2 mm, bảng dựng từ ảnh); ô "&lt;&lt;" / "^^" gộp vào ô bên trái / trên.</summary>
+        public static void AddTable(DocxBuilder doc, List<string> lines, double? widthsMm = null, double? fontPt = null)
         {
             bool hasHeader = lines.Count > 1 && IsTableSep(lines[1]);
+            var seps = lines.Take(2).Where(IsTableSep).ToList();
             var rows = lines.Where(l => !IsTableSep(l)).Select(SplitRow)
                 .Select(r => r.Select(c => Regex.IsMatch(c, @"^[*_\s]*$") ? "" : c).ToList())
-                .Where(r => r.Any(c => c.Length > 0)).ToList();
+                .Where(r => r.Any(c => c.Length > 0 && c != MergeLeft && c != MergeUp)).ToList();
             if (rows.Count == 0) return;
             int nCols = rows.Max(r => r.Count);
+            foreach (var r in rows) while (r.Count < nCols) r.Add("");
+            var dashes = seps.Count > 0 ? SplitRow(seps[0]).Select(c => c.Count(ch => ch == '-')).ToList() : new List<int>();
+            bool fromImage = dashes.Count == nCols && dashes.Max() >= 4;
             var t = new DocTable { Grid = true };
+            if (fromImage)
+            {
+                double limit = widthsMm ?? (doc.Section.PageWmm - doc.Section.LeftMm - doc.Section.RightMm);
+                t.WidthsMm = FitWidths(dashes.Select(d => d * 2.0), limit);
+            }
+            // vùng gộp: từ ô gốc kéo sang phải qua "<<", xuống dưới qua "^^"
+            var spanOf = new Dictionary<int, int[]>();            // ô gốc (r * nCols + c) -> [số hàng, số cột]
+            var coveredBy = new int[rows.Count, nCols];
+            for (int r = 0; r < rows.Count; r++) for (int c = 0; c < nCols; c++) coveredBy[r, c] = -1;
+            for (int r = 0; r < rows.Count; r++)
+                for (int c = 0; c < nCols; c++)
+                {
+                    if (rows[r][c] == MergeLeft || rows[r][c] == MergeUp || coveredBy[r, c] >= 0) continue;
+                    int cEnd = c, rEnd = r;
+                    while (cEnd + 1 < nCols && rows[r][cEnd + 1] == MergeLeft) cEnd++;
+                    while (rEnd + 1 < rows.Count && rows[rEnd + 1][c] == MergeUp) rEnd++;
+                    bool free = true;
+                    for (int rr = r; rr <= rEnd && free; rr++) for (int cc = c; cc <= cEnd; cc++) if ((rr != r || cc != c) && coveredBy[rr, cc] >= 0) { free = false; break; }
+                    if (!free) { cEnd = c; rEnd = r; }
+                    spanOf[r * nCols + c] = new[] { rEnd - r + 1, cEnd - c + 1 };
+                    for (int rr = r; rr <= rEnd; rr++) for (int cc = c; cc <= cEnd; cc++) coveredBy[rr, cc] = r * nCols + c;
+                }
             for (int ri = 0; ri < rows.Count; ri++)
             {
                 var row = new List<DocCell>();
-                for (int c = 0; c < nCols; c++)
+                for (int c = 0; c < nCols;)
                 {
-                    var cell = new DocCell();
+                    int origin = coveredBy[ri, c];
+                    int[] span;
+                    if (origin < 0 || !spanOf.TryGetValue(origin, out span))     // ô "<<" / "^^" lẻ (bảng sửa tay): ô trống
+                    {
+                        row.Add(new DocCell { Blocks = { new DocPara { AfterPt = 0 } } });
+                        c++;
+                        continue;
+                    }
+                    int r0 = origin / nCols, c0 = origin % nCols;
+                    var cell = new DocCell { GridSpan = span[1], VMerge = span[0] > 1 ? (r0 == ri ? "restart" : "continue") : null };
                     var par = new DocPara { AfterPt = 0 };
-                    AddInline(par, c < rows[ri].Count ? rows[ri][c] : "", hasHeader && ri == 0);
+                    if (r0 == ri && c0 == c)
+                    {
+                        AddInline(par, rows[ri][c], hasHeader && ri == 0);
+                        if (fromImage || fontPt.HasValue) foreach (var run in par.Runs) run.SizePt = fontPt ?? 12;
+                    }
                     cell.Blocks.Add(par);
                     row.Add(cell);
+                    c = c0 + span[1];
                 }
                 t.Rows.Add(row);
             }

@@ -28,7 +28,7 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 
 import kieu_van_ban
-from docx_export import _add_inline, _add_table, _clean, _is_table_line, _set_font
+from docx_export import _add_inline, _add_table, _clean, _is_table_line, _set_font, _split_row
 
 # ----------------------------------------------------------------------------
 # Khổ giấy (các thông số khác theo kiểu văn bản)
@@ -364,7 +364,7 @@ def split_page(text: str, layout: Optional[dict]) -> PageParts:
         if i == body_to[0] and sig is None:
             b = len(p)
         piece = p[a:b].strip()
-        if piece and alnum_count(piece) >= 2 and norm(piece) not in placed:   # bỏ dòng rác 1 ký tự (nét chữ ký)
+        if piece and (alnum_count(piece) >= 2 or _is_table_line(piece)) and norm(piece) not in placed:   # bỏ dòng rác 1 ký tự (nét chữ ký); giữ dòng «|---|» của bảng
             body.append(piece)
     return PageParts(header, body, sig)
 
@@ -383,6 +383,9 @@ def classify(body: list[str]) -> list[tuple[str, str]]:
     after_greeting = False
     subject_left = 0
     for i, text in enumerate(body):
+        if _is_table_line(text):                       # hàng của bảng (markdown): giữ nguyên, dựng thành bảng Word
+            out.append(("table", text))
+            continue
         n = norm(text)
         role = "body"
         if is_title(text):
@@ -661,8 +664,14 @@ def add_body(doc, items: list[tuple[str, str]], k: Kieu):
     for i, (role, text) in enumerate(items):
         if role == "page_number":
             continue
-        if _is_table_line(text):
-            _add_table(doc, [text])
+        if role == "table":                           # các hàng bảng liền nhau, cùng số cột thành MỘT bảng
+            same = lambda a, b: items[a][0] == "table" and len(_split_row(items[a][1])) == len(_split_row(items[b][1]))  # noqa: E731
+            if i > 0 and same(i - 1, i):
+                continue
+            j = i
+            while j < len(items) and same(j, i):
+                j += 1
+            _add_table(doc, [t for _, t in items[i:j]], widths_mm=k.text_w, font_pt=max(k.co_chu - 1, 11))
             continue
         par = doc.add_paragraph()
         if role == "title":

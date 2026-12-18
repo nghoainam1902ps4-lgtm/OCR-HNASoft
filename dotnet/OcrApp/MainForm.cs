@@ -18,7 +18,7 @@ namespace OcrTiengViet.App
         readonly ListView fileList = new ListView();
         readonly ComboBox langBox = new ComboBox(), psmBox = new ComboBox(), carefulBox = new ComboBox(), wordStyleBox = new ComboBox();
         readonly TextBox pagesBox = new TextBox();
-        readonly CheckBox joinLines = new CheckBox(), spellBox = new CheckBox(), pageBreak = new CheckBox();
+        readonly CheckBox joinLines = new CheckBox(), spellBox = new CheckBox(), pageBreak = new CheckBox(), tablesBox = new CheckBox();
         readonly Button startBtn = new Button(), stopBtn = new Button(), saveNd30Btn = new Button(), saveWordBtn = new Button();
         readonly ProgressBar progress = new ProgressBar();
         readonly Label statusLabel = new Label(), legend = new Label();
@@ -117,7 +117,9 @@ namespace OcrTiengViet.App
             joinLines.Text = "Nối các dòng bị ngắt trong cùng đoạn";
             spellBox.Text = "Sửa chính tả bằng AI (ProtonX)";
             pageBreak.Text = "Ngắt trang Word giữa các trang";
-            foreach (var c in new[] { joinLines, spellBox, pageBreak }) { c.AutoSize = true; c.Margin = new Padding(3, 4, 3, 2); left.Controls.Add(c); }
+            tablesBox.Text = "Dựng lại bảng kẻ khung thành bảng Word";
+            tips.SetToolTip(tablesBox, "Tìm bảng có kẻ khung trên trang, xếp chữ vào từng ô rồi dựng lại thành bảng Word (kể cả ô gộp). Bảng không kẻ khung vẫn ra dòng chữ.");
+            foreach (var c in new[] { joinLines, tablesBox, pageBreak, spellBox }) { c.AutoSize = true; c.Margin = new Padding(3, 4, 3, 2); left.Controls.Add(c); }
             var dictLink = new LinkLabel { Text = "📖 Quản lý từ điển (từ đúng / từ sai)…", AutoSize = true, Margin = new Padding(22, 0, 3, 6) };
             dictLink.LinkClicked += (s, e) => OpenDictionary(null);
             left.Controls.Add(dictLink);
@@ -226,6 +228,7 @@ namespace OcrTiengViet.App
             FillWordStyles(KieuStore.TuDong);
             joinLines.Checked = true;
             pageBreak.Checked = true;
+            tablesBox.Checked = true;
             string note;
             bool spellOk = SpellCorrector.Availability(out note);
             spellBox.Enabled = spellOk;
@@ -334,7 +337,7 @@ namespace OcrTiengViet.App
             var o = new OcrOptions
             {
                 Lang = Value(langBox) ?? TesseractEngine.DefaultLang(), Psm = int.Parse(Value(psmBox) ?? "3"), Careful = Value(carefulBox) ?? "auto",
-                JoinLines = joinLines.Checked, Spell = spellBox.Enabled && spellBox.Checked, PageBreak = pageBreak.Checked,
+                JoinLines = joinLines.Checked, Spell = spellBox.Enabled && spellBox.Checked, PageBreak = pageBreak.Checked, Tables = tablesBox.Checked,
             };
             var j = new OcrJob { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(files[0]), Options = o };
             j.Dir = Path.Combine(Path.Combine(Path.GetTempPath(), "ocr_tieng_viet"), j.Id);

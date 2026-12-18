@@ -187,6 +187,7 @@
       <option value="11">Chữ rải rác (biển hiệu, hoá đơn…)</option>
     </select>
     <label class="check" style="margin-top:14px"><input id="joinLines" type="checkbox" checked> Nối các dòng bị ngắt trong cùng đoạn</label>
+    <label class="check" style="margin-top:6px" title="Tìm bảng có kẻ khung trên trang, đọc chữ từng ô rồi dựng lại thành bảng Word (kể cả ô gộp). Bảng không kẻ khung vẫn ra dòng chữ."><input id="tablesOpt" type="checkbox" checked> Dựng lại bảng kẻ khung thành bảng Word</label>
     <label for="careful">Đọc kỹ <small>– đọc trang nhiều lần rồi bỏ phiếu từng từ</small></label>
     <select id="careful">
       <option value="auto" selected>Tự động – khi Tesseract kém tự tin (khuyên dùng)</option>
@@ -228,7 +229,7 @@
       <div class="actions">
         <a id="downloadBtn" class="btn word" style="display:none">⬇ Tải file Word (.docx)</a>
         <span id="kieuPick" class="kieu-pick" style="display:none">
-          <a id="downloadNd30Btn" class="btn word" title="Khổ A4, lề, phông chữ, cỡ chữ theo kiểu văn bản chọn bên cạnh (Nghị định 30, văn bản Đảng, Đoàn, Công đoàn … hoặc kiểu tự tạo); khối tiêu đề (cơ quan – quốc hiệu, số – ngày tháng) và khối chữ ký (nơi nhận – người ký) dựng lại thành bảng không viền. Chỉ định dạng, không sửa chữ. Hợp với văn bản hành chính; bảng biểu, mẫu đơn nên dùng file thường.">⬇ Word căn chỉnh</a>
+          <a id="downloadNd30Btn" class="btn word" title="Khổ A4, lề, phông chữ, cỡ chữ theo kiểu văn bản chọn bên cạnh (Nghị định 30, văn bản Đảng, Đoàn, Công đoàn … hoặc kiểu tự tạo); khối tiêu đề (cơ quan – quốc hiệu, số – ngày tháng) và khối chữ ký (nơi nhận – người ký) dựng lại thành bảng không viền. Chỉ định dạng, không sửa chữ. Bảng kẻ khung ra thành bảng Word.">⬇ Word căn chỉnh</a>
           <select id="kieuSel" title="Kiểu văn bản (thể thức) dùng khi căn chỉnh"><option value="tu_dong">Tự nhận biết theo phần đầu văn bản</option><option value="nd30">Hành chính – Nghị định 30/2020/NĐ-CP</option></select>
           <a href="#" id="openKieu" class="hint" style="color:var(--accent-d); font-weight:600" title="Xem, tạo, sửa kiểu văn bản">⚙ Kiểu văn bản…</a>
         </span>
@@ -481,6 +482,7 @@ $("startBtn").onclick = async () => {
   fd.append("psm", $("psm").value);
   fd.append("tess_lang", $("tessLang").value);
   fd.append("join_lines", $("joinLines").checked ? "true" : "false");
+  fd.append("tables", $("tablesOpt").checked ? "true" : "false");
   fd.append("prompt", $("prompt").value);
   fd.append("max_num", $("maxNum").value);
   fd.append("num_beams", $("mode").value === "quality" ? "3" : "1");

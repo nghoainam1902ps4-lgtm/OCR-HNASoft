@@ -298,7 +298,7 @@ namespace OcrTiengViet
                 int b = i == bodyTo[0] ? bodyTo[1] : p.Length;
                 if (i == bodyTo[0] && sig == null) b = p.Length;
                 string piece = Py.Slice(p, a, b).Trim();
-                if (piece.Length > 0 && AlnumCount(piece) >= 2 && !placed.Contains(Norm(piece))) body.Add(piece);
+                if (piece.Length > 0 && (AlnumCount(piece) >= 2 || DocxExport.IsTableLine(piece)) && !placed.Contains(Norm(piece))) body.Add(piece);   // giữ dòng «|---|» của bảng
             }
             return new PageParts { Header = header, Body = body, Signature = sig };
         }
@@ -313,6 +313,7 @@ namespace OcrTiengViet
             int subjectLeft = 0;
             for (int i = 0; i < body.Count; i++)
             {
+                if (DocxExport.IsTableLine(body[i])) { outp.Add(new KeyValuePair<string, string>("table", body[i])); continue; }   // hàng bảng
                 string text = body[i], n = Norm(text), role = "body";
                 if (IsTitle(text))
                 {
@@ -511,7 +512,15 @@ namespace OcrTiengViet
             {
                 string role = items[i].Key, text = items[i].Value;
                 if (role == "page_number") continue;
-                if (DocxExport.IsTableLine(text)) { DocxExport.AddTable(doc, new List<string> { text }); continue; }
+                if (role == "table")                             // các hàng bảng liền nhau, cùng số cột thành MỘT bảng
+                {
+                    Func<int, int, bool> same = (x, y) => items[x].Key == "table" && DocxExport.SplitRowCount(items[x].Value) == DocxExport.SplitRowCount(items[y].Value);
+                    if (i > 0 && same(i - 1, i)) continue;
+                    int j = i;
+                    while (j < items.Count && same(j, i)) j++;
+                    DocxExport.AddTable(doc, items.Skip(i).Take(j - i).Select(it => it.Value).ToList(), k.TextW, Math.Max(k.N("co_chu") - 1, 11));
+                    continue;
+                }
                 var p = doc.AddParagraph();
                 switch (role)
                 {

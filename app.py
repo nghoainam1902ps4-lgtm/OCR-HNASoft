@@ -30,6 +30,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
+import bang_bieu
 import kieu_van_ban
 import spell_correct
 import tesseract_engine
@@ -347,7 +348,11 @@ def _run_job(job: Job):
                 if not is_pdf:
                     page.scan_dpi = _image_scan_dpi(image)
                 page.model = tesseract_engine.model_for(opts["tess_lang"], page.scan_dpi)
-                ocr_opts = dict(psm=opts["psm"], join_lines=opts["join_lines"], lang=page.model)
+                tables = None
+                if opts.get("tables", True):
+                    # bảng kẻ khung: chữ trong bảng ghi thành bảng (markdown) theo vị trí từng từ
+                    tables = bang_bieu.detect(ocr_image, (dpi if is_pdf else page.scan_dpi) or 300) or None
+                ocr_opts = dict(psm=opts["psm"], join_lines=opts["join_lines"], lang=page.model, tables=tables)
                 doubts = []
                 ocr_dpi = dpi if is_pdf else None
                 mode = opts.get("careful", "auto")   # auto | on | off
@@ -664,6 +669,7 @@ async def create_job(
     engine_id: str = Form("tesseract", alias="engine"),
     psm: int = Form(3),
     join_lines: bool = Form(True),
+    tables: bool = Form(True),   # dựng lại bảng kẻ khung (bang_bieu.py)
     tess_lang: str = Form(""),  # để trống = mặc định (vie_agri nếu có)
     prompt: str = Form(DEFAULT_PROMPT),
     max_num: int = Form(6),
@@ -702,6 +708,7 @@ async def create_job(
             "engine": engine_id,
             "psm": psm if psm in tesseract_engine.PSM_MODES else 3,
             "join_lines": bool(join_lines),
+            "tables": bool(tables),
             "tess_lang": tess_lang,
             "prompt": (prompt or DEFAULT_PROMPT).strip(),
             "max_num": min(max(int(max_num), 1), 12),
