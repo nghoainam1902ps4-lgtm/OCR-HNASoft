@@ -10,25 +10,32 @@ using System.Windows.Forms;
 
 namespace OcrTiengViet.App
 {
-    /// <summary>Cửa sổ chính: chọn / kéo thả PDF, ảnh → OCR (Tesseract, đọc kỹ, sửa chính tả) → xem, sửa → lưu Word.</summary>
-    sealed class MainForm : Form
+    /// <summary>Cửa sổ chính: chọn / kéo thả PDF, ảnh → OCR (Tesseract, đọc kỹ, sửa chính tả) → xem, sửa → lưu Word.
+    /// Giao diện theo bộ thiết kế «Agribank Modern Workspace» (5400MauBieu): thanh tiêu đề đỏ đô, thanh bên trắng, vùng làm
+    /// việc xám nhạt với các thẻ, thanh công cụ dưới chia nhóm.</summary>
+    sealed class MainForm : ChromeForm
     {
         static readonly Color Green = Color.FromArgb(0xC6, 0xF6, 0xC1), Yellow = Color.FromArgb(0xFF, 0xF1, 0xA6);
 
-        readonly ListView fileList = new ListView();
+        readonly ListBox fileList = new ListBox();
+        readonly Dictionary<string, string> pagesOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly ComboBox langBox = new ComboBox(), psmBox = new ComboBox(), carefulBox = new ComboBox(), wordStyleBox = new ComboBox();
         readonly TextBox pagesBox = new TextBox();
-        readonly CheckBox joinLines = new CheckBox(), spellBox = new CheckBox(), pageBreak = new CheckBox(), tablesBox = new CheckBox();
-        readonly Button startBtn = new Button(), stopBtn = new Button(), saveNd30Btn = new Button(), saveWordBtn = new Button();
-        readonly ProgressBar progress = new ProgressBar();
-        readonly Label statusLabel = new Label(), legend = new Label();
+        readonly UiToggle joinLines = new UiToggle("Nối dòng bị ngắt trong đoạn"), tablesBox = new UiToggle("Dựng lại bảng kẻ khung"),
+            pageBreak = new UiToggle("Ngắt trang Word giữa các trang"), spellBox = new UiToggle("Sửa chính tả bằng AI (ProtonX)");
+        readonly UiButton startBtn = new UiButton("Bắt đầu OCR", UiKind.Primary, Theme.IcoPlay), stopBtn = new UiButton("Dừng", UiKind.Secondary, Theme.IcoStop),
+            saveNd30Btn = new UiButton("Word căn chỉnh", UiKind.Primary, Theme.IcoSave), saveWordBtn = new UiButton("Word giữ nguyên", UiKind.Secondary, Theme.IcoWord),
+            openFileBtn = new UiButton("Mở file", UiKind.Secondary, Theme.IcoOpen), openDirBtn = new UiButton("Mở thư mục", UiKind.Secondary, Theme.IcoFolder),
+            copyBtn = new UiButton("Sao chép trang", UiKind.Secondary, Theme.IcoCopy);
+        readonly UiProgress progress = new UiProgress();
+        readonly Label statusLabel = new Label(), detailLabel = new Label(), savedLabel = new Label(), fileCount = new Label(), engineNote = new Label();
         readonly ListBox pageList = new ListBox();
         readonly PictureBox preview = new PictureBox();
         readonly RichTextBox textBox = new RichTextBox();
         readonly ToolTip tips = new ToolTip();
         readonly System.Windows.Forms.Timer ticker = new System.Windows.Forms.Timer { Interval = 300 };
-        readonly ToolStripStatusLabel savedLabel = new ToolStripStatusLabel();
-        readonly ToolStripDropDownButton openSaved = new ToolStripDropDownButton("Mở…");
+        readonly Card emptyCard = new Card(), resultCard = new Card(), statusCard = new Card();
+        readonly Panel jobView = new Panel(), dropHint = new Panel();
 
         OcrJob job;
         Thread worker;
@@ -38,13 +45,17 @@ namespace OcrTiengViet.App
         // file đã OCR xong (mọi trang): bấm Bắt đầu chỉ chạy file chưa OCR; thêm file mới thì các file này tự rời danh sách
         readonly HashSet<string> doneFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        static string Version
+        {
+            get { var v = typeof(MainForm).Assembly.GetName().Version; return v.Major + "." + v.Minor + "." + v.Build; }
+        }
+
         public MainForm(IEnumerable<string> initialFiles = null)
         {
-            Text = "OCR tiếng Việt – PDF / Ảnh → Word";
-            Font = new Font("Segoe UI", 9.75f);
-            AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(1240, 780);
-            MinimumSize = new Size(960, 600);
+            Text = "OCR tiếng Việt — Nhận dạng PDF / ảnh thành Word";
+            TitleIcon = Theme.IcoDoc;
+            ClientSize = new Size(Theme.S(1280), Theme.S(800));
+            MinimumSize = new Size(Theme.S(1000), Theme.S(620));
             StartPosition = FormStartPosition.CenterScreen;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             AllowDrop = true;
@@ -53,6 +64,7 @@ namespace OcrTiengViet.App
 
             BuildLayout();
             LoadOptions();
+            UpdateFileCount();
             if (initialFiles != null) AddFiles(initialFiles);
             ticker.Tick += (s, e) => UpdateStatus();
             FormClosing += OnClosing;
@@ -61,156 +73,378 @@ namespace OcrTiengViet.App
         // ================================================================== bố cục
         void BuildLayout()
         {
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 6 };
-            Controls.Add(split);
-            var status = new StatusStrip();
-            status.Items.Add(savedLabel);
-            savedLabel.Spring = true;
-            savedLabel.TextAlign = ContentAlignment.MiddleLeft;
-            openSaved.Visible = false;
-            openSaved.DropDownItems.Add("Mở file Word", null, (s, e) => OpenPath(lastSaved));
-            openSaved.DropDownItems.Add("Mở thư mục chứa file", null, (s, e) => { if (lastSaved != null) Process.Start("explorer.exe", "/select,\"" + lastSaved + "\""); });
-            status.Items.Add(openSaved);
-            Controls.Add(status);
-            Load += (s, e) => { split.SplitterDistance = Scale(390); };
+            var workspace = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg, Padding = new Padding(Theme.S(12)) };
+            var sidebar = BuildSidebar();
+            Body.Controls.Add(workspace);
+            Body.Controls.Add(sidebar);
+            foreach (Control c in new Control[] { workspace, Body }) { c.AllowDrop = true; c.DragEnter += OnDragEnter; c.DragDrop += OnDragDrop; }
 
-            // ---------------- cột trái: file + tuỳ chọn
-            var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10), AutoScroll = true };
-            split.Panel1.Controls.Add(left);
+            BuildEmptyState();
+            BuildJobView();
+            workspace.Controls.Add(jobView);
+            workspace.Controls.Add(emptyCard);
+            jobView.Visible = false;
+        }
 
-            left.Controls.Add(Heading("1. File PDF hoặc ảnh"));
-            fileList.View = View.Details;
-            fileList.FullRowSelect = true;
-            fileList.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-            fileList.Columns.Add("Tên file", Scale(240));
-            fileList.Columns.Add("Trang", Scale(60), HorizontalAlignment.Right);
-            fileList.Height = Scale(150);
-            fileList.Dock = DockStyle.Top;
+        Panel BuildSidebar()
+        {
+            var side = new Panel { Dock = DockStyle.Left, Width = Theme.S(310), BackColor = Theme.Surface };
+            side.Paint += (s, e) => { using (var p = new Pen(Theme.Border)) e.Graphics.DrawLine(p, side.Width - 1, 0, side.Width - 1, side.Height); };
+
+            // tên app, phiên bản (như «5400MauBieu / Phiên bản» ở thanh bên)
+            var brand = new Panel { Dock = DockStyle.Top, Height = Theme.S(62), BackColor = Theme.Surface };
+            brand.Paint += (s, e) =>
+            {
+                var g = e.Graphics;
+                Theme.DrawIcon(g, Theme.IcoDoc, new Rectangle(Theme.S(16), Theme.S(12), Theme.S(22), Theme.S(22)), Theme.Primary, 13f);
+                TextRenderer.DrawText(g, "OCR tiếng Việt", Theme.Brand, new Point(Theme.S(46), Theme.S(11)), Theme.Primary);
+                TextRenderer.DrawText(g, "Phiên bản: " + Version + " · Tesseract 5", Theme.Caption, new Point(Theme.S(47), Theme.S(35)), Theme.Text2);
+                using (var p = new Pen(Theme.Border)) g.DrawLine(p, Theme.S(16), brand.Height - 1, side.Width - Theme.S(17), brand.Height - 1);
+            };
+
+            // nút chạy ở cuối thanh bên (như nút «Tìm kiếm mẫu biểu»)
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = Theme.S(96), BackColor = Theme.Surface, Padding = new Padding(Theme.S(12), Theme.S(12), Theme.S(12), Theme.S(8)) };
+            bottom.Paint += (s, e) => { using (var p = new Pen(Theme.Border)) e.Graphics.DrawLine(p, 0, 0, bottom.Width, 0); };
+            startBtn.Height = Theme.S(40);
+            startBtn.Click += (s, e) => StartJob();
+            stopBtn.Height = Theme.S(40);
+            stopBtn.Enabled = false;
+            stopBtn.Click += (s, e) => { if (job != null) { job.Cancel = true; stopBtn.Enabled = false; } };
+            var runRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = Theme.S(40), ColumnCount = 2, BackColor = Theme.Surface, Margin = new Padding(0) };
+            runRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            runRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(96)));
+            startBtn.Dock = DockStyle.Fill; startBtn.Margin = new Padding(0, 0, Theme.S(8), 0);
+            stopBtn.Dock = DockStyle.Fill; stopBtn.Margin = new Padding(0);
+            runRow.Controls.Add(startBtn, 0, 0);
+            runRow.Controls.Add(stopBtn, 1, 0);
+            engineNote.Dock = DockStyle.Bottom; engineNote.Height = Theme.S(24); engineNote.ForeColor = Theme.Text2; engineNote.Font = Theme.Caption;
+            engineNote.TextAlign = ContentAlignment.MiddleLeft;
+            bottom.Controls.Add(engineNote);
+            bottom.Controls.Add(runRow);
+            AcceptButton = startBtn;
+
+            // phần giữa cuộn được: tệp + tuỳ chọn
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Surface, Padding = new Padding(Theme.S(16), Theme.S(4), Theme.S(14), Theme.S(8)) };
+            var col = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Theme.Surface };
+            col.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scroll.Controls.Add(col);
+            Action<Control> add = c => { c.Dock = DockStyle.Fill; col.Controls.Add(c); };
+
+            var head = new Panel { Height = Theme.S(34), BackColor = Theme.Surface, Margin = new Padding(0, Theme.S(6), 0, 0) };
+            head.Paint += (s, e) => TextRenderer.DrawText(e.Graphics, "Tệp cần OCR", Theme.Semibold, new Point(0, Theme.S(10)), Theme.Text);
+            fileCount.AutoSize = true; fileCount.ForeColor = Theme.Text2; fileCount.Font = Theme.Caption; fileCount.Location = new Point(Theme.S(96), Theme.S(12));
+            head.Controls.Add(fileCount);
+            add(head);
+
+            var listFrame = new Panel { Height = Theme.S(128), BackColor = Theme.Border, Padding = new Padding(1), Margin = new Padding(0, 0, 0, Theme.S(8)) };
+            fileList.Dock = DockStyle.Fill;
+            fileList.BorderStyle = BorderStyle.None;
+            fileList.IntegralHeight = false;
+            fileList.SelectionMode = SelectionMode.MultiExtended;
+            fileList.DrawMode = DrawMode.OwnerDrawFixed;
+            fileList.ItemHeight = Theme.S(30);
+            fileList.BackColor = Theme.Surface;
+            fileList.DrawItem += DrawFileItem;
             fileList.AllowDrop = true;
             fileList.DragEnter += OnDragEnter;
             fileList.DragDrop += OnDragDrop;
             fileList.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
-            left.Controls.Add(fileList);
-            var fileBtns = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = false };
-            fileBtns.Controls.Add(MakeButton("Thêm file…", (s, e) => BrowseFiles()));
-            fileBtns.Controls.Add(MakeButton("Bỏ file chọn", (s, e) => RemoveSelected()));
-            fileBtns.Controls.Add(MakeButton("Bỏ hết", (s, e) => { files.Clear(); doneFiles.Clear(); fileList.Items.Clear(); }));
-            left.Controls.Add(fileBtns);
-            left.Controls.Add(Hint("Kéo thả file vào cửa sổ này cũng được. Nhận PDF, PNG, JPG, BMP, TIFF."));
+            fileList.MouseMove += (s, e) =>
+            {
+                int i = fileList.IndexFromPoint(e.Location);
+                string tip = i >= 0 && i < files.Count ? files[i] + (doneFiles.Contains(files[i]) ? "\nĐã OCR xong – bấm Bắt đầu sẽ không chạy lại file này" : "") : "";
+                if (tips.GetToolTip(fileList) != tip) tips.SetToolTip(fileList, tip);
+            };
+            dropHint.Dock = DockStyle.Fill;
+            dropHint.BackColor = Theme.Surface;
+            dropHint.Cursor = Cursors.Hand;
+            dropHint.Paint += (s, e) =>
+            {
+                var g = e.Graphics; int w = dropHint.Width, h = dropHint.Height;
+                using (var p = new Pen(Theme.BorderStrong) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                    g.DrawRectangle(p, Theme.S(6), Theme.S(6), w - Theme.S(13), h - Theme.S(13));
+                Theme.DrawIcon(g, "\uE898", new Rectangle(0, h / 2 - Theme.S(30), w, Theme.S(26)), Theme.Text2, 14f);
+                TextRenderer.DrawText(g, "Kéo thả file PDF / ảnh vào đây", Theme.Label, new Rectangle(0, h / 2, w, Theme.S(18)), Theme.Text2, TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, "hoặc bấm để chọn file", Theme.Caption, new Rectangle(0, h / 2 + Theme.S(18), w, Theme.S(18)), Theme.Disabled, TextFormatFlags.HorizontalCenter);
+            };
+            dropHint.Click += (s, e) => BrowseFiles();
+            dropHint.AllowDrop = true; dropHint.DragEnter += OnDragEnter; dropHint.DragDrop += OnDragDrop;
+            listFrame.Controls.Add(dropHint);
+            listFrame.Controls.Add(fileList);
+            add(listFrame);
 
-            left.Controls.Add(Heading("2. Tuỳ chọn"));
-            var opts = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
-            opts.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            opts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            AddRow(opts, "Dữ liệu nhận dạng", langBox);
-            AddRow(opts, "Bố cục trang", psmBox);
-            AddRow(opts, "Đọc kỹ", carefulBox);
-            AddRow(opts, "Trang PDF", pagesBox);
-            AddRow(opts, "File Word", wordStyleBox);
-            left.Controls.Add(opts);
-            var kieuLink = new LinkLabel { Text = "⚙ Kiểu văn bản (NĐ 30, Đảng, Đoàn…)", AutoSize = true, Margin = new Padding(3, 2, 3, 4) };
-            kieuLink.LinkClicked += (s, e) => OpenKieu();
-            left.Controls.Add(kieuLink);
+            var fileBtns = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Surface, Margin = new Padding(0) };
+            var addBtn = new UiButton("Thêm file…", UiKind.Secondary, Theme.IcoAdd);
+            addBtn.Click += (s, e) => BrowseFiles();
+            var remBtn = new UiButton("", UiKind.Ghost, Theme.IcoDelete) { Width = Theme.S(34) };
+            remBtn.Click += (s, e) => RemoveSelected();
+            tips.SetToolTip(remBtn, "Bỏ các file đang chọn khỏi danh sách (phím Delete)");
+            var clrBtn = new UiButton("", UiKind.Ghost, Theme.IcoClear) { Width = Theme.S(34) };
+            clrBtn.Click += (s, e) => { files.Clear(); doneFiles.Clear(); fileList.Items.Clear(); UpdateFileCount(); };
+            tips.SetToolTip(clrBtn, "Bỏ hết các file trong danh sách");
+            fileBtns.Controls.AddRange(new Control[] { addBtn, remBtn, clrBtn });
+            col.Controls.Add(fileBtns);
+
+            add(Theme.Section("Tuỳ chọn"));
+            var grid = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Theme.Surface, Margin = new Padding(0) };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(92)));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            foreach (var kv in new[]
+            {
+                new KeyValuePair<string, Control>("Dữ liệu", langBox), new KeyValuePair<string, Control>("Bố cục trang", psmBox),
+                new KeyValuePair<string, Control>("Đọc kỹ", carefulBox), new KeyValuePair<string, Control>("Trang PDF", pagesBox),
+                new KeyValuePair<string, Control>("File Word", wordStyleBox),
+            })
+            {
+                grid.Controls.Add(new Label { Text = kv.Key, AutoSize = true, ForeColor = Theme.Text2, Font = Theme.Label, Anchor = AnchorStyles.Left, Margin = new Padding(0, Theme.S(4), Theme.S(4), Theme.S(4)) });
+                kv.Value.Dock = DockStyle.Fill;
+                kv.Value.Margin = new Padding(0, Theme.S(3), 0, Theme.S(3));
+                grid.Controls.Add(kv.Value);
+            }
+            add(grid);
+            pagesBox.Text = "";
+            SetCue(pagesBox, "tất cả – hoặc vd 1-3,5");
+            foreach (var c in new[] { langBox, psmBox, carefulBox, wordStyleBox }) Theme.Style(c);
+            Theme.Style(pagesBox);
             tips.SetToolTip(wordStyleBox, "Word căn chỉnh theo thể thức văn bản. «Tự nhận biết»: chọn kiểu theo phần đầu từng văn bản (quốc hiệu, tên cơ quan).");
-            foreach (var c in new[] { langBox, psmBox, carefulBox, wordStyleBox }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.Dock = DockStyle.Fill; }
-            pagesBox.Dock = DockStyle.Fill;
             tips.SetToolTip(pagesBox, "Để trống = tất cả. Ví dụ: 1-3,5");
             tips.SetToolTip(carefulBox, "Đọc trang nhiều lần rồi bỏ phiếu từng từ; chỗ các lần đọc không khớp được tô vàng.");
-            joinLines.Text = "Nối các dòng bị ngắt trong cùng đoạn";
-            spellBox.Text = "Sửa chính tả bằng AI (ProtonX)";
-            pageBreak.Text = "Ngắt trang Word giữa các trang";
-            tablesBox.Text = "Dựng lại bảng kẻ khung thành bảng Word";
             tips.SetToolTip(tablesBox, "Tìm bảng có kẻ khung trên trang, xếp chữ vào từng ô rồi dựng lại thành bảng Word (kể cả ô gộp). Bảng không kẻ khung vẫn ra dòng chữ.");
-            foreach (var c in new[] { joinLines, tablesBox, pageBreak, spellBox }) { c.AutoSize = true; c.Margin = new Padding(3, 4, 3, 2); left.Controls.Add(c); }
-            var dictLink = new LinkLabel { Text = "📖 Quản lý từ điển (từ đúng / từ sai)…", AutoSize = true, Margin = new Padding(22, 0, 3, 6) };
-            dictLink.LinkClicked += (s, e) => OpenDictionary(null);
-            left.Controls.Add(dictLink);
-            left.Controls.Add(Hint("Sửa chính tả: tự sửa chỗ chắc chắn (tô xanh), tô vàng chỗ cần xem lại. Mô hình ProtonX chỉ dùng cho mục đích phi thương mại."));
+            var gap = new Panel { Height = Theme.S(6), BackColor = Theme.Surface };
+            add(gap);
+            foreach (var t in new[] { joinLines, tablesBox, pageBreak, spellBox }) add(t);
+            tips.SetToolTip(spellBox, "Tự sửa chỗ chắc chắn (tô xanh), tô vàng chỗ cần xem lại. Mô hình ProtonX chỉ dùng cho mục đích phi thương mại.");
 
-            var runBtns = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = false, Margin = new Padding(0, 12, 0, 0) };
-            startBtn.Text = "▶  Bắt đầu";
-            startBtn.Font = new Font(Font, FontStyle.Bold);
-            startBtn.Size = new Size(Scale(150), Scale(36));
-            startBtn.Click += (s, e) => StartJob();
-            stopBtn.Text = "■  Dừng";
-            stopBtn.Size = new Size(Scale(90), Scale(36));
-            stopBtn.Enabled = false;
-            stopBtn.Click += (s, e) => { if (job != null) { job.Cancel = true; stopBtn.Enabled = false; } };
-            runBtns.Controls.Add(startBtn);
-            runBtns.Controls.Add(stopBtn);
-            left.Controls.Add(runBtns);
-            AcceptButton = startBtn;
+            var links = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = Theme.Surface, Margin = new Padding(0, Theme.S(4), 0, 0) };
+            var kieuBtn = new UiButton("Kiểu văn bản", UiKind.Secondary, Theme.IcoSettings);
+            kieuBtn.Click += (s, e) => OpenKieu();
+            tips.SetToolTip(kieuBtn, "Kiểu văn bản cho Word căn chỉnh: NĐ 30, Đảng, Đoàn, Công đoàn… và kiểu tự tạo");
+            var dictBtn = new UiButton("Từ điển", UiKind.Secondary, Theme.IcoBook);
+            dictBtn.Click += (s, e) => OpenDictionary(null);
+            tips.SetToolTip(dictBtn, "Quản lý từ đúng / từ sai cho bước sửa chính tả");
+            links.Controls.Add(kieuBtn);
+            links.Controls.Add(dictBtn);
+            col.Controls.Add(links);
 
-            // ---------------- cột phải: tiến độ + kết quả
-            var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(6, 10, 10, 6) };
-            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            split.Panel2.Controls.Add(right);
-            statusLabel.AutoSize = true;
-            statusLabel.Text = "Chọn file PDF hoặc ảnh rồi bấm Bắt đầu.";
-            right.Controls.Add(statusLabel);
-            progress.Dock = DockStyle.Top;
-            progress.Height = Scale(14);
-            right.Controls.Add(progress);
+            side.Controls.Add(scroll);
+            side.Controls.Add(bottom);
+            side.Controls.Add(brand);
+            return side;
+        }
 
-            var results = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 6 };
+        /// <summary>Màn hình trống (như SCREEN-01): biểu tượng, tiêu đề, mô tả, ba bước, nút chính.</summary>
+        void BuildEmptyState()
+        {
+            emptyCard.Dock = DockStyle.Fill;
+            var inner = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, BackColor = Theme.Surface, Anchor = AnchorStyles.None };
+            Action<Control> add = c => { c.Anchor = AnchorStyles.None; inner.Controls.Add(c); };
+            var tile = new Panel { Size = new Size(Theme.S(56), Theme.S(56)), BackColor = Theme.Surface, Margin = new Padding(0, 0, 0, Theme.S(14)) };
+            tile.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var path = Theme.Round(new Rectangle(0, 0, tile.Width - 1, tile.Height - 1), Theme.S(10)))
+                using (var b = new SolidBrush(Theme.Selection)) e.Graphics.FillPath(b, path);
+                Theme.DrawIcon(e.Graphics, Theme.IcoDoc, new Rectangle(0, 0, tile.Width, tile.Height), Theme.Primary, 18f);
+            };
+            add(tile);
+            add(new Label { Text = "Chưa có văn bản nào", AutoSize = true, Font = Theme.ScreenTitle, ForeColor = Theme.Text, Margin = new Padding(0, 0, 0, Theme.S(8)) });
+            add(new Label
+            {
+                Text = "Đưa file PDF hoặc ảnh văn bản vào, app nhận dạng chữ tiếng Việt, sửa chính tả\r\nrồi lưu thành file Word – giữ bảng biểu, căn chỉnh theo thể thức văn bản.",
+                AutoSize = true, Font = Theme.Body, ForeColor = Theme.Text2, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 0, 0, Theme.S(14)),
+            });
+            var steps = new Label
+            {
+                Text = "1.  Kéo thả file PDF / ảnh vào cửa sổ, hoặc bấm «Chọn file».\r\n" +
+                       "2.  Chọn tuỳ chọn ở thanh bên trái (mặc định đã hợp với văn bản Agribank).\r\n" +
+                       "3.  Bấm «Bắt đầu OCR», xem lại chữ tô xanh / vàng rồi lưu Word.",
+                AutoSize = true, Font = Theme.Body, ForeColor = Theme.Text, BackColor = Theme.Surface2,
+                Padding = new Padding(Theme.S(22), Theme.S(14), Theme.S(22), Theme.S(14)), Margin = new Padding(0, 0, 0, Theme.S(16)),
+            };
+            add(steps);
+            var btns = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Surface, Margin = new Padding(0, 0, 0, Theme.S(12)) };
+            var pick = new UiButton("Chọn file PDF / ảnh", UiKind.Primary, Theme.IcoFolder);
+            pick.Click += (s, e) => BrowseFiles();
+            var kieu = new UiButton("Kiểu văn bản", UiKind.Secondary, Theme.IcoSettings);
+            kieu.Click += (s, e) => OpenKieu();
+            var dict = new UiButton("Từ điển", UiKind.Secondary, Theme.IcoBook);
+            dict.Click += (s, e) => OpenDictionary(null);
+            btns.Controls.AddRange(new Control[] { pick, kieu, dict });
+            add(btns);
+            add(new Label { Text = "Phiên bản " + Version + " · chạy hoàn toàn trên máy, không gửi dữ liệu ra ngoài", AutoSize = true, Font = Theme.Caption, ForeColor = Theme.Text2 });
+            emptyCard.Controls.Add(inner);
+            emptyCard.Resize += (s, e) => inner.Location = new Point(Math.Max(0, (emptyCard.Width - inner.Width) / 2), Math.Max(0, (emptyCard.Height - inner.Height) / 2 - Theme.S(20)));
+            inner.SizeChanged += (s, e) => inner.Location = new Point(Math.Max(0, (emptyCard.Width - inner.Width) / 2), Math.Max(0, (emptyCard.Height - inner.Height) / 2 - Theme.S(20)));
+            emptyCard.AllowDrop = true; emptyCard.DragEnter += OnDragEnter; emptyCard.DragDrop += OnDragDrop;
+        }
+
+        /// <summary>Vùng kết quả (như SCREEN-02): thẻ tiến độ, thẻ trang | ảnh | văn bản, thanh công cụ dưới chia nhóm.</summary>
+        void BuildJobView()
+        {
+            jobView.Dock = DockStyle.Fill;
+            jobView.BackColor = Theme.Bg;
+
+            statusCard.Dock = DockStyle.Top;
+            statusCard.Height = Theme.S(70);
+            statusLabel.AutoSize = false; statusLabel.Font = Theme.Semibold; statusLabel.ForeColor = Theme.Text; statusLabel.BackColor = Theme.Surface;
+            statusLabel.SetBounds(Theme.S(16), Theme.S(12), Theme.S(600), Theme.S(22));
+            statusLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            detailLabel.AutoSize = false; detailLabel.Font = Theme.Caption; detailLabel.ForeColor = Theme.Text2; detailLabel.BackColor = Theme.Surface;
+            detailLabel.TextAlign = ContentAlignment.MiddleRight;
+            detailLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            progress.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            statusCard.Controls.Add(statusLabel);
+            statusCard.Controls.Add(detailLabel);
+            statusCard.Controls.Add(progress);
+            statusCard.Resize += (s, e) =>
+            {
+                statusLabel.Width = statusCard.Width - Theme.S(260);
+                detailLabel.SetBounds(statusCard.Width - Theme.S(236), Theme.S(12), Theme.S(220), Theme.S(22));
+                progress.SetBounds(Theme.S(16), Theme.S(44), statusCard.Width - Theme.S(32), Theme.S(6));
+            };
+
+            // thanh công cụ dưới: các nhóm có nhãn
+            var toolbar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Padding = new Padding(0, Theme.S(10), 0, 0) };
+            var gSave = new ToolGroup("Lưu Word", Theme.IcoSave);
+            gSave.Add(saveNd30Btn); gSave.Add(saveWordBtn);
+            saveNd30Btn.Click += (s, e) => SaveWord(true);
+            saveWordBtn.Click += (s, e) => SaveWord(false);
+            var gText = new ToolGroup("Văn bản", Theme.IcoEdit);
+            gText.Add(copyBtn);
+            copyBtn.Click += (s, e) => { if (textBox.TextLength > 0) Clipboard.SetText(textBox.Text); };
+            var dictBtn = gText.Add(new UiButton("Từ điển", UiKind.Secondary, Theme.IcoBook));
+            dictBtn.Click += (s, e) => OpenDictionary(null);
+            var gFile = new ToolGroup("Tệp đã lưu", Theme.IcoFolder);
+            gFile.Add(openFileBtn); gFile.Add(openDirBtn);
+            openFileBtn.Click += (s, e) => OpenPath(lastSaved);
+            openDirBtn.Click += (s, e) => { if (lastSaved != null) Process.Start("explorer.exe", "/select,\"" + lastSaved + "\""); };
+            foreach (var b in new[] { saveNd30Btn, saveWordBtn, openFileBtn, openDirBtn, copyBtn }) b.Enabled = false;
+            savedLabel.AutoSize = true; savedLabel.Font = Theme.Caption; savedLabel.ForeColor = Theme.Text2; savedLabel.BackColor = Theme.Surface;
+            savedLabel.Margin = new Padding(Theme.S(4), Theme.S(8), Theme.S(8), 0);
+            savedLabel.MaximumSize = new Size(Theme.S(260), 0);
+            savedLabel.Text = "Chưa lưu";
+            gFile.Add(savedLabel);
+            toolbar.Controls.AddRange(new Control[] { gSave, gText, gFile });
+
+            resultCard.Dock = DockStyle.Fill;
+            resultCard.UseHeader("Kết quả", null, Theme.IcoPage);
+            resultCard.Legend = new List<KeyValuePair<Color, string>>
+            {
+                new KeyValuePair<Color, string>(Green, "đã tự sửa"), new KeyValuePair<Color, string>(Yellow, "cần xem lại – chuột phải để sửa"),
+            };
+            var results = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = Theme.S(5), BackColor = Theme.Border };
+            results.Panel1.BackColor = results.Panel2.BackColor = Theme.Surface;
             pageList.Dock = DockStyle.Fill;
+            pageList.BorderStyle = BorderStyle.None;
             pageList.IntegralHeight = false;
+            pageList.DrawMode = DrawMode.OwnerDrawFixed;
+            pageList.ItemHeight = Theme.S(34);
+            pageList.DrawItem += DrawPageItem;
             pageList.SelectedIndexChanged += (s, e) => ShowPage();
+            results.Panel1.Padding = new Padding(Theme.S(6));
             results.Panel1.Controls.Add(pageList);
-            var view = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 6 };
+            var view = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = Theme.S(5), BackColor = Theme.Border };
+            view.Panel1.BackColor = view.Panel2.BackColor = Theme.Surface;
             preview.Dock = DockStyle.Fill;
             preview.SizeMode = PictureBoxSizeMode.Zoom;
-            preview.BackColor = Color.FromArgb(0xF0, 0xF2, 0xF5);
+            preview.BackColor = Theme.Surface2;
             view.Panel1.Controls.Add(preview);
             textBox.Dock = DockStyle.Fill;
+            textBox.BorderStyle = BorderStyle.None;
             textBox.Font = new Font("Consolas", 10.5f);
+            textBox.ForeColor = Theme.Text;
             textBox.HideSelection = false;
             textBox.DetectUrls = false;
             textBox.TextChanged += OnTextEdited;
             textBox.MouseUp += OnTextMouseUp;
+            view.Panel2.Padding = new Padding(Theme.S(10), Theme.S(8), Theme.S(4), Theme.S(4));
             view.Panel2.Controls.Add(textBox);
             results.Panel2.Controls.Add(view);
-            right.Controls.Add(results);
-            Load += (s, e) => { results.SplitterDistance = Scale(190); view.SplitterDistance = (int)(view.Width * 0.42); };
+            resultCard.Controls.Add(results);
+            resultCard.VisibleChanged += (s, e) =>
+            {
+                if (!resultCard.Visible || results.Width < Theme.S(400)) return;
+                results.SplitterDistance = Theme.S(220);
+                view.SplitterDistance = (int)(view.Width * 0.44);
+            };
 
-            var bottom = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-            saveNd30Btn.Text = "Lưu Word căn chỉnh…";
-            saveWordBtn.Text = "Lưu Word giữ nguyên…";
-            foreach (var b in new[] { saveNd30Btn, saveWordBtn }) { b.AutoSize = true; b.Padding = new Padding(8, 3, 8, 3); b.Enabled = false; bottom.Controls.Add(b); }
-            saveNd30Btn.Click += (s, e) => SaveWord(true);
-            saveWordBtn.Click += (s, e) => SaveWord(false);
-            legend.AutoSize = true;
-            legend.Margin = new Padding(12, 8, 3, 3);
-            legend.ForeColor = Color.DimGray;
-            legend.Text = "Nền xanh: đã tự sửa · Nền vàng: cần xem lại · Chuột phải vào chữ tô màu để sửa / thêm vào từ điển · Sửa tay trực tiếp được.";
-            bottom.Controls.Add(legend);
-            right.Controls.Add(bottom);
+            var spacer = new Panel { Dock = DockStyle.Top, Height = Theme.S(10), BackColor = Theme.Bg };
+            jobView.Controls.Add(resultCard);
+            jobView.Controls.Add(spacer);
+            jobView.Controls.Add(statusCard);
+            jobView.Controls.Add(toolbar);
         }
 
-        int Scale(int px) { return (int)Math.Round(px * DeviceDpi / 96.0); }
-
-        static Label Heading(string text) { return new Label { Text = text, AutoSize = true, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(3, 10, 3, 4) }; }
-
-        Label Hint(string text)
+        void DrawFileItem(object sender, DrawItemEventArgs e)
         {
-            return new Label { Text = text, AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(Scale(360), 0), Margin = new Padding(3, 2, 3, 6) };
+            if (e.Index < 0 || e.Index >= files.Count) return;
+            string f = files[e.Index];
+            bool sel = (e.State & DrawItemState.Selected) != 0, done = doneFiles.Contains(f);
+            var g = e.Graphics;
+            using (var b = new SolidBrush(sel ? Theme.Selection : Theme.Surface)) g.FillRectangle(b, e.Bounds);
+            var r = e.Bounds;
+            string ext = Path.GetExtension(f).ToLowerInvariant();
+            Color ic = done ? Theme.Ok : ext == ".pdf" ? Theme.Primary : Theme.Info;
+            Theme.DrawIcon(g, done ? Theme.IcoCheck : ext == ".pdf" ? Theme.IcoDoc : Theme.IcoPicture, new Rectangle(r.X + Theme.S(8), r.Y, Theme.S(18), r.Height), ic, 10f);
+            string pages = pagesOf.ContainsKey(f) ? pagesOf[f] + " tr" : "";
+            int pw = TextRenderer.MeasureText(pages, Theme.Caption).Width;
+            TextRenderer.DrawText(g, Path.GetFileName(f), Theme.Label, new Rectangle(r.X + Theme.S(32), r.Y, r.Width - Theme.S(44) - pw, r.Height),
+                done ? Theme.Text2 : sel ? Theme.SelectionText : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, pages, Theme.Caption, new Rectangle(r.Right - pw - Theme.S(10), r.Y, pw + 4, r.Height), Theme.Text2, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
         }
 
-        static Button MakeButton(string text, EventHandler click)
+        void DrawPageItem(object sender, DrawItemEventArgs e)
         {
-            var b = new Button { Text = text, AutoSize = true, Padding = new Padding(4, 1, 4, 1) };
-            b.Click += click;
-            return b;
+            if (job == null || e.Index < 0 || e.Index >= job.Pages.Count) return;
+            var p = job.Pages[e.Index];
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            var g = e.Graphics;
+            var r = e.Bounds;
+            using (var b = new SolidBrush(Theme.Surface)) g.FillRectangle(b, r);
+            if (sel)
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var path = Theme.Round(new Rectangle(r.X, r.Y + 1, r.Width - 1, r.Height - 2), Theme.S(6)))
+                using (var b = new SolidBrush(Theme.Selection)) g.FillPath(b, path);
+            }
+            string glyph; Color col;
+            switch (p.Status)
+            {
+                case "done": glyph = Theme.IcoCheck; col = Theme.Ok; break;
+                case "error": glyph = Theme.IcoClose; col = Theme.Error; break;
+                case "running": glyph = ""; col = Theme.Warn; break;
+                case "cancelled": glyph = ""; col = Theme.Text2; break;
+                default: glyph = ""; col = Theme.Disabled; break;
+            }
+            Theme.DrawIcon(g, glyph, new Rectangle(r.X + Theme.S(6), r.Y, Theme.S(16), r.Height), col, 9f);
+            int nFix = p.Fixes.Count(f => f.Applied), nReview = p.Fixes.Count(f => !f.Applied);
+            string note = nFix + nReview > 0 ? "sửa " + nFix + " · xem " + nReview : p.Status == "running" ? "đang xử lý…" : "";
+            int top = r.Y + Theme.S(2);
+            TextRenderer.DrawText(g, p.Label, Theme.Label, new Rectangle(r.X + Theme.S(28), top, r.Width - Theme.S(32), Theme.S(17)),
+                sel ? Theme.SelectionText : Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, note, Theme.Caption, new Rectangle(r.X + Theme.S(28), top + Theme.S(15), r.Width - Theme.S(32), Theme.S(16)),
+                nReview > 0 ? Theme.Warn : Theme.Text2, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
 
-        static void AddRow(TableLayoutPanel t, string label, Control c)
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
+
+        /// <summary>Chữ gợi ý mờ trong ô nhập (EM_SETCUEBANNER).</summary>
+        static void SetCue(TextBox t, string cue)
         {
-            t.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 8, 3) });
-            t.Controls.Add(c);
+            if (t.IsHandleCreated) SendMessage(t.Handle, 0x1501, new IntPtr(1), cue);
+            else t.HandleCreated += (s, e) => SendMessage(t.Handle, 0x1501, new IntPtr(1), cue);
         }
+
+        void UpdateFileCount()
+        {
+            int todo = files.Count(f => !doneFiles.Contains(f));
+            dropHint.Visible = files.Count == 0;
+            if (dropHint.Visible) dropHint.BringToFront();
+            fileCount.Text = files.Count == 0 ? "" : files.Count + " tệp" + (doneFiles.Count > 0 ? " · " + todo + " chưa OCR" : "");
+            fileList.Invalidate();
+        }
+
+        int Scale(int px) { return Theme.S(px); }
 
         sealed class Item
         {
@@ -239,9 +473,12 @@ namespace OcrTiengViet.App
             string tessNote;
             if (!TesseractEngine.Availability(out tessNote))
             {
-                statusLabel.Text = "Không chạy được Tesseract: " + tessNote;
+                engineNote.Text = "Không chạy được Tesseract: " + tessNote;
+                engineNote.ForeColor = Theme.Error;
                 startBtn.Enabled = false;
             }
+            else engineNote.Text = "● Tesseract sẵn sàng" + (spellOk ? " · sửa chính tả sẵn sàng" : " · không có sửa chính tả");
+            tips.SetToolTip(engineNote, engineNote.Text);
         }
 
         /// <summary>«File Word»: căn chỉnh tự nhận biết kiểu, căn chỉnh theo từng kiểu văn bản, hoặc giữ như bản OCR.</summary>
@@ -311,6 +548,7 @@ namespace OcrTiengViet.App
             if (doneFiles.Count > 0 && list.Any(p => File.Exists(p) && !files.Any(f => string.Equals(f, p, StringComparison.OrdinalIgnoreCase))))
                 for (int i = files.Count - 1; i >= 0; i--)
                     if (doneFiles.Contains(files[i])) { doneFiles.Remove(files[i]); files.RemoveAt(i); fileList.Items.RemoveAt(i); }
+            UpdateFileCount();
             foreach (string p in list)
             {
                 if (!File.Exists(p) || !Exts.Contains(Path.GetExtension(p).ToLowerInvariant())) { skipped.Add(Path.GetFileName(p)); continue; }
@@ -323,15 +561,18 @@ namespace OcrTiengViet.App
                 }
                 catch (Exception ex) { skipped.Add(Path.GetFileName(p) + " (" + ex.Message + ")"); continue; }
                 files.Add(p);
-                fileList.Items.Add(new ListViewItem(new[] { Path.GetFileName(p), pages }) { ToolTipText = p });
+                pagesOf[p] = pages;
+                fileList.Items.Add(Path.GetFileName(p));
             }
+            UpdateFileCount();
             if (skipped.Count > 0)
                 MessageBox.Show(this, "Bỏ qua (không phải PDF / ảnh, hoặc không đọc được):\n" + string.Join("\n", skipped.Take(15)), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         void RemoveSelected()
         {
-            foreach (int i in fileList.SelectedIndices.Cast<int>().OrderByDescending(i => i)) { doneFiles.Remove(files[i]); files.RemoveAt(i); fileList.Items.RemoveAt(i); }
+            foreach (int i in fileList.SelectedIndices.Cast<int>().OrderByDescending(i => i).ToList()) { doneFiles.Remove(files[i]); files.RemoveAt(i); fileList.Items.RemoveAt(i); }
+            UpdateFileCount();
         }
 
         // ================================================================== chạy
@@ -385,6 +626,12 @@ namespace OcrTiengViet.App
             SetText("", null);
             progress.Maximum = j.Pages.Count;
             progress.Value = 0;
+            progress.Done = false;
+            emptyCard.Visible = false;
+            jobView.Visible = true;
+            resultCard.UseHeader("Kết quả", j.Pages.Count + " trang", Theme.IcoPage);
+            detailLabel.Text = "";
+            detailLabel.ForeColor = Theme.Text2;
             SetBusy(true);
             worker = new Thread(() => RunJob(j)) { IsBackground = true, Name = "OCR" };
             worker.Start();
@@ -429,6 +676,7 @@ namespace OcrTiengViet.App
         {
             if (job == null || idx >= job.Pages.Count) return;
             pageList.Items[idx] = PageTitle(job.Pages[idx]);
+            pageList.Invalidate();
             progress.Value = Math.Min(progress.Maximum, job.Pages.Count(p => p.Status == "done" || p.Status == "error"));
             if (pageList.SelectedIndex < 0 || pageList.SelectedIndex == idx - 1) pageList.SelectedIndex = idx;
             else if (pageList.SelectedIndex == idx) ShowPage();
@@ -442,6 +690,8 @@ namespace OcrTiengViet.App
             if (cur == null) return;
             string stage = cur.Stage == "careful" ? " – đang đọc kỹ" : cur.Stage == "spell" ? " – đang sửa chính tả" : "";
             statusLabel.Text = "Đang xử lý trang " + (done + 1) + "/" + job.Pages.Count + ": " + cur.Label + stage + (job.Cancel ? " (đang dừng…)" : "");
+            if (job.Started.HasValue) detailLabel.Text = "Thời gian: " + (DateTime.UtcNow - job.Started.Value).TotalSeconds.ToString("0") + " giây";
+            pageList.Invalidate();
         }
 
         void JobDone(OcrJob j)
@@ -456,33 +706,30 @@ namespace OcrTiengViet.App
                 + (errors.Count > 0 ? " Lỗi ở " + errors.Count + " trang: " + errors[0].SpellError : "")
                 + (j.Error != null ? " Lỗi: " + j.Error : "");
             for (int i = 0; i < j.Pages.Count; i++) pageList.Items[i] = PageTitle(j.Pages[i]);
+            pageList.Invalidate();
+            progress.Done = j.Status == "done";
+            progress.Value = progress.Maximum;
+            detailLabel.Text = j.Status == "done" ? "✔ Hoàn tất" : j.Status == "cancelled" ? "Đã dừng" : "Lỗi";
+            detailLabel.ForeColor = j.Status == "done" ? Theme.Ok : j.Status == "cancelled" ? Theme.Warn : Theme.Error;
+            int nFix = j.Pages.Sum(p => p.Fixes.Count(f => f.Applied)), nReview = j.Pages.Sum(p => p.Fixes.Count(f => !f.Applied));
+            resultCard.UseHeader("Kết quả", j.Pages.Count + " trang" + (nFix + nReview > 0 ? " · tự sửa " + nFix + ", cần xem " + nReview : ""), Theme.IcoPage);
             foreach (var g in j.Pages.GroupBy(p => p.Source, StringComparer.OrdinalIgnoreCase))   // file đọc xong mọi trang
                 if (g.All(p => p.Status == "done")) doneFiles.Add(g.Key);
             RefreshFileMarks();
             bool any = j.Pages.Any(Usable);
-            saveNd30Btn.Enabled = saveWordBtn.Enabled = any;
+            saveNd30Btn.Enabled = saveWordBtn.Enabled = copyBtn.Enabled = any;
             if (any && j.Status == "done") SaveWord(Value(wordStyleBox) != "plain");
         }
 
-        /// <summary>Đánh dấu file đã OCR xong trong danh sách: "✓" và chữ xám.</summary>
-        void RefreshFileMarks()
-        {
-            for (int i = 0; i < files.Count && i < fileList.Items.Count; i++)
-            {
-                bool done = doneFiles.Contains(files[i]);
-                var it = fileList.Items[i];
-                it.Text = (done ? "✓ " : "") + Path.GetFileName(files[i]);
-                it.ForeColor = done ? SystemColors.GrayText : SystemColors.WindowText;
-                it.ToolTipText = files[i] + (done ? "\nĐã OCR xong – bấm Bắt đầu sẽ không chạy lại file này" : "");
-            }
-        }
+        /// <summary>Đánh dấu file đã OCR xong trong danh sách: biểu tượng ✓ xanh, chữ xám (vẽ trong DrawFileItem).</summary>
+        void RefreshFileMarks() { UpdateFileCount(); }
 
         void SetBusy(bool busy)
         {
             startBtn.Enabled = !busy;
             stopBtn.Enabled = busy;
             fileList.Enabled = !busy;
-            if (busy) { saveNd30Btn.Enabled = saveWordBtn.Enabled = false; statusLabel.Text = "Đang bắt đầu…"; }
+            if (busy) { saveNd30Btn.Enabled = saveWordBtn.Enabled = copyBtn.Enabled = false; statusLabel.Text = "Đang bắt đầu…"; }
             UseWaitCursor = false;
         }
 
@@ -660,8 +907,9 @@ namespace OcrTiengViet.App
                     return;
                 }
                 lastSaved = dlg.FileName;
-                savedLabel.Text = "Đã lưu: " + lastSaved;
-                openSaved.Visible = true;
+                savedLabel.Text = Path.GetFileName(lastSaved);
+                tips.SetToolTip(savedLabel, lastSaved);
+                openFileBtn.Enabled = openDirBtn.Enabled = true;
                 if (MessageBox.Show(this, "Đã lưu file Word:\n" + lastSaved + "\n\nMở file ngay?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenPath(lastSaved);
             }

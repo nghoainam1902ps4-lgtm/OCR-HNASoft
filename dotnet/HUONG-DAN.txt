@@ -1,13 +1,15 @@
 OCR TIẾNG VIỆT – BẢN .NET FRAMEWORK
 ===================================
 
-Chạy: bấm đúp OCR-TiengViet.exe – mở cửa sổ app.
-  1. Kéo thả file PDF / ảnh vào cửa sổ (hoặc bấm "Thêm file…"); kéo thả file lên biểu tượng exe cũng được.
-  2. Chọn tuỳ chọn nếu cần (mặc định đã hợp với văn bản Agribank), bấm "Bắt đầu".
+Chạy: bấm đúp OCR-TiengViet.exe – mở cửa sổ app (giao diện cùng bộ thiết kế với các app 5400MauBieu: thanh tiêu đề
+đỏ đô, thanh bên bên trái, vùng làm việc bên phải).
+  1. Kéo thả file PDF / ảnh vào cửa sổ (hoặc bấm "Thêm file…" ở thanh bên); kéo thả file lên biểu tượng exe cũng được.
+  2. Chọn tuỳ chọn nếu cần (mặc định đã hợp với văn bản Agribank), bấm "Bắt đầu OCR" ở cuối thanh bên.
   3. Xong thì app hỏi chỗ lưu file Word (mặc định cạnh file gốc, kiểu Word chọn ở ô "File Word").
      Trước khi lưu có thể xem ảnh từng trang bên cạnh chữ, sửa tay trực tiếp; chuột phải vào chữ tô xanh / vàng
-     để đổi qua lại giữa chữ OCR và chữ đã sửa, hoặc thêm vào từ điển. Nút "Lưu Word…" để lưu thêm kiểu khác.
-  File đã OCR xong được đánh dấu "✓" (chữ xám): bấm "Bắt đầu" lần nữa chỉ chạy các file chưa OCR (toàn file đã xong
+     để đổi qua lại giữa chữ OCR và chữ đã sửa, hoặc thêm vào từ điển. Thanh công cụ dưới: "Word căn chỉnh",
+     "Word giữ nguyên" để lưu thêm kiểu khác; "Mở file", "Mở thư mục" cho file vừa lưu.
+  File đã OCR xong được đánh dấu "✓" (chữ xám): bấm "Bắt đầu OCR" lần nữa chỉ chạy các file chưa OCR (toàn file đã xong
   thì app hỏi có chạy lại không); thêm file mới thì các file đã xong tự rời danh sách.
 Giao diện web như bản Python vẫn còn: OCR-TiengViet.exe --web (http://127.0.0.1:8687, đổi cổng bằng biến OCR_PORT).
 

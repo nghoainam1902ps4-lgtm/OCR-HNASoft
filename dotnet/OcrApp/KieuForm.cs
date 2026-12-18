@@ -9,12 +9,13 @@ namespace OcrTiengViet.App
 {
     /// <summary>Xem các kiểu văn bản (thể thức) cho Word căn chỉnh; tạo, sửa, xoá kiểu tự tạo (kieu_van_ban\kieu_tu_tao.json).
     /// Ô sửa dựng theo danh sách thông số «truong» trong kieu_co_san.json – thêm thông số chỉ cần sửa tệp đó.</summary>
-    sealed class KieuForm : Form
+    sealed class KieuForm : ChromeForm
     {
         readonly ListBox list = new ListBox();
         readonly FlowLayoutPanel fields = new FlowLayoutPanel();
         readonly ComboBox fallback = new ComboBox();
-        readonly Button copyBtn = new Button(), saveBtn = new Button(), delBtn = new Button();
+        readonly UiButton copyBtn = new UiButton("Tạo bản sao để sửa", UiKind.Secondary, Theme.IcoCopy), saveBtn = new UiButton("Lưu kiểu này", UiKind.Primary, Theme.IcoSave),
+            delBtn = new UiButton("Xoá", UiKind.Danger, Theme.IcoDelete);
         readonly Label msg = new Label(), roNote = new Label();
         readonly Dictionary<string, Control> inputs = new Dictionary<string, Control>();
         List<Dictionary<string, object>> schema = new List<Dictionary<string, object>>();
@@ -25,40 +26,49 @@ namespace OcrTiengViet.App
         /// <summary>Mã kiểu vừa lưu gần nhất (để cửa sổ chính chọn sẵn), hoặc null.</summary>
         public string SavedId { get; private set; }
 
-        public KieuForm(string selectId)
+        public KieuForm(string selectId) : base(true)
         {
             Text = "Kiểu văn bản cho Word căn chỉnh";
-            Font = new Font("Segoe UI", 9.75f);
-            AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(900, 640);
-            MinimumSize = new Size(720, 480);
+            TitleIcon = Theme.IcoSettings;
+            Minimizable = false;
+            ClientSize = new Size(Theme.S(980), Theme.S(700));
+            MinimumSize = new Size(Theme.S(760), Theme.S(500));
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
             MinimizeBox = false;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(10) };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270));
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(Theme.S(16), Theme.S(14), Theme.S(16), Theme.S(12)), BackColor = Theme.Surface };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(290)));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            Controls.Add(layout);
+            Body.Controls.Add(layout);
 
-            var leftCol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = new Padding(0, 0, 8, 0) };
+            var leftCol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = new Padding(0, 0, Theme.S(12), 0), BackColor = Theme.Surface };
             leftCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             leftCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             leftCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             list.Dock = DockStyle.Fill;
             list.IntegralHeight = false;
+            list.BorderStyle = BorderStyle.FixedSingle;
+            list.DrawMode = DrawMode.OwnerDrawFixed;
+            list.ItemHeight = Theme.S(32);
+            list.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0 || e.Index >= kinds.Count) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0;
+                using (var b = new SolidBrush(sel ? Theme.Selection : Theme.Surface)) e.Graphics.FillRectangle(b, e.Bounds);
+                var k = kinds[e.Index];
+                Theme.DrawIcon(e.Graphics, k.CoSan ? Theme.IcoDoc : Theme.IcoEdit, new Rectangle(e.Bounds.X + Theme.S(8), e.Bounds.Y, Theme.S(16), e.Bounds.Height), k.CoSan ? Theme.Text2 : Theme.Primary, 9.5f);
+                TextRenderer.DrawText(e.Graphics, k.Ten, Theme.Label, new Rectangle(e.Bounds.X + Theme.S(30), e.Bounds.Y, e.Bounds.Width - Theme.S(34), e.Bounds.Height),
+                    sel ? Theme.SelectionText : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            };
             list.SelectedIndexChanged += (s, e) => { if (!loading && list.SelectedIndex >= 0 && list.SelectedIndex < kinds.Count) ShowKind(kinds[list.SelectedIndex].Values); };
             leftCol.Controls.Add(list);
-            var leftBtns = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-            copyBtn.Text = "Tạo bản sao để sửa";
-            copyBtn.AutoSize = true;
+            var leftBtns = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true, BackColor = Theme.Surface, Margin = new Padding(0, Theme.S(8), 0, 0) };
             copyBtn.Click += (s, e) => CopyCurrent();
-            delBtn.Text = "Xoá kiểu này";
-            delBtn.AutoSize = true;
             delBtn.Click += (s, e) => DeleteCurrent();
             leftBtns.Controls.Add(copyBtn);
             leftBtns.Controls.Add(delBtn);
@@ -66,51 +76,53 @@ namespace OcrTiengViet.App
             leftCol.Controls.Add(new Label
             {
                 Text = "Kiểu có sẵn lấy theo VBTM, chỉ xem được.\nMuốn kiểu riêng (vd theo quy định thực tế của đơn vị): chọn kiểu gần nhất, bấm «Tạo bản sao để sửa».",
-                AutoSize = true, MaximumSize = new Size(260, 0), ForeColor = Color.DimGray, Margin = new Padding(3, 4, 3, 0),
+                AutoSize = true, MaximumSize = new Size(Theme.S(280), 0), ForeColor = Theme.Text2, Font = Theme.Caption, Margin = new Padding(0, Theme.S(6), 0, 0),
             });
             layout.Controls.Add(leftCol, 0, 0);
 
-            var rightCol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0) };
+            var rightCol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0), BackColor = Theme.Surface };
             rightCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             rightCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             roNote.AutoSize = true;
-            roNote.ForeColor = Color.FromArgb(0x8A, 0x5A, 0x00);
-            roNote.Margin = new Padding(3, 0, 3, 6);
+            roNote.ForeColor = Theme.Warn;
+            roNote.BackColor = Theme.WarnBg;
+            roNote.Padding = new Padding(Theme.S(10), Theme.S(6), Theme.S(10), Theme.S(6));
+            roNote.Margin = new Padding(0, 0, 0, Theme.S(8));
             rightCol.Controls.Add(roNote);
             fields.Dock = DockStyle.Fill;
             fields.FlowDirection = FlowDirection.TopDown;
             fields.WrapContents = false;
             fields.AutoScroll = true;
+            fields.BackColor = Theme.Surface;
             fields.Resize += (s, e) => FitGroups();
             rightCol.Controls.Add(fields);
             layout.Controls.Add(rightCol, 1, 0);
 
-            var bottom = new TableLayoutPanel { ColumnCount = 5, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+            var bottom = new TableLayoutPanel { ColumnCount = 5, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, Theme.S(12), 0, 0), BackColor = Theme.Surface };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            bottom.Controls.Add(new Label { Text = "Tự nhận biết không ra thì dùng:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 6, 3) });
-            fallback.DropDownStyle = ComboBoxStyle.DropDownList;
-            fallback.Width = 300;
+            bottom.Controls.Add(new Label { Text = "Tự nhận biết không ra thì dùng:", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Text2, Font = Theme.Label, Margin = new Padding(0, Theme.S(7), Theme.S(8), 0) });
+            Theme.Style(fallback);
+            fallback.Width = Theme.S(320);
+            fallback.Anchor = AnchorStyles.Left;
             fallback.SelectedIndexChanged += (s, e) => ChangeFallback();
             bottom.Controls.Add(fallback);
             bottom.Controls.Add(new Label());
-            saveBtn.Text = "Lưu kiểu này";
-            saveBtn.AutoSize = true;
-            saveBtn.Font = new Font(Font, FontStyle.Bold);
             saveBtn.Click += (s, e) => SaveCurrent();
             bottom.Controls.Add(saveBtn);
-            var close = new Button { Text = "Đóng", AutoSize = true, DialogResult = DialogResult.Cancel };
+            var close = new UiButton("Đóng", UiKind.Secondary, Theme.IcoClose) { DialogResult = DialogResult.Cancel };
             CancelButton = close;
             bottom.Controls.Add(close);
             layout.Controls.Add(bottom, 0, 1);
             layout.SetColumnSpan(bottom, 2);
             msg.AutoSize = true;
-            msg.ForeColor = Color.DimGray;
-            msg.MaximumSize = new Size(860, 0);
-            msg.Margin = new Padding(3, 6, 3, 0);
+            msg.ForeColor = Theme.Text2;
+            msg.Font = Theme.Caption;
+            msg.MaximumSize = new Size(Theme.S(940), 0);
+            msg.Margin = new Padding(0, Theme.S(8), 0, 0);
             layout.Controls.Add(msg, 0, 2);
             layout.SetColumnSpan(msg, 2);
 
@@ -126,6 +138,7 @@ namespace OcrTiengViet.App
                 kinds = KieuStore.All();
                 list.Items.Clear();
                 foreach (var k in kinds) list.Items.Add(k.Ten + (k.CoSan ? "" : "  (tự tạo)"));
+                list.Invalidate();
                 fallback.Items.Clear();
                 foreach (var k in kinds) fallback.Items.Add(k.Ten);
                 string fid = KieuStore.FallbackId;
@@ -152,8 +165,10 @@ namespace OcrTiengViet.App
             inputs.Clear();
             foreach (var grp in schema.GroupBy(f => Json.Str(f, "nhom")))
             {
-                var box = new GroupBox { Text = grp.Key, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 4, 8, 6), Margin = new Padding(0, 0, 0, 8) };
-                var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
+                var box = new Card { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, Theme.S(10)) };
+                box.UseHeader(grp.Key);
+                box.Padding = new Padding(Theme.S(14), box.HeaderHeight + Theme.S(8), Theme.S(14), Theme.S(10));
+                var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, BackColor = Theme.Surface };
                 t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
                 t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 foreach (var f in grp)
@@ -168,15 +183,17 @@ namespace OcrTiengViet.App
                         var n = new NumericUpDown
                         {
                             Minimum = (decimal)(f.ContainsKey("min") ? Num(f["min"]) : 0), Maximum = (decimal)(f.ContainsKey("max") ? Num(f["max"]) : 1000),
-                            Increment = (decimal)step, DecimalPlaces = step >= 1 ? 0 : step >= 0.1 ? 1 : 2, Width = 90, TextAlign = HorizontalAlignment.Right,
+                            Increment = (decimal)step, DecimalPlaces = step >= 1 ? 0 : step >= 0.1 ? 1 : 2, Width = Theme.S(96), TextAlign = HorizontalAlignment.Right,
+                            BorderStyle = BorderStyle.FixedSingle, Font = Theme.Body,
                         };
                         n.Value = Math.Min(n.Maximum, Math.Max(n.Minimum, (decimal)Num(v)));
                         input = n;
                     }
-                    else if (loai == "bat") input = new CheckBox { Checked = v is bool && (bool)v, AutoSize = true, Margin = new Padding(3, 6, 3, 3) };
+                    else if (loai == "bat") input = new UiToggle("") { Checked = v is bool && (bool)v, Width = Theme.S(44), Margin = new Padding(3, Theme.S(2), 3, Theme.S(2)) };
                     else if (loai == "chon")
                     {
-                        var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
+                        var cb = new ComboBox { Width = Theme.S(240) };
+                        Theme.Style(cb);
                         var opts = ((f.ContainsKey("chon") ? f["chon"] : null) as IEnumerable<object> ?? new object[0]).OfType<IEnumerable<object>>().Select(o => o.ToList()).ToList();
                         foreach (var o in opts) cb.Items.Add(new Opt(Convert.ToString(o[0], CultureInfo.InvariantCulture), Convert.ToString(o.Count > 1 ? o[1] : o[0], CultureInfo.InvariantCulture)));
                         cb.SelectedIndex = Math.Max(0, opts.FindIndex(o => Convert.ToString(o[0], CultureInfo.InvariantCulture) == Convert.ToString(v, CultureInfo.InvariantCulture)));
@@ -186,12 +203,14 @@ namespace OcrTiengViet.App
                     {
                         string text = loai == "ds" && v is IEnumerable<object> ? string.Join(", ", ((IEnumerable<object>)v).Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray())
                                                                                : Convert.ToString(v ?? "", CultureInfo.InvariantCulture);
-                        input = new TextBox { Text = text, MaxLength = 200, Dock = DockStyle.Fill };
+                        var tb = new TextBox { Text = text, MaxLength = 200, Dock = DockStyle.Fill };
+                        Theme.Style(tb);
+                        input = tb;
                     }
                     input.Enabled = !ro;
                     inputs[key] = input;
                     bool wide = loai == "chu" || loai == "ds";
-                    var label = new Label { Text = nhan, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 10, 3) };
+                    var label = new Label { Text = nhan, AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Text, Font = Theme.Label, Margin = new Padding(0, Theme.S(6), Theme.S(10), Theme.S(3)) };
                     if (wide)
                     {
                         t.Controls.Add(label);
@@ -219,13 +238,13 @@ namespace OcrTiengViet.App
 
         void FitGroups()
         {
-            int w = fields.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
+            int w = fields.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.S(6);
             foreach (Control c in fields.Controls)
             {
                 c.MinimumSize = new Size(w, 0);
                 c.MaximumSize = new Size(w, 0);
                 foreach (Control t in c.Controls)
-                    foreach (Control l in t.Controls.OfType<Label>()) l.MaximumSize = new Size(Math.Max(200, w - 280), 0);
+                    foreach (Control l in t.Controls.OfType<Label>()) l.MaximumSize = new Size(Math.Max(Theme.S(200), w - Theme.S(300)), 0);
             }
         }
 

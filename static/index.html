@@ -6,16 +6,19 @@
 <title>OCR tiếng Việt – PDF / Ảnh → Word</title>
 <style>
   :root {
-    --bg: #f4f6f9; --card: #ffffff; --line: #dfe4ea; --text: #1d2733; --muted: #6b7785;
-    --accent: #0f6fde; --accent-d: #0b57b0; --ok: #1a8f4c; --warn: #b7791f; --err: #c53030;
+    /* Token «Agribank Modern Workspace» (5400MauBieu Design Handoff, DESIGN_TOKENS.json – Light) */
+    --bg: #F5F6F8; --card: #FFFFFF; --sf2: #F1F3F5; --line: #E2E5EA; --line2: #CBD2DB; --text: #1F2937; --muted: #5E6A7D;
+    --accent: #AE1C3F; --accent-d: #881632; --accent-a: #74132B; --sel: #FBECEF; --ok: #16865C; --warn: #B45309; --err: #DC2626;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
-  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
-  header .sub { color: var(--muted); font-size: 13px; }
-  .navlink { margin-left: auto; color: var(--accent-d); font-weight: 600; font-size: 14px; text-decoration: none; padding: 6px 10px; border-radius: 7px; }
-  .navlink:hover { background: #eef4fd; }
+  input[type=checkbox], input[type=radio], progress { accent-color: var(--accent); }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { background: var(--accent); color: #fff; padding: 9px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 40px; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  header h1::before { content: ""; width: 22px; height: 22px; border-radius: 5px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23AE1C3F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E") center / 15px no-repeat; flex: none; }
+  header .sub { color: rgba(255,255,255,.88); font-size: 13px; }
+  .navlink { margin-left: auto; color: #fff; font-weight: 600; font-size: 13.5px; text-decoration: none; padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.45); }
+  .navlink:hover { background: var(--accent-d); }
   .navlink + .badge { margin-left: 0; }
   .badge { margin-left: auto; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef1f5; color: var(--muted); white-space: nowrap; }
   .badge.ready { background: #e3f6ea; color: var(--ok); }
@@ -23,10 +26,10 @@
   .badge.error { background: #fde8e8; color: var(--err); }
   main { display: grid; grid-template-columns: 370px 1fr; gap: 20px; padding: 20px 24px; max-width: 1600px; margin: 0 auto; align-items: start; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 16px; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
   .card h2 { font-size: 15px; margin: 0 0 12px; }
   #drop { border: 2px dashed #b9c3cf; border-radius: 10px; padding: 26px 14px; text-align: center; cursor: pointer; color: var(--muted); transition: .15s; }
-  #drop:hover, #drop.over { border-color: var(--accent); background: #f0f6ff; color: var(--accent-d); }
+  #drop:hover, #drop.over { border-color: var(--accent); background: var(--sel); color: var(--accent-d); }
   #drop strong { display: block; color: var(--text); margin-bottom: 4px; }
   #fileList { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; }
   #fileList li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #eef1f4; }
@@ -41,12 +44,14 @@
   details { margin-top: 14px; }
   summary { cursor: pointer; font-size: 13.5px; color: var(--accent-d); font-weight: 600; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: 4px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
   .btn.primary { background: var(--accent); color: #fff; width: 100%; margin-top: 16px; }
   .btn.primary:hover { background: var(--accent-d); }
-  .btn.ghost { background: #fff; border-color: #c6ced8; color: var(--text); }
-  .btn.word { background: #185abd; color: #fff; }
-  .btn.word:hover { background: #124a9c; }
+  .btn.primary:active { background: var(--accent-a); }
+  .btn.ghost { background: #fff; border-color: var(--line2); color: var(--text); }
+  .btn.ghost:hover { background: var(--sf2); }
+  .btn.word { background: var(--accent); color: #fff; }
+  .btn.word:hover { background: var(--accent-d); }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
   #progressCard { display: none; margin-bottom: 16px; }
   .bar { height: 10px; background: #e6eaef; border-radius: 99px; overflow: hidden; margin: 10px 0 8px; }
