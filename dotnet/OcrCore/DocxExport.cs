@@ -11,14 +11,14 @@ namespace OcrTiengViet
         public const double FontSize = 13;
 
         static readonly Regex CtrlRe = new Regex("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]");
-        static readonly Regex InlineRe = new Regex(
+        internal static readonly Regex InlineRe = new Regex(
             @"(\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|__[^_\n]+?__|(?<![\w*])\*[^*\s][^*\n]*?\*(?![\w*])|`[^`\n]+`)");
-        static readonly Regex HeadingRe = new Regex(@"^(#{1,6})\s+(.*?)\s*#*\s*$");
-        static readonly Regex BulletRe = new Regex(@"^(\s*)[*+•]\s+(.*)$");
-        static readonly Regex HrRe = new Regex(@"^\s*([-*_])\s*(\1\s*){2,}$");
-        static readonly Regex FenceRe = new Regex(@"^\s*```");
+        internal static readonly Regex HeadingRe = new Regex(@"^(#{1,6})\s+(.*?)\s*#*\s*$");
+        internal static readonly Regex BulletRe = new Regex(@"^(\s*)[*+•]\s+(.*)$");
+        internal static readonly Regex HrRe = new Regex(@"^\s*([-*_])\s*(\1\s*){2,}$");
+        internal static readonly Regex FenceRe = new Regex(@"^\s*```");
         static readonly Regex MarkSplit = new Regex("([-])");
-        static readonly Regex BrRe = new Regex(@"<br\s*/?>", RegexOptions.IgnoreCase);
+        internal static readonly Regex BrRe = new Regex(@"<br\s*/?>", RegexOptions.IgnoreCase);
 
         public static string Clean(string text) { return CtrlRe.Replace(text.Replace("\r\n", "\n").Replace("\r", "\n"), ""); }
 
@@ -50,7 +50,7 @@ namespace OcrTiengViet
             }
         }
 
-        static List<string> SplitRow(string line)
+        internal static List<string> SplitRow(string line)
         {
             line = line.Trim();
             if (line.StartsWith("|")) line = line.Substring(1);
@@ -58,7 +58,7 @@ namespace OcrTiengViet
             return line.Split('|').Select(c => c.Trim()).ToList();
         }
 
-        static bool IsTableSep(string line)
+        internal static bool IsTableSep(string line)
         {
             string s = line.Trim();
             return s.Contains("|") && s.Contains("--") && Regex.IsMatch(s, @"^[\s|:\-]+$");
@@ -68,7 +68,7 @@ namespace OcrTiengViet
 
         public static bool IsTableLine(string line) { string s = line.Trim(); return s.StartsWith("|") && s.Count(c => c == '|') >= 2; }
 
-        static bool StartsTable(List<string> lines, int i)
+        internal static bool StartsTable(List<string> lines, int i)
         {
             if (IsTableLine(lines[i])) return true;
             return lines[i].Contains("|") && i + 1 < lines.Count && IsTableSep(lines[i + 1]);

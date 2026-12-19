@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OCR tiếng Việt – PDF / Ảnh → Word</title>
+<title>OCR tiếng Việt – PDF / Ảnh → Word, Excel</title>
 <style>
   :root {
     /* Token «Agribank Modern Workspace» (5400MauBieu Design Handoff, DESIGN_TOKENS.json – Light) */
@@ -108,7 +108,7 @@
 <body>
 <header>
   <div>
-    <h1>OCR tiếng Việt – PDF / Ảnh → Word</h1>
+    <h1>OCR tiếng Việt – PDF / Ảnh → Word, Excel</h1>
     <div class="sub">Vintern-1B-v3_5 hoặc Tesseract 5 · chạy hoàn toàn trên CPU của máy này</div>
   </div>
   <a id="ftLink" class="navlink" href="/finetune" style="display:none">Huấn luyện Tesseract →</a>
@@ -224,6 +224,7 @@
           <select id="kieuSel" title="Kiểu văn bản (thể thức) dùng khi căn chỉnh"><option value="tu_dong">Tự nhận biết theo phần đầu văn bản</option></select>
           <a href="#" id="openKieu" class="hint" style="color:var(--accent-d); font-weight:600" title="Xem, tạo, sửa quy chuẩn thể thức">⚙ Cài đặt thể thức…</a>
         </span>
+        <a id="downloadXlsxBtn" class="btn word" style="display:none" title="Mỗi bảng kẻ khung thành một trang tính, số tiền / phần trăm / ngày thành giá trị tính được; chữ ngoài bảng ở trang tính «Văn bản»">⬇ Tải file Excel (.xlsx)</a>
         <button id="cancelBtn" class="btn ghost" style="display:none">Dừng</button>
         <span id="savedAt" class="hint"></span>
       </div>
@@ -559,10 +560,12 @@ function renderJob(job) {
     dl.style.display = "inline-flex";
     dl.href = `/api/jobs/${job.id}/docx`;
     kieuJob = job.id;
+    $("downloadXlsxBtn").href = `/api/jobs/${job.id}/xlsx`;
+    $("downloadXlsxBtn").style.display = "inline-flex";
     updateKieuHref();
     $("kieuPick").style.display = job.engine === "tesseract" ? "inline-flex" : "none";
     $("savedAt").textContent = "Đã lưu sẵn tại thư mục outputs\\" + job.docx_name;
-  } else { dl.style.display = "none"; $("kieuPick").style.display = "none"; $("savedAt").textContent = ""; }
+  } else { dl.style.display = "none"; $("downloadXlsxBtn").style.display = "none"; $("kieuPick").style.display = "none"; $("savedAt").textContent = ""; }
   $("jobMsg").innerHTML = job.error ? `<div class="msg err">${esc(job.error)}</div>`
     : job.status === "cancelled" && job.has_docx ? `<div class="msg info">Đã dừng giữa chừng – file Word chứa phần đã nhận dạng được.</div>` : "";
 

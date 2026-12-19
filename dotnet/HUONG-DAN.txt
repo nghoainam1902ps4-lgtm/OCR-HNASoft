@@ -5,10 +5,10 @@ Chạy: bấm đúp OCR-TiengViet.exe – mở cửa sổ app (giao diện cùng
 đỏ đô, thanh bên bên trái, vùng làm việc bên phải).
   1. Kéo thả file PDF / ảnh vào cửa sổ (hoặc bấm "Thêm file…" ở thanh bên); kéo thả file lên biểu tượng exe cũng được.
   2. Chọn tuỳ chọn nếu cần (mặc định đã hợp với văn bản Agribank), bấm "Bắt đầu OCR" ở cuối thanh bên.
-  3. Xong thì app hỏi chỗ lưu file Word (mặc định cạnh file gốc, kiểu Word chọn ở ô "File Word").
+  3. Xong thì app hỏi chỗ lưu file (mặc định cạnh file gốc; chọn Word hay Excel ở ô "File lưu").
      Trước khi lưu có thể xem ảnh từng trang bên cạnh chữ, sửa tay trực tiếp; chuột phải vào chữ tô xanh / vàng
      để đổi qua lại giữa chữ OCR và chữ đã sửa, hoặc thêm vào từ điển. Thanh công cụ dưới: "Word căn chỉnh",
-     "Word giữ nguyên" để lưu thêm kiểu khác; "Mở file", "Mở thư mục" cho file vừa lưu.
+     "Word thường" (giữ như bản OCR), "Excel" để lưu thêm kiểu khác; "Mở file", "Thư mục" cho file vừa lưu.
   File đã OCR xong được đánh dấu "✓" (chữ xám): bấm "Bắt đầu OCR" lần nữa chỉ chạy các file chưa OCR (toàn file đã xong
   thì app hỏi có chạy lại không); thêm file mới thì các file đã xong tự rời danh sách.
 Giao diện web như bản Python vẫn còn: OCR-TiengViet.exe --web (http://127.0.0.1:8687, đổi cổng bằng biến OCR_PORT).
@@ -30,7 +30,10 @@ Bản này có:
     Khi chép bản mới đè lên, giữ lại tu_dien\tudung.txt và tu_dien\tusai.txt của bạn;
   - Bảng có kẻ khung ra thành bảng Word thật (kể cả ô gộp) – tuỳ chọn "Dựng lại bảng kẻ khung thành bảng Word".
     Trong ô kết quả, bảng hiện dạng "| ô | ô |" (<< / ^^ = ô gộp vào ô bên trái / phía trên), sửa tay được;
-  - Lưu Word thường hoặc Word căn chỉnh theo kiểu văn bản (ô "File Word"):
+  - Lưu Excel: mỗi bảng kẻ khung thành một trang tính (bảng kéo sang trang sau được nối lại), giữ ô gộp. Số tiền, phần
+    trăm, ngày thành giá trị tính được; mã số, số tài khoản, số mục (1.1) giữ là chữ. Chữ ngoài bảng ở trang tính
+    "Văn bản", có liên kết tới từng bảng. Ô tô vàng là chỗ cần xem lại với bản gốc;
+  - Lưu Word thường hoặc Word căn chỉnh theo kiểu văn bản (ô "File lưu"):
     7 quy chuẩn sẵn – Agribank (mặc định: theo Quy định 979/QyĐ-NHNo-PC năm 2023), Nghị định 30, văn bản Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26),
     Quân đội (TT 68). "Tự nhận biết" chọn quy chuẩn cho từng văn bản theo phần đầu của nó (quốc hiệu, tên cơ quan).
     Tự cấu hình: bấm "Cài đặt thể thức" – màn hình giống add-in Word HNA Văn bản. Sửa thẳng, hoặc "Nhân bản" để làm quy
@@ -41,6 +44,7 @@ Không có: Vintern, trang huấn luyện Tesseract (dùng bản Python). Ảnh 
 
 Dùng không cần giao diện (vd từ chương trình khác):
   OCR-TiengViet.exe --ocr van_ban.pdf --chinh-ta --nd30 ket_qua.docx --kieu tu_dong
+  OCR-TiengViet.exe --ocr bang_ke.pdf --excel ket_qua.xlsx
   OCR-TiengViet.exe --chinh-ta-tep thu_muc_ra a.txt b.txt     sửa chính tả tệp văn bản có sẵn
   OCR-TiengViet.exe --help        xem các tuỳ chọn
 

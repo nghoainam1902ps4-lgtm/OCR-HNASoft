@@ -1,4 +1,4 @@
-"""Web app thử OCR trên CPU: PDF / ảnh -> Word (.docx).
+"""Web app thử OCR trên CPU: PDF / ảnh -> Word (.docx), Excel (.xlsx).
 
 Model chọn được: Vintern-1B-v3_5 hoặc Tesseract 5 (tessdata_best tiếng Việt).
 
@@ -37,6 +37,7 @@ import tesseract_engine
 import vintern_libs
 from docx_export import build_docx
 from nd30_docx import PageInput, build_docx_nd30
+from xlsx_export import build_xlsx
 from download_model import MODEL_DIR as VINTERN_DIR
 from download_model import vintern_complete
 
@@ -837,6 +838,21 @@ def download_docx(job_id: str, kieu: str = ""):
         filename=path.name,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
+
+
+@app.get("/api/jobs/{job_id}/xlsx")
+def download_xlsx(job_id: str):
+    """File Excel: mỗi bảng một trang tính, chữ ngoài bảng ở trang tính «Văn bản» (dựng khi tải)."""
+    job = _get_job(job_id)
+    if not job.docx_path:
+        raise HTTPException(404, "Chưa có kết quả.")
+    path = job.docx_path.with_suffix(".xlsx")
+    texts = [spell_correct.mark(p.text, p.fixes) if p.fixes else p.text for p in job.pages]          # giữ trang trống để số trang đúng
+    try:
+        build_xlsx(texts, path, [(p.label.split(" – trang ")[0], p.page_index + 1) for p in job.pages])
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"Không tạo được file Excel: {exc}") from exc
+    return FileResponse(path, filename=path.name, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 def main():

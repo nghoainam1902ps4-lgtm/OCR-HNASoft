@@ -24,9 +24,9 @@ namespace OcrTiengViet.App
         readonly UiToggle joinLines = new UiToggle("Nối dòng bị ngắt trong đoạn"), tablesBox = new UiToggle("Dựng lại bảng kẻ khung"),
             pageBreak = new UiToggle("Ngắt trang Word giữa các trang"), spellBox = new UiToggle("Sửa chính tả bằng AI");
         readonly UiButton startBtn = new UiButton("Bắt đầu OCR", UiKind.Primary, Theme.IcoPlay), stopBtn = new UiButton("Dừng", UiKind.Secondary, Theme.IcoStop),
-            saveNd30Btn = new UiButton("Word căn chỉnh", WordLink.Active ? UiKind.Secondary : UiKind.Primary, Theme.IcoSave), saveWordBtn = new UiButton("Word giữ nguyên", UiKind.Secondary, Theme.IcoWord),
-            openFileBtn = new UiButton("Mở file", UiKind.Secondary, Theme.IcoOpen), openDirBtn = new UiButton("Mở thư mục", UiKind.Secondary, Theme.IcoFolder),
-            copyBtn = new UiButton("Sao chép trang", UiKind.Secondary, Theme.IcoCopy),
+            saveNd30Btn = new UiButton("Word căn chỉnh", WordLink.Active ? UiKind.Secondary : UiKind.Primary, Theme.IcoSave), saveWordBtn = new UiButton("Word thường", UiKind.Secondary, Theme.IcoWord), saveExcelBtn = new UiButton("Excel", UiKind.Secondary, Theme.IcoTable),
+            openFileBtn = new UiButton("Mở file", UiKind.Secondary, Theme.IcoOpen), openDirBtn = new UiButton("Thư mục", UiKind.Secondary, Theme.IcoFolder),
+            copyBtn = new UiButton("Sao chép", UiKind.Secondary, Theme.IcoCopy),
             toWordBtn = new UiButton("Đưa vào Word", UiKind.Primary, Theme.IcoWord), insertBtn = new UiButton("Chèn tại con trỏ", UiKind.Secondary, Theme.IcoEdit);
         readonly bool fromWord = WordLink.Active;        // mở từ add-in Word
         readonly UiProgress progress = new UiProgress();
@@ -54,7 +54,7 @@ namespace OcrTiengViet.App
 
         public MainForm(IEnumerable<string> initialFiles = null)
         {
-            Text = "OCR tiếng Việt — Nhận dạng PDF / ảnh thành Word · HNA Soft";
+            Text = "OCR tiếng Việt — Nhận dạng PDF / ảnh thành Word, Excel · HNA Soft";
             TitleIcon = Theme.IcoDoc;
             ClientSize = new Size(Theme.S(1280), Theme.S(800));
             MinimumSize = new Size(Theme.S(1000), Theme.S(620));
@@ -197,7 +197,7 @@ namespace OcrTiengViet.App
             {
                 new KeyValuePair<string, Control>("Dữ liệu", langBox), new KeyValuePair<string, Control>("Bố cục trang", psmBox),
                 new KeyValuePair<string, Control>("Đọc kỹ", carefulBox), new KeyValuePair<string, Control>("Trang PDF", pagesBox),
-                new KeyValuePair<string, Control>("File Word", wordStyleBox),
+                new KeyValuePair<string, Control>("File lưu", wordStyleBox),
             })
             {
                 grid.Controls.Add(new Label { Text = kv.Key, AutoSize = true, ForeColor = Theme.Text2, Font = Theme.Label, Anchor = AnchorStyles.Left, Margin = new Padding(0, Theme.S(4), Theme.S(4), Theme.S(4)) });
@@ -210,7 +210,7 @@ namespace OcrTiengViet.App
             SetCue(pagesBox, "tất cả – hoặc vd 1-3,5");
             foreach (var c in new[] { langBox, psmBox, carefulBox, wordStyleBox }) Theme.Style(c);
             Theme.Style(pagesBox);
-            tips.SetToolTip(wordStyleBox, "Word căn chỉnh theo thể thức văn bản. «Tự nhận biết»: chọn kiểu theo phần đầu từng văn bản (quốc hiệu, tên cơ quan).");
+            tips.SetToolTip(wordStyleBox, "File app lưu khi OCR xong. Word căn chỉnh theo thể thức văn bản, «Tự nhận biết»: chọn kiểu theo phần đầu từng văn bản (quốc hiệu, tên cơ quan).");
             tips.SetToolTip(pagesBox, "Để trống = tất cả. Ví dụ: 1-3,5");
             tips.SetToolTip(carefulBox, "Đọc trang nhiều lần rồi bỏ phiếu từng từ; chỗ các lần đọc không khớp được tô vàng.");
             tips.SetToolTip(tablesBox, "Tìm bảng có kẻ khung trên trang, xếp chữ vào từng ô rồi dựng lại thành bảng Word (kể cả ô gộp). Bảng không kẻ khung vẫn ra dòng chữ.");
@@ -313,25 +313,24 @@ namespace OcrTiengViet.App
             gWord.Add(toWordBtn); gWord.Add(insertBtn);
             toWordBtn.Click += (s, e) => GiveToWord(false);
             insertBtn.Click += (s, e) => GiveToWord(true);
-            tips.SetToolTip(toWordBtn, "Mở kết quả thành tài liệu mới trong Word, căn chỉnh theo quy chuẩn ở ô «File Word»");
+            tips.SetToolTip(toWordBtn, "Mở kết quả thành tài liệu mới trong Word, căn chỉnh theo quy chuẩn ở ô «File lưu»");
             tips.SetToolTip(insertBtn, "Chèn nội dung (như bản OCR) vào chỗ con trỏ trong tài liệu Word đang mở");
-            var gSave = new ToolGroup(fromWord ? "Lưu ra tệp" : "Lưu Word", Theme.IcoSave);
-            gSave.Add(saveNd30Btn); gSave.Add(saveWordBtn);
+            var gSave = new ToolGroup(fromWord ? "Lưu ra tệp" : "Lưu kết quả", Theme.IcoSave);
+            gSave.Add(saveNd30Btn); gSave.Add(saveWordBtn); gSave.Add(saveExcelBtn);
             saveNd30Btn.Click += (s, e) => SaveWord(true);
             saveWordBtn.Click += (s, e) => SaveWord(false);
+            saveExcelBtn.Click += (s, e) => SaveExcel();
+            tips.SetToolTip(saveWordBtn, "Giữ như bản OCR, không căn chỉnh theo thể thức");
+            tips.SetToolTip(copyBtn, "Sao chép chữ của trang đang xem");
+            tips.SetToolTip(saveExcelBtn, "Mỗi bảng kẻ khung thành một trang tính; số tiền, phần trăm, ngày thành giá trị tính được");
             var gText = new ToolGroup("Văn bản", Theme.IcoEdit);
             gText.Add(copyBtn);
             copyBtn.Click += (s, e) => { if (textBox.TextLength > 0) Clipboard.SetText(textBox.Text); };
-            if (!fromWord)                                   // mở từ Word: thanh đã có thêm nhóm nút, «Từ điển» vẫn ở thanh bên
-            {
-                var dictBtn = gText.Add(new UiButton("Từ điển", UiKind.Secondary, Theme.IcoBook));
-                dictBtn.Click += (s, e) => OpenDictionary(null);
-            }
             var gFile = new ToolGroup("Tệp đã lưu", Theme.IcoFolder);
             gFile.Add(openFileBtn); gFile.Add(openDirBtn);
             openFileBtn.Click += (s, e) => OpenPath(lastSaved);
             openDirBtn.Click += (s, e) => { if (lastSaved != null) Process.Start("explorer.exe", "/select,\"" + lastSaved + "\""); };
-            foreach (var b in new[] { saveNd30Btn, saveWordBtn, openFileBtn, openDirBtn, copyBtn, toWordBtn, insertBtn }) b.Enabled = false;
+            foreach (var b in new[] { saveNd30Btn, saveWordBtn, saveExcelBtn, openFileBtn, openDirBtn, copyBtn, toWordBtn, insertBtn }) b.Enabled = false;
             savedLabel.AutoSize = true; savedLabel.Font = Theme.Caption; savedLabel.ForeColor = Theme.Text2; savedLabel.BackColor = Theme.Surface;
             savedLabel.Margin = new Padding(Theme.S(4), Theme.S(8), Theme.S(8), 0);
             savedLabel.MaximumSize = new Size(Theme.S(260), 0);
@@ -495,7 +494,7 @@ namespace OcrTiengViet.App
             tips.SetToolTip(engineNote, engineNote.Text);
         }
 
-        /// <summary>«File Word»: căn chỉnh tự nhận biết kiểu, căn chỉnh theo từng kiểu văn bản, hoặc giữ như bản OCR.</summary>
+        /// <summary>«File lưu»: Word căn chỉnh tự nhận biết kiểu, căn chỉnh theo từng kiểu văn bản, hoặc giữ như bản OCR; Excel.</summary>
         void FillWordStyles(string select)
         {
             wordStyleBox.Items.Clear();
@@ -506,6 +505,7 @@ namespace OcrTiengViet.App
             }
             catch (Exception ex) { tips.SetToolTip(wordStyleBox, "Không đọc được kiểu văn bản: " + ex.Message); }
             wordStyleBox.Items.Add(new Item("plain", "Giữ như bản OCR (không căn chỉnh)"));
+            wordStyleBox.Items.Add(new Item("excel", "Excel – mỗi bảng một trang tính"));
             SelectValue(wordStyleBox, select);
             Theme.FitDropDown(wordStyleBox);
         }
@@ -513,7 +513,7 @@ namespace OcrTiengViet.App
         void OpenKieu()
         {
             string cur = Value(wordStyleBox);
-            KieuWindow.Open(Handle, cur == KieuStore.TuDong || cur == "plain" ? KieuStore.FallbackId : cur);
+            KieuWindow.Open(Handle, cur == KieuStore.TuDong || cur == "plain" || cur == "excel" ? KieuStore.FallbackId : cur);
             FillWordStyles(cur);
         }
 
@@ -729,10 +729,10 @@ namespace OcrTiengViet.App
                 if (g.All(p => p.Status == "done")) doneFiles.Add(g.Key);
             RefreshFileMarks();
             bool any = j.Pages.Any(Usable);
-            saveNd30Btn.Enabled = saveWordBtn.Enabled = copyBtn.Enabled = any;
+            saveNd30Btn.Enabled = saveWordBtn.Enabled = saveExcelBtn.Enabled = copyBtn.Enabled = any;
             toWordBtn.Enabled = insertBtn.Enabled = any && WordLink.Active;
             if (WordLink.Active) { if (any) statusLabel.Text += " Xem lại chữ tô màu rồi bấm «Đưa vào Word»."; }
-            else if (any && j.Status == "done") SaveWord(Value(wordStyleBox) != "plain");
+            else if (any && j.Status == "done") { if (Value(wordStyleBox) == "excel") SaveExcel(); else SaveWord(Value(wordStyleBox) != "plain"); }
         }
 
         /// <summary>Đánh dấu file đã OCR xong trong danh sách: biểu tượng ✓ xanh, chữ xám (vẽ trong DrawFileItem).</summary>
@@ -743,7 +743,7 @@ namespace OcrTiengViet.App
             startBtn.Enabled = !busy;
             stopBtn.Enabled = busy;
             fileList.Enabled = !busy;
-            if (busy) { saveNd30Btn.Enabled = saveWordBtn.Enabled = copyBtn.Enabled = toWordBtn.Enabled = insertBtn.Enabled = false; statusLabel.Text = "Đang bắt đầu…"; }
+            if (busy) { saveNd30Btn.Enabled = saveWordBtn.Enabled = saveExcelBtn.Enabled = copyBtn.Enabled = toWordBtn.Enabled = insertBtn.Enabled = false; statusLabel.Text = "Đang bắt đầu…"; }
             UseWaitCursor = false;
         }
 
@@ -905,7 +905,7 @@ namespace OcrTiengViet.App
 
         void Ui(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
 
-        /// <summary>insert: chèn nội dung như bản OCR tại con trỏ; không thì tài liệu mới, căn chỉnh theo ô «File Word».</summary>
+        /// <summary>insert: chèn nội dung như bản OCR tại con trỏ; không thì tài liệu mới, căn chỉnh theo ô «File lưu».</summary>
         void GiveToWord(bool insert)
         {
             if (job == null || !job.Pages.Any(Usable)) return;
@@ -925,47 +925,64 @@ namespace OcrTiengViet.App
             statusLabel.Text = "Đang đưa vào Word…";
         }
 
-        // ================================================================== lưu Word
+        // ================================================================== lưu Word, Excel
         void SaveWord(bool nd30)
         {
+            SaveResult(nd30 ? "Lưu Word căn chỉnh – " + KieuLabel() : "Lưu Word giữ như bản OCR", "Word", "Tài liệu Word (*.docx)|*.docx", (nd30 ? "" : "_OCR") + ".docx", path =>
+            {
+                if (nd30) OcrPipeline.BuildNd30(job, path, KieuChoice());
+                else DocxExport.Build(job.Pages.Where(Usable).Select(OcrPipeline.MarkedText).ToList(), path, job.Options.PageBreak);
+                return "";
+            });
+        }
+
+        void SaveExcel()
+        {
+            SaveResult("Lưu Excel – mỗi bảng một trang tính", "Excel", "Sổ tính Excel (*.xlsx)|*.xlsx", "_OCR.xlsx", path =>
+            {
+                int n = XlsxExport.Build(job, path);
+                return n > 0 ? "\n\n" + n + " bảng, mỗi bảng một trang tính. Ô tô vàng cần xem lại với bản gốc." : "\n\nKhông thấy bảng kẻ khung nào, file chỉ có phần chữ.";
+            });
+        }
+
+        /// <summary>build: ghi file, trả về lời nhắc thêm cho hộp thoại «Đã lưu».</summary>
+        void SaveResult(string title, string kind, string filter, string suffix, Func<string, string> build)
+        {
             if (job == null || !job.Pages.Any(Usable)) return;
+            string note;
             string first = job.Pages.Count > 0 ? job.Pages[0].Source : files.Count > 0 ? files[0] : null;
             using (var dlg = new SaveFileDialog
             {
-                Title = nd30 ? "Lưu Word căn chỉnh – " + KieuLabel() : "Lưu Word giữ như bản OCR",
-                Filter = "Tài liệu Word (*.docx)|*.docx",
-                FileName = (first != null ? Path.GetFileNameWithoutExtension(first) : "ket_qua") + (nd30 ? "" : "_OCR") + ".docx",
+                Title = title,
+                Filter = filter,
+                FileName = (first != null ? Path.GetFileNameWithoutExtension(first) : "ket_qua") + suffix,
                 InitialDirectory = first != null ? Path.GetDirectoryName(first) : "",
                 OverwritePrompt = true,
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    if (nd30) OcrPipeline.BuildNd30(job, dlg.FileName, KieuChoice());
-                    else DocxExport.Build(job.Pages.Where(Usable).Select(OcrPipeline.MarkedText).ToList(), dlg.FileName, job.Options.PageBreak);
-                }
+                try { note = build(dlg.FileName); }
                 catch (IOException ex)
                 {
-                    MessageBox.Show(this, "Không ghi được file (có thể đang mở trong Word – đóng lại hoặc chọn tên khác).\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, "Không ghi được file (có thể đang mở trong " + kind + " – đóng lại hoặc chọn tên khác).\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Không tạo được file Word: " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(this, "Không tạo được file " + kind + ": " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
                 lastSaved = dlg.FileName;
                 savedLabel.Text = Path.GetFileName(lastSaved);
                 tips.SetToolTip(savedLabel, lastSaved);
                 openFileBtn.Enabled = openDirBtn.Enabled = true;
-                if (MessageBox.Show(this, "Đã lưu file Word:\n" + lastSaved + "\n\nMở file ngay?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                if (MessageBox.Show(this, "Đã lưu file " + kind + ":\n" + lastSaved + note + "\n\nMở file ngay?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenPath(lastSaved);
             }
         }
 
-        /// <summary>Kiểu văn bản cho «Lưu Word căn chỉnh»: theo ô «File Word»; ô đang là «Giữ như bản OCR» thì tự nhận biết.</summary>
-        string KieuChoice() { string v = Value(wordStyleBox); return v == null || v == "plain" ? KieuStore.TuDong : v; }
+        /// <summary>Kiểu văn bản cho «Lưu Word căn chỉnh»: theo ô «File lưu»; ô đang là «Giữ như bản OCR» hay Excel thì tự nhận biết.</summary>
+        string KieuChoice() { string v = Value(wordStyleBox); return v == null || v == "plain" || v == "excel" ? KieuStore.TuDong : v; }
 
         string KieuLabel()
         {

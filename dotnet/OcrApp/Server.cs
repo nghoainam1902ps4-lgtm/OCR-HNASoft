@@ -198,7 +198,7 @@ namespace OcrTiengViet.App
                 catch (ArgumentException ex) { throw new HttpError(400, ex.Message); }
                 return;
             }
-            var m = Regex.Match(p, @"^/api/jobs/([0-9a-f]+)(/cancel|/preview/(\d+)|/docx)?$");
+            var m = Regex.Match(p, @"^/api/jobs/([0-9a-f]+)(/cancel|/preview/(\d+)|/docx|/xlsx)?$");
             if (m.Success)
             {
                 var job = GetJob(m.Groups[1].Value);
@@ -210,6 +210,15 @@ namespace OcrTiengViet.App
                     string f = Path.Combine(job.Dir, "preview_" + int.Parse(m.Groups[3].Value) + ".jpg");
                     if (!File.Exists(f)) throw new HttpError(404, "Chưa có ảnh xem trước.");
                     SendFile(s, f, "image/jpeg");
+                    return;
+                }
+                if (tail == "/xlsx")
+                {
+                    if (job.DocxPath == null) throw new HttpError(404, "Chưa có kết quả.");
+                    string path = Path.ChangeExtension(job.DocxPath, ".xlsx");
+                    try { XlsxExport.Build(job, path); }
+                    catch (Exception ex) { throw new HttpError(500, "Không tạo được file Excel: " + ex.Message); }
+                    SendFile(s, path, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Path.GetFileName(path));
                     return;
                 }
                 if (tail == "/docx")

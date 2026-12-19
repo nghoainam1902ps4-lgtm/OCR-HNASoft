@@ -197,13 +197,15 @@ def smoke_test() -> None:
         failed += not ok
     # Bảng kẻ khung: mau_bang_ke.jpg phải ra bảng 6 hàng x 5 cột (markdown) và bảng thật trong file Word
     out = tmp / "bang.json"
-    p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / "mau_bang_ke.jpg"), "--json", str(out), "--word", str(tmp / "bang.docx")],
+    p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / "mau_bang_ke.jpg"), "--json", str(out), "--word", str(tmp / "bang.docx"), "--excel", str(tmp / "bang.xlsx")],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(tmp))
     text = json.loads(out.read_text(encoding="utf-8"))[0]["text"] if out.is_file() else ""
     rows = [l for l in text.split("\n") if l.startswith("|") and not re.fullmatch(r"[|\-\s:]+", l)]
     tbl = (tmp / "bang.docx").is_file() and b"<w:tbl>" in zipfile.ZipFile(tmp / "bang.docx").read("word/document.xml")
     ok = len(rows) == 6 and all(l.count("|") == 6 for l in rows) and "17.350.000" in text and tbl
-    log(f"  [{'OK' if ok else 'LOI'}] bang ke khung mau_bang_ke.jpg: {len(rows)} hang, Word co bang: {tbl}" + ("" if ok else " - " + ascii(text[:300]) + p.stderr[-200:]))
+    xls = (tmp / "bang.xlsx").is_file() and b"<v>17350000</v>" in zipfile.ZipFile(tmp / "bang.xlsx").read("xl/worksheets/sheet2.xml")
+    ok = ok and xls
+    log(f"  [{'OK' if ok else 'LOI'}] bang ke khung mau_bang_ke.jpg: {len(rows)} hang, Word co bang: {tbl}, Excel co so tien: {xls}" + ("" if ok else " - " + ascii(text[:300]) + p.stderr[-200:]))
     failed += not ok
     # Từ điển: "tổ chưc => tổ chức" trong tusai.txt phải được tự sửa (chạy trên bản sao, không đụng tu_dien của gói).
     dict_dir = tmp / "tu_dien"
@@ -263,6 +265,10 @@ def smoke_test() -> None:
             and "Từ Thử Nghiệm" in added["dung"] and "Từ Thử Nghiệm" not in removed["dung"]
         log(f"  [{'OK' if ok else 'LOI'}] quan ly tu dien: tu dien chinh {status.get('dictionary', {}).get('main_count')} tu, "
             f"them/xoa tu dung {'duoc' if ok else 'LOI'}")
+        failed += not ok
+        data = urllib.request.urlopen(f"{base}/api/jobs/{job['id']}/xlsx", timeout=60).read()
+        ok = b"V\xc4\x83n b\xe1\xba\xa3n" in zipfile.ZipFile(io.BytesIO(data)).read("xl/workbook.xml")
+        log(f"  [{'OK' if ok else 'LOI'}] tai Excel tu giao dien web: {len(data)} byte")
         failed += not ok
         # Kiểu văn bản: Agribank đứng đầu; tạo kiểu lề trái 25 mm, tải Word theo kiểu đó và tự nhận biết; xoá
         info = json.load(urllib.request.urlopen(base + "/api/kieu-van-ban", timeout=10))

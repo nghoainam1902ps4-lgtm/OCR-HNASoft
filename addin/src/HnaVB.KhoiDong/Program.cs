@@ -26,19 +26,15 @@ namespace HnaVB.KhoiDong
             if (Co("/bat") || Co("/tat"))
                 try { if (Co("/bat")) DangKy.Bat(dir); else DangKy.Tat(); return 0; }
                 catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
-            if (args.Length == 3 && args[0] == "/don" && int.TryParse(args[1], out int pid)) { try { GoBo.Don(pid, args[2]); return 0; } catch (IOException) { return 1; } catch (UnauthorizedAccessException) { return 1; } }
-            GoBo.XoaBanTam();
             new Application().Run(new CuaSo(dir).Cua);
             return 0;
         }
     }
 
-    /// <summary>Một cửa sổ, ba trang: chính (trạng thái, Word, bật), xác nhận gỡ, đã gỡ.</summary>
+    /// <summary>Trạng thái add-in, bản Word sẽ mở, bật và gỡ khỏi Word. Gỡ chỉ bỏ khai báo với Word, không xóa tệp nào.</summary>
     sealed class CuaSo
     {
-        enum Trang { Chinh, Go, DaGo }
-
-        public readonly Window Cua; readonly string dir; string loi; Trang trang; bool dangVe;
+        public readonly Window Cua; readonly string dir; string loi; bool dangVe, vuaGo;
         List<BanWord> words = new List<BanWord>();
 
         T Tim<T>(string ten) where T : class { return (T)Cua.FindName(ten); }
@@ -59,9 +55,8 @@ namespace HnaVB.KhoiDong
             Tim<TextBlock>("TieuDe").Text = "HNA Văn bản";
             Tim<TextBlock>("TieuDePhu").Text = "Add-in cho Word 2010 trở lên · phiên bản " + v.Major + "." + v.Minor + "." + v.Build;
             Tim<TextBlock>("HangSanXuat").Text = "HNA Soft - Nguyễn Hoài Nam";
-            Tim<TextBlock>("XoaThuMucChu").Text = "Xóa luôn thư mục add-in (đưa vào Thùng rác):\n" + dir;
             Tim<Button>("NutChinh").Click += (s, e) => Lam(BamChinh);
-            Tim<Button>("NutGo").Click += (s, e) => Lam(() => trang = trang == Trang.Go ? Trang.Chinh : Trang.Go);
+            Tim<Button>("NutGo").Click += (s, e) => Lam(() => { DangKy.Tat(); vuaGo = true; });
             Tim<Button>("NutHuongDan").Click += (s, e) => Lam(() => Process.Start(Path.Combine(dir, "docs", "HuongDan_HNA_VanBan.html")));
             Tim<Button>("NutTim").Click += (s, e) => Lam(ChiWord);
             Tim<ComboBox>("NhieuWord").SelectionChanged += (s, e) => { if (!dangVe && Word != null) { TimWord.Nho(Word.Tep); Ve(); } };
@@ -87,8 +82,7 @@ namespace HnaVB.KhoiDong
 
         void BamChinh()
         {
-            if (trang == Trang.DaGo) { Cua.Close(); return; }
-            if (trang == Trang.Go) { GoBo.Go(dir, Tim<CheckBox>("XoaThuMuc").IsChecked == true, Tim<CheckBox>("XoaDuLieu").IsChecked == true); trang = Trang.DaGo; return; }
+            vuaGo = false;
             bool vuaBat = !Bat;
             if (vuaBat) DangKy.Bat(dir);
             if (MoDuocWord)
@@ -108,14 +102,9 @@ namespace HnaVB.KhoiDong
 
         void Ve()
         {
-            if (trang == Trang.Chinh) VeChinh(); else VeGo();
+            string canh = VeChinh();
             Tim<TextBlock>("CanhChu").Text = loi ?? canh ?? ""; Tim<Border>("Canh").Visibility = Hien((loi ?? canh) != null);
-            Tim<StackPanel>("KhungWord").Visibility = Hien(trang == Trang.Chinh); Tim<StackPanel>("KhungGo").Visibility = Hien(trang == Trang.Go);
-            Tim<Button>("NutHuongDan").Visibility = Hien(trang == Trang.Chinh); Tim<Button>("NutGo").Visibility = Hien(trang != Trang.DaGo);
-            Tim<Button>("NutGo").Content = trang == Trang.Go ? "Quay lại" : "Gỡ add-in";
         }
-
-        string canh;
 
         void DatTrangThai(string chu, int mau, string noiDung, string nut, bool duoc)
         {
@@ -124,27 +113,21 @@ namespace HnaVB.KhoiDong
             var b = Tim<Button>("NutChinh"); b.Content = nut; b.IsEnabled = duoc;
         }
 
-        void VeGo()
-        {
-            canh = null;
-            if (trang == Trang.DaGo) { DatTrangThai("Đã gỡ HNA Văn bản", 0x16865C, "Word sẽ không còn thẻ HNA Văn bản từ lần mở sau." + (Tim<CheckBox>("XoaThuMuc").IsChecked == true ? (GoBo.ConLai == null ? " Thư mục add-in đã vào Thùng rác, lấy lại được nếu cần. Đóng cửa sổ này là xong." : " Thư mục add-in đã vào Thùng rác. Còn lại tệp " + GoBo.ConLai + ", hãy xóa nốt sau khi đóng cửa sổ này.") : " Thư mục add-in vẫn còn, bật lại lúc nào cũng được."), "Đóng", true); return; }
-            string khac = DangKy.DangBat();
-            DatTrangThai("Gỡ HNA Văn bản?", 0xB45309, "Add-in sẽ được bỏ khỏi Word." + (khac != null && !string.Equals(khac, dir, StringComparison.OrdinalIgnoreCase) ? "\nWord đang dùng bản ở " + khac + "; bản đó cũng thôi chạy (thư mục của nó vẫn còn)." : ""), "Gỡ", true);
-            if (WordMo) canh = "Word đang mở. Hãy lưu tài liệu và đóng hết cửa sổ Word trước khi gỡ.";
-        }
-
-        void VeChinh()
+        /// <summary>Vẽ lại theo trạng thái hiện tại; trả về lời nhắc (null: không có).</summary>
+        string VeChinh()
         {
             bool bat = Bat, word = WordMo; string khac = bat ? null : DangKy.DangBat();
             bool tuTat = khac != null && string.Equals(khac, dir, StringComparison.OrdinalIgnoreCase);
-            DatTrangThai(bat ? "Đang bật trong Word" : khac == null ? "Chưa bật trong Word" : tuTat ? "Word đã tự tắt add-in" : "Đang bật từ thư mục khác",
+            Tim<Button>("NutGo").IsEnabled = bat || khac != null;
+            DatTrangThai(bat ? "Đang bật trong Word" : khac == null ? vuaGo ? "Đã gỡ khỏi Word" : "Chưa bật trong Word" : tuTat ? "Word đã tự tắt add-in" : "Đang bật từ thư mục khác",
                 bat ? 0x16865C : khac != null ? 0xB45309 : 0x8A94A6,
                 bat ? "Mở Word, thẻ «HNA Văn bản» nằm trên thanh công cụ. Word chạy add-in ngay từ thư mục này; nếu dời thư mục đi thì mở lại tệp này và bấm «Bật trong Word»."
+                : khac == null && vuaGo ? "Word sẽ không còn thẻ HNA Văn bản từ lần mở sau. Thư mục add-in, cấu hình và từ điển của bạn vẫn giữ nguyên; muốn dùng lại thì bấm «Bật trong Word»."
                 : khac == null ? "Bấm «Bật trong Word» để dùng, Word sẽ tự mở. Không cài đặt, không cần quyền quản trị."
                 : tuTat ? "Bấm «Bật trong Word» để bật lại."
                 : "Word đang dùng bản ở:\n" + khac + "\nBấm «Dùng bản này» để chuyển sang bản trong thư mục này.",
                 bat ? MoDuocWord ? "Mở Word" : "Đóng" : khac != null && !tuTat ? "Dùng bản này" : "Bật trong Word", true);
-            canh = !word ? null : bat ? "Word đang mở. Nếu chưa thấy thẻ «HNA Văn bản», hãy lưu tài liệu, đóng hết cửa sổ Word rồi mở lại." : "Word đang mở. Sau khi bật, hãy đóng hết cửa sổ Word rồi mở lại.";
+            string canh = !word ? null : bat ? "Word đang mở. Nếu chưa thấy thẻ «HNA Văn bản», hãy lưu tài liệu, đóng hết cửa sổ Word rồi mở lại." : "Word đang mở. Sau khi bật hoặc gỡ, hãy đóng hết cửa sổ Word rồi mở lại.";
             bool cu = words.Count > 0 && Word != null && !Word.DungDuoc;
             Tim<TextBlock>("MotWord").Visibility = Hien(words.Count <= 1); Tim<ComboBox>("NhieuWord").Visibility = Hien(words.Count > 1);
             Tim<TextBlock>("MotWord").Text = words.Count == 0 ? "Chưa tìm thấy Word" : words[0].Ten; Tim<TextBlock>("MotWord").ToolTip = words.Count == 0 ? null : words[0].Tep;
@@ -155,6 +138,7 @@ namespace HnaVB.KhoiDong
                 : "Cách tìm Word trên máy:\n1. Mở Start, gõ «Word», bấm chuột phải vào Word và chọn «Open file location» (Mở vị trí tệp); ở cửa sổ hiện ra lại bấm chuột phải vào biểu tượng Word, chọn mục đó lần nữa. Tệp cần tìm tên là WINWORD.EXE.\n"
                 + "2. Hoặc xem trong C:\\Program Files\\Microsoft Office và C:\\Program Files (x86)\\Microsoft Office: thư mục Office14 là Word 2010, Office15 là Word 2013, root\\Office16 là Word 2016 trở lên.\n"
                 + "3. Thấy rồi thì bấm «Tìm WINWORD.EXE…» và chọn tệp đó; lần sau không phải chọn lại.\nChưa tìm ra vẫn bật add-in được, rồi mở Word như thường ngày.";
+            return canh;
         }
     }
 }

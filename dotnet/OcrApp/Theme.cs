@@ -35,7 +35,7 @@ namespace OcrTiengViet.App
             IcoStop = "", IcoSave = "", IcoFolder = "", IcoOpen = "", IcoSettings = "",
             IcoBook = "", IcoCopy = "", IcoSearch = "", IcoInfo = "", IcoScan = "",
             IcoMin = "", IcoMax = "", IcoRestore = "", IcoClose = "", IcoCheck = "",
-            IcoPage = "", IcoWord = "", IcoPicture = "", IcoEdit = "";
+            IcoPage = "", IcoWord = "", IcoPicture = "", IcoEdit = "", IcoTable = "";
 
         static Color Hex(int rgb) { return Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
 

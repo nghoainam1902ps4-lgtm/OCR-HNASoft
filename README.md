@@ -1,6 +1,6 @@
-# OCR tiếng Việt – PDF / Ảnh → Word (chạy CPU)
+# OCR tiếng Việt – PDF / Ảnh → Word, Excel (chạy CPU)
 
-Web app nhỏ để thử và so sánh OCR tiếng Việt. Đưa file PDF hoặc ảnh vào, app nhận dạng từng trang rồi xuất ra file Word (.docx).
+Web app nhỏ để thử và so sánh OCR tiếng Việt. Đưa file PDF hoặc ảnh vào, app nhận dạng từng trang rồi xuất ra file Word (.docx) hoặc Excel (.xlsx).
 Mọi thứ chạy trên máy, không gửi dữ liệu ra ngoài.
 
 Kho này có ba chương trình: app OCR bản Python (tài liệu dưới đây), [app OCR bản .NET](#bản-net-framework-tuỳ-chọn-không-cần-python) và [add-in Word «HNA Văn bản»](addin/README.md). Tải bản dựng sẵn ở trang [Releases](https://github.com/nghoainam1902ps4-lgtm/OCR-HNASoft/releases).
@@ -63,6 +63,19 @@ Kết quả lần đo gần nhất: [benchmark/KET_QUA.md](benchmark/KET_QUA.md)
 ```
 
 Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đáp án gõ tay) vào `benchmark\data\` rồi chạy lại lệnh trên.
+
+## Xuất Excel
+
+Nút **Tải file Excel (.xlsx)** (bản .NET: nút **Excel**, hoặc chọn «Excel» ở ô «File lưu»; dòng lệnh `--excel <file>`):
+
+- Mỗi bảng kẻ khung một trang tính, bắt đầu từ ô A1, giữ ô gộp và độ rộng cột. Bảng kéo sang trang giấy sau được nối lại, bỏ
+  hàng tiêu đề lặp.
+- Số tiền `17.350.000`, số lẻ `8,5`, phần trăm, ngày `19/12/2026` thành giá trị thật để tính, lọc. Chỗ có thể hiểu hai cách
+  (`1,234`), số mục `1.1`, mã số, số tài khoản, số bắt đầu bằng 0 giữ nguyên là chữ.
+- Chữ ngoài bảng ở trang tính «Văn bản» kèm số trang, có liên kết tới từng bảng. Ô tô xanh: đã tự sửa; tô vàng: cần xem lại.
+
+Bảng không có kẻ khung chưa nhận ra, vẫn là chữ ở trang tính «Văn bản». Mã: `xlsx_export.py` và `dotnet/OcrCore/XlsxExport.cs`,
+hai bản ghi ra cùng một nội dung (kiểm tra bằng `kiem_tra_dong_bo.py`).
 
 ## Word căn chỉnh theo thể thức văn bản
 
@@ -430,6 +443,7 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `dictionaries/` | Từ điển nghiệp vụ cho bước sửa chính tả (`agribank.txt`) |
 | `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
+| `xlsx_export.py` | Xuất .xlsx: mỗi bảng một trang tính, số và ngày thành giá trị tính được |
 | `nd30_docx.py` | Xuất .docx căn chỉnh theo thể thức (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
 | `bang_bieu.py` | Tìm bảng kẻ khung trên ảnh trang, xếp chữ OCR vào ô, ghi bảng markdown (ô gộp `<<` / `^^`) |
 | `kieu_van_ban.py`, `kieu_van_ban/` | Quy chuẩn thể thức: định nghĩa chung (`kieu_co_san.json`), đọc / ghi cấu hình, tự nhận biết |

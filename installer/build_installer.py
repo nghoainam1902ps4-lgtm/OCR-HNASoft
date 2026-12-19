@@ -44,7 +44,7 @@ DIST = ROOT / "dist"
 ISS = Path(__file__).with_name("ocr_tieng_viet.iss")
 
 APP_FILES = [
-    "app.py", "docx_export.py", "download_model.py", "ocr_engine.py", "tesseract_engine.py", "vintern_libs.py",
+    "app.py", "docx_export.py", "xlsx_export.py", "download_model.py", "ocr_engine.py", "tesseract_engine.py", "vintern_libs.py",
     "bang_bieu.py",                            # dựng lại bảng kẻ khung
     "nd30_docx.py", "kieu_van_ban.py",         # xuất Word căn chỉnh theo kiểu văn bản (NĐ 30, Đảng, Đoàn, …)
     "spell_correct.py", "chinhta_worker.py",   # sửa chính tả (ChinhtaAI không kèm; thiếu thì tuỳ chọn bị tắt)

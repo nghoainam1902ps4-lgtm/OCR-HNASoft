@@ -8,7 +8,8 @@ Kiểm tra gì:
      số ngẫu nhiên và kiểu của phiên bản cũ: hai tệp Word phải giống nhau (chữ, cỡ, đậm, lề, giãn dòng, bảng, số trang …).
   2. Mỗi thông số trong kieu_co_san.json phải thật sự làm tệp Word thay đổi – không có ô cài đặt «để cho có».
   3. Đọc / nâng cấp / giới hạn giá trị giống nhau ở Python và C#; phần «hợp chuẩn» giống nhau ở JavaScript (web) và C#.
-  4. Add-in (nếu có thư mục addin): mọi thông số đi qua RulePackConfig rồi về lại nguyên vẹn; định nghĩa nhúng trong
+  4. Xuất Excel: xlsx_export.py và XlsxExport.cs ghi ra XML giống hệt nhau với các bảng mẫu và bảng ngẫu nhiên.
+  5. Add-in (nếu có thư mục addin): mọi thông số đi qua RulePackConfig rồi về lại nguyên vẹn; định nghĩa nhúng trong
      HnaVB.Core.dll đúng là tệp kieu_co_san.json hiện tại.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -30,11 +32,41 @@ from docx.oxml.ns import qn  # noqa: E402
 
 import kieu_van_ban as kv  # noqa: E402
 import nd30_docx  # noqa: E402
+import xlsx_export  # noqa: E402
 
 EXE = ROOT / "dotnet" / "OcrApp" / "bin" / "Release" / "net472" / "OCR-TiengViet.exe"
 ADDIN = ROOT / "addin" / "src"
 ADDIN_DLL = ADDIN / "HnaVB.Addin" / "bin" / "Release" / "net48" / "HnaVB.Core.dll"
 NOTE = {"ten", "goc", "nguon", "nhan_biet"}          # thông tin, không phải định dạng
+
+
+def excel_samples() -> list[tuple]:
+    """(văn bản từng trang, nguồn) – bảng gộp ô, nối trang, chữ tô màu, số viết nhiều kiểu; rồi bảng ngẫu nhiên."""
+    sep = "|------|-----------|----------|------|--------|"
+    a = f"""# THỬ =1+1 & <ký tự> "nháy"
+\ue002chữ cần xem\ue003 và \ue000đã sửa\ue001
+* mục có dấu đầu dòng
+| Nhóm | << | Số tiền | Tỷ lệ | Ngày |
+{sep}
+| A | Mục một | 1.234.567 | 8,5% | 19/12/2026 |
+| ^^ | Mục hai rất dài để kiểm tra việc xuống dòng trong ô khi cột hẹp | (2.500.000) | 12% | 29/02/2027 |
+| B | \ue002Mục ba\ue003 | 7.000.000 đ | \ue0000,5%\ue001 | 1/1/2027 |
+| **Cộng** | << | =SUM(A1) | 1.1 | 0123456 |"""
+    b = f"16\n| Nhóm | << | Số tiền | Tỷ lệ | Ngày |\n{sep}\n| C | trang sau<br>dòng 2 | 1.000 | 1% | 02/01/2027 |\n\nHết bảng."
+    c = "| a | b |\n|---|---|\n| 1 | **đậm** *nghiêng* |\n| << | ^^ |\n\nx | y\n---|---\n-5 | 1.234,56"
+    out = [([a, b, c], None), ([a, b, c, ""], [["một.pdf", 3], ["một.pdf", 4], ["hai & ba.png", 1], ["hai & ba.png", 2]]), (["Chỉ có chữ.\n\n- gạch đầu dòng"], None), ([""], None)]
+    rnd = random.Random(20261219)
+    words = ["Tiền gửi", "**Cộng**", "1.000", "12,5", "1,234", "(3.400.000)", "0,25%", "100%", "31/12/2026", "32/01/2026", "007", "1.2.3", "2026", "−7", "1234567890", "5.000 VNĐ", "", "", "<<", "^^",
+             "dòng 1<br>dòng 2 dài hơn một chút", "\ue0001.500\ue001", "\ue002sai\ue003 chính tả", "a|b".replace("|", "/"), "***đậm nghiêng***", "`mã`", "* _", "17,350,000.50"]
+    for _ in range(40):
+        pages = []
+        for _ in range(rnd.randint(1, 3)):
+            n = rnd.randint(1, 7)
+            lines = ["| " + " | ".join(rnd.choice(words) for _ in range(n)) + " |" for _ in range(rnd.randint(1, 9))]
+            lines.insert(rnd.choice([0, 1, 1]), "|" + "|".join("-" * rnd.choice([3, 3, 5, 12, 40]) for _ in range(n)) + "|")
+            pages.append("\n".join((["Dòng trước bảng"] if rnd.random() < 0.5 else []) + lines + (["", "Dòng sau"] if rnd.random() < 0.5 else [])))
+        out.append((pages, None))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -265,6 +297,16 @@ def main() -> int:
         # 2: thông số nào cũng có tác dụng
         idle = [n for n in seen if "=" in n and n.split("=")[0] not in NOTE and seen[n] == seen["nd30"]]
         check(not idle, f"cả {len(kv.schema())} thông số đều có tác dụng trong tệp Word", ", ".join(idle))
+
+        # Excel: hai bản ghi ra XML giống hệt nhau
+        bad = []
+        for i, (texts, src) in enumerate(excel_samples()):
+            (tmp / "excel.json").write_text(json.dumps({"trang": texts, "nguon": src}, ensure_ascii=False), encoding="utf-8")
+            r = subprocess.run([str(EXE), "--dung-excel", str(tmp / "excel.json"), str(tmp / "cs.xlsx")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            xlsx_export.build_xlsx(texts, tmp / "py.xlsx", src)
+            a, b = ({n: z.read(n) for n in z.namelist() if n.startswith("xl/") and not n.endswith(".rels")} for z in (zipfile.ZipFile(tmp / "py.xlsx"), zipfile.ZipFile(tmp / "cs.xlsx")))
+            bad += [f"mẫu {i + 1}: {n}" for n in sorted(set(a) | set(b)) if a.get(n) != b.get(n)] + ([r.stderr[-300:]] if r.returncode else [])
+        check(not bad, "Python và .NET xuất Excel giống hệt nhau", " ; ".join(bad[:4]))
 
         # 3: hợp chuẩn – JavaScript và C#
         node = shutil.which("node")

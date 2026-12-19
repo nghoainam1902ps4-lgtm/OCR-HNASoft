@@ -10,7 +10,7 @@ Cần .NET SDK và Visual Studio có C++.
 .venv\Scripts\python.exe addin\dong_goi.py           # kiểm tra đồng bộ, dựng, chạy thử -> dist\HNA-VanBan.zip
 ```
 
-Bản portable, không có bộ cài: giải nén ra một thư mục trên ổ đĩa của máy, mở `HNA-VanBan.exe` rồi bấm **Bật trong Word**. Cửa sổ này tự tìm các bản Word trên máy (`TimWord.cs`; biến `HNA_WORD` ép danh sách để thử). Muốn bỏ thì bấm **Gỡ add-in** (`GoBo.cs`): bỏ khai báo, tùy chọn đưa thư mục và cấu hình riêng vào Thùng rác. Dòng lệnh: `HNA-VanBan.exe /bat`, `/tat` (không hiện cửa sổ).
+Bản portable, không có bộ cài: giải nén ra một thư mục trên ổ đĩa của máy, mở `HNA-VanBan.exe` rồi bấm **Bật trong Word**. Cửa sổ này tự tìm các bản Word trên máy (`TimWord.cs`; biến `HNA_WORD` ép danh sách để thử). Muốn bỏ thì bấm **Gỡ khỏi Word**: chỉ bỏ khai báo với Word, không xóa thư mục hay cấu hình; cần xóa hẳn thì tự xóa thư mục. Dòng lệnh: `HNA-VanBan.exe /bat`, `/tat` (không hiện cửa sổ).
 
 ```text
 HNA-VanBan\

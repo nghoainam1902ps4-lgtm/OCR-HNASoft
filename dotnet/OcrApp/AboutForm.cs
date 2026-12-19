@@ -29,7 +29,7 @@ namespace OcrTiengViet.App
                 var g = e.Graphics;
                 Theme.DrawLogo(g, new Rectangle(0, Theme.S(4), Theme.S(68), Theme.S(68)));
                 TextRenderer.DrawText(g, Theme.AppName, Theme.ScreenTitle, new Point(Theme.S(84), Theme.S(8)), Theme.Primary);
-                TextRenderer.DrawText(g, "Nhận dạng PDF / ảnh văn bản tiếng Việt thành Word", Theme.Body, new Point(Theme.S(84), Theme.S(34)), Theme.Text);
+                TextRenderer.DrawText(g, "Nhận dạng PDF / ảnh văn bản tiếng Việt thành Word, Excel", Theme.Body, new Point(Theme.S(84), Theme.S(34)), Theme.Text);
                 TextRenderer.DrawText(g, "Phiên bản " + typeof(AboutForm).Assembly.GetName().Version.ToString(3), Theme.Caption, new Point(Theme.S(85), Theme.S(56)), Theme.Text2);
             };
 

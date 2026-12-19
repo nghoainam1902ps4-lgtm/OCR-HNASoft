@@ -65,6 +65,13 @@ def main() -> int:
                                            job.docx_path.with_name(job.docx_path.stem + "_ND30.docx"))
             except Exception as exc:  # noqa: BLE001
                 ok, job.error = False, f"Word NĐ 30 loi: {exc}"
+        if ok:
+            try:
+                xlsx = job.docx_path.with_suffix(".xlsx")
+                app.build_xlsx([p.text], xlsx)
+                xlsx.unlink()
+            except Exception as exc:  # noqa: BLE001
+                ok, job.error = False, f"Excel loi: {exc}"
         if label.startswith("PDF scan") and p.scan_dpi < 200:
             ok = False
             job.error = (job.error or "") + f" (khong nhan ra trang scan: scan_dpi={p.scan_dpi})"
