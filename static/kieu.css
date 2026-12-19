@@ -1,0 +1,37 @@
+/* Màn hình «Cài đặt mẫu thể thức» (static/kieu.js) – cùng kiểu dáng với add-in Word và app OCR .NET (dotnet/KieuUI/KieuStyles.xaml). */
+dialog.kieu-dlg { border: 1px solid #CBD5E1; border-radius: 10px; padding: 0; width: min(1120px, 96vw); height: min(840px, 94vh); max-width: none; max-height: none; color: #1E293B; font-size: 12.5px; background: linear-gradient(135deg, #FAFCFF, #F1F5F9); overflow: hidden; }
+dialog.kieu-dlg[open] { display: flex; flex-direction: column; }
+dialog.kieu-dlg::backdrop { background: rgba(15, 23, 42, .38); }
+.kieu-dlg * { box-sizing: border-box; }
+.k-head { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #E2E8F0; }
+.k-head h2 { margin: 0; font-size: 15px; color: #0F172A; } .k-head p { margin: 3px 0 0; font-size: 11.5px; color: #64748B; }
+.k-tile { width: 34px; height: 34px; border-radius: 8px; background: #AE1C3F; display: grid; place-items: center; flex: none; }
+.k-x { margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #475569; font-size: 15px; cursor: pointer; } .k-x:hover { background: #F1F5F9; }
+.k-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 14px; padding: 12px 14px 10px; }
+.k-left { display: flex; flex-direction: column; min-height: 0; } .k-leftbtns { display: flex; gap: 8px; margin-bottom: 10px; } .k-add { flex: 1; } .k-del { width: 36px; padding: 0 !important; display: grid; place-items: center; }
+.k-list { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 6px; }
+.k-item { display: block; width: 100%; text-align: left; font: inherit; background: none; border: 1px solid transparent; border-radius: 9px; padding: 9px 12px; margin-bottom: 4px; cursor: pointer; color: inherit; }
+.k-item b, .k-item small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .k-item small { font-size: 11px; color: #64748B; margin-top: 2px; }
+.k-item:hover { background: #F1F5F9; border-color: #E2E8F0; } .k-item.on { background: #FBECEF; border-color: #E59AAC; }
+.k-cards { overflow: auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; padding: 1px 8px 8px 1px; }
+.k-card { grid-column: span 2; background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(15, 23, 42, .05); min-width: 0; } .k-card.half { grid-column: span 1; }
+.k-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.k-title h3 { margin: 0; font-size: 13px; color: #0F172A; padding-left: 11.5px; position: relative; } .k-title h3::before { content: ""; position: absolute; left: 0; top: 2px; width: 3.5px; height: 14px; border-radius: 2px; background: #AE1C3F; }
+.k-row { display: grid; grid-template-columns: var(--cot); gap: 12px; border: 0; padding: 0; margin: 0 0 10px; min-width: 0; } .k-row:last-child, .k-solo:last-child { margin-bottom: 0; } .k-row:disabled { opacity: .55; }
+.k-cell { min-width: 0; } .k-cell.checks { align-self: end; } .k-cell.col { align-self: start; }
+.k-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 9px 11px 10px; min-width: 0; } .k-boxtitle { font-weight: 700; font-size: 11.5px; margin-bottom: 6px; } .red { color: #AE1C3F !important; }
+.kieu-dlg .k-label { display: block; margin: 0 0 4px; font-size: 11px; font-weight: 600; color: #64748B; } .k-box .k-label { font-weight: 400 !important; font-size: 10.5px !important; }
+.kieu-dlg .k-input { width: 100%; height: 32px; padding: 4px 10px; border: 1px solid #CBD5E1; border-radius: 8px; background: #fff; color: #1E293B; font: inherit; font-size: 12px; }
+.kieu-dlg .k-input:hover { border-color: #94A3B8; } .kieu-dlg .k-input:focus { outline: 0; border-color: #AE1C3F; box-shadow: 0 0 0 3px rgba(174, 28, 63, .12); } .kieu-dlg .k-input.bad { border-color: #EF4444; } .kieu-dlg .k-input:disabled { background: #F1F5F9; color: #94A3B8; }
+.k-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0 6px; } .col .k-checks { flex-direction: column; gap: 8px; padding: 0; } .k-radios { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 0; }
+.kieu-dlg .k-check { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; font-weight: 400; color: #334155; cursor: pointer; }
+.k-check input { appearance: none; width: 18px; height: 18px; margin: 0; flex: none; border: 1.5px solid #CBD5E1; border-radius: 5px; background: #fff center / 13px no-repeat; cursor: pointer; } .k-check input:hover { border-color: #94A3B8; } .k-check input:focus-visible { outline: 2px solid #E59AAC; outline-offset: 1px; }
+.k-check input:checked { border-color: #AE1C3F; background-color: #AE1C3F; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 6 10.5 12 4'/%3E%3C/svg%3E"); }
+.k-check input[type=radio] { border-radius: 50%; } .k-check input[type=radio]:checked { background: radial-gradient(#AE1C3F 0 4px, #fff 4.5px); }
+.k-compliance { background: #F0F9FF; border: 1px solid #BAE6FD; border-radius: 8px; padding: 7px 8px 8px 10px; } .k-ctop { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 4px; } .k-links { display: flex; flex: none; }
+.k-chk { font-size: 11px; font-weight: 700; color: #0369A1; } .k-chk.warn { color: #B45309; } .k-guide { font-size: 10.5px; color: #334155; }
+.k-link { border: 0; background: none; color: #AE1C3F; font: inherit; font-size: 11.5px; font-weight: 600; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; } .k-link:hover { background: #FBECEF; }
+.k-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; background: #fff; border-top: 1px solid #E2E8F0; flex-wrap: wrap; } .k-status { flex: 1; min-width: 120px; color: #AE1C3F; font-weight: 600; font-size: 11.5px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-btn { height: 34px; padding: 0 14px; border: 1px solid #CBD5E1; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; } .k-btn:hover { background: #F8FAFC; } .k-btn:disabled { opacity: .45; cursor: not-allowed; }
+.k-btn.red { color: #AE1C3F; } .k-btn.primary { background: #AE1C3F; border-color: #AE1C3F; color: #fff; } .k-btn.primary:hover { background: #881632; }
+@media (max-width: 820px) { .k-body { grid-template-columns: 1fr; overflow: auto; } .k-left { max-height: 190px; } .k-cards { overflow: visible; } .k-card.half { grid-column: span 2; } .k-row { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); } }

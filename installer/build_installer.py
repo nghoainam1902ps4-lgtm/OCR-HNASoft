@@ -667,6 +667,9 @@ def smoke_test() -> None:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:  # noqa: S310
                     ok = bool(json.load(r).get("engines"))
+                for path, want in (("/static/kieu.js", b"kiemChuan"), ("/static/kieu.css", b"k-card"), ("/api/kieu-van-ban", b"bo_cuc")):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:  # noqa: S310
+                        ok = ok and want in r.read()
                 break
             except OSError:
                 continue
@@ -680,6 +683,8 @@ def smoke_test() -> None:
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).resolve().parent.parent / "kiem_tra_dong_bo.py")]).returncode:
+        raise SystemExit("Ba ban (Python, .NET, add-in) dang lech nhau - khong dong goi.")
     if "--refresh-finetune" in args:
         log("0/5 Model fine-tune...")
         refresh_finetuned(ask=sys.stdin.isatty())

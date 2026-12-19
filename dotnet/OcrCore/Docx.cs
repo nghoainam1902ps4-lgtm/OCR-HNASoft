@@ -27,6 +27,7 @@ namespace OcrTiengViet
         public double? LineExactPt;                  // giãn dòng chính xác (pt), ưu tiên hơn LineMultiple
         public bool LineSingleExact;                 // giãn dòng đơn (cho đường kẻ ngắn)
         public bool BottomBorder, WidowControl;
+        public double? MarkSizePt;                   // cỡ chữ của dấu đoạn: chiều cao của đoạn rỗng
         public DocSection EndsSection;               // đoạn cuối của một phần (section)
 
         public DocRun Add(string text, bool bold = false, bool italic = false, double? size = null, bool underline = false)
@@ -53,13 +54,16 @@ namespace OcrTiengViet
         public double IndentMm;
         public bool CantSplit;
         public bool ZeroCellMargins;
+        public bool Center;                          // bảng ở giữa trang
+        public int HeaderRows;                       // số hàng đầu lặp lại ở mỗi trang
     }
 
     public class DocSection
     {
-        public double PageWmm = 210, PageHmm = 297, TopMm = 20, BottomMm = 20, LeftMm = 30, RightMm = 20, HeaderMm = 12.7, FooterMm = 12.7;
+        public double PageWmm = 210, PageHmm = 297, TopMm = 20, BottomMm = 20, LeftMm = 30, RightMm = 20, HeaderMm = 12.7, FooterMm = 12.7, GutterMm;
+        public bool Landscape;                       // khổ ngang (PageWmm, PageHmm đã đổi chỗ)
         public bool PageNumbers;                     // có đánh số trang
-        public string PageNumberPos = "dau_giua";    // dau_giua | cuoi_giua | cuoi_phai
+        public bool PageNumberFooter, PageNumberRight;   // số trang ở cuối trang; ở bên phải (không thì ở giữa)
         public string PageNumberFont;                // null = phông của tài liệu
         public bool TitlePage;                       // trang đầu không đánh số
         public int? PageNumberStart;
@@ -73,6 +77,8 @@ namespace OcrTiengViet
         public DocSection Section = new DocSection();
         public string FontName = "Times New Roman";
         public double NormalSizePt = 13, NormalAfterPt = 6;
+        public double? FootnoteSizePt;               // cỡ chữ của kiểu «footnote text» (chú thích thêm sau này trong Word)
+        public bool MirrorMargins;                   // in hai mặt đối xứng
         public double[] HeadingSizes = { 16, 15, 14, 13, 13, 13 };
 
         public DocPara AddParagraph() { var p = new DocPara(); Blocks.Add(p); return p; }
@@ -127,9 +133,9 @@ namespace OcrTiengViet
                 sb.AppendFormat("<w:{1} w:type=\"default\" r:id=\"{0}\"/>", ids[0], tag);
                 if (ids.Length > 1) sb.AppendFormat("<w:{1} w:type=\"first\" r:id=\"{0}\"/>", ids[1], tag);
             }
-            sb.AppendFormat("<w:pgSz w:w=\"{0}\" w:h=\"{1}\"/>", Twips(s.PageWmm), Twips(s.PageHmm));
-            sb.AppendFormat("<w:pgMar w:top=\"{0}\" w:right=\"{1}\" w:bottom=\"{2}\" w:left=\"{3}\" w:header=\"{4}\" w:footer=\"{5}\" w:gutter=\"0\"/>",
-                Twips(s.TopMm), Twips(s.RightMm), Twips(s.BottomMm), Twips(s.LeftMm), Twips(s.HeaderMm), Twips(s.FooterMm));
+            sb.AppendFormat("<w:pgSz w:w=\"{0}\" w:h=\"{1}\"{2}/>", Twips(s.PageWmm), Twips(s.PageHmm), s.Landscape ? " w:orient=\"landscape\"" : "");
+            sb.AppendFormat("<w:pgMar w:top=\"{0}\" w:right=\"{1}\" w:bottom=\"{2}\" w:left=\"{3}\" w:header=\"{4}\" w:footer=\"{5}\" w:gutter=\"{6}\"/>",
+                Twips(s.TopMm), Twips(s.RightMm), Twips(s.BottomMm), Twips(s.LeftMm), Twips(s.HeaderMm), Twips(s.FooterMm), Twips(s.GutterMm));
             if (s.PageNumberStart.HasValue) sb.AppendFormat("<w:pgNumType w:start=\"{0}\"/>", s.PageNumberStart.Value);
             if (s.TitlePage) sb.Append("<w:titlePg/>");
             return sb.Append("</w:sectPr>").ToString();
@@ -160,6 +166,7 @@ namespace OcrTiengViet
                 sb.Append("/>");
             }
             if (p.Align != null) sb.AppendFormat("<w:jc w:val=\"{0}\"/>", p.Align);
+            if (p.MarkSizePt.HasValue) sb.AppendFormat("<w:rPr><w:sz w:val=\"{0}\"/><w:szCs w:val=\"{0}\"/></w:rPr>", (int)Math.Round(p.MarkSizePt.Value * 2));
             if (p.EndsSection != null) sb.Append(SectionXml(p.EndsSection, headerIds));
             sb.Append("</w:pPr>");
             foreach (var r in p.Runs) sb.Append(RunXml(r));
@@ -173,6 +180,7 @@ namespace OcrTiengViet
             if (t.Grid) sb.Append("<w:tblStyle w:val=\"TableGrid\"/>");
             if (t.WidthsMm != null) sb.AppendFormat("<w:tblW w:w=\"{0}\" w:type=\"dxa\"/>", t.WidthsMm.Sum(w => Twips(w)));
             else sb.Append("<w:tblW w:w=\"0\" w:type=\"auto\"/>");
+            if (t.Center) sb.Append("<w:jc w:val=\"center\"/>");
             if (Math.Abs(t.IndentMm) > 0.01) sb.AppendFormat("<w:tblInd w:w=\"{0}\" w:type=\"dxa\"/>", Twips(t.IndentMm));
             if (!t.Grid)
                 sb.Append("<w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/><w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>");
@@ -183,10 +191,11 @@ namespace OcrTiengViet
             for (int c = 0; c < cols; c++)
                 sb.AppendFormat("<w:gridCol w:w=\"{0}\"/>", t.WidthsMm != null && c < t.WidthsMm.Length ? Twips(t.WidthsMm[c]) : 2000);
             sb.Append("</w:tblGrid>");
-            foreach (var row in t.Rows)
+            for (int ri = 0; ri < t.Rows.Count; ri++)
             {
+                var row = t.Rows[ri];
                 sb.Append("<w:tr>");
-                if (t.CantSplit) sb.Append("<w:trPr><w:cantSplit/></w:trPr>");
+                if (t.CantSplit || ri < t.HeaderRows) sb.AppendFormat("<w:trPr>{0}{1}</w:trPr>", t.CantSplit ? "<w:cantSplit/>" : "", ri < t.HeaderRows ? "<w:tblHeader/>" : "");
                 int c = 0;                                       // cột lưới
                 for (int k = 0; c < cols; k++)
                 {
@@ -237,17 +246,20 @@ namespace OcrTiengViet
                       "<w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
                       "<w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
                       "<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/></w:tblBorders></w:tblPr></w:style>");
+            if (FootnoteSizePt.HasValue)
+                sb.AppendFormat("<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\"/></w:pPr>" +
+                                "<w:rPr><w:sz w:val=\"{0}\"/><w:szCs w:val=\"{0}\"/></w:rPr></w:style>", (int)Math.Round(FootnoteSizePt.Value * 2));
             return sb.Append("</w:styles>").ToString();
         }
 
-        static bool IsFooter(DocSection s) { return s.PageNumberPos == "cuoi_giua" || s.PageNumberPos == "cuoi_phai"; }
+        static bool IsFooter(DocSection s) { return s.PageNumberFooter; }
 
         string HeaderXml(DocSection s, bool withNumber)
         {
             var sb = new StringBuilder();
             string root = IsFooter(s) ? "ftr" : "hdr";
             sb.AppendFormat("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:{2} xmlns:w=\"{0}\" xmlns:r=\"{1}\"><w:p><w:pPr><w:jc w:val=\"{3}\"/></w:pPr>",
-                W, R, root, s.PageNumberPos == "cuoi_phai" ? "right" : "center");
+                W, R, root, s.PageNumberRight ? "right" : "center");
             if (withNumber)
             {
                 string rpr = string.Format("<w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\" w:cs=\"{0}\"/><w:sz w:val=\"{1}\"/><w:szCs w:val=\"{1}\"/></w:rPr>",
@@ -306,8 +318,8 @@ namespace OcrTiengViet
                     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "rIdStyles", StylesXml());
                 WritePart(pkg, doc, new Uri("/word/settings.xml", UriKind.Relative), "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
                     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "rIdSettings",
-                    string.Format("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"{0}\"><w:defaultTabStop w:val=\"720\"/>" +
-                                  "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>", W));
+                    string.Format("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"{0}\">{1}<w:defaultTabStop w:val=\"720\"/>" +
+                                  "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>", W, MirrorMargins ? "<w:mirrorMargins/>" : ""));
                 foreach (var kv in headerIds)
                 {
                     bool footer = IsFooter(kv.Key);

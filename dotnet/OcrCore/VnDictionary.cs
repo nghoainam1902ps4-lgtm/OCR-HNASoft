@@ -27,6 +27,20 @@ namespace OcrTiengViet
             }
         }
 
+        /// <summary>Từ điển riêng của người dùng nằm ngoài thư mục cài (cập nhật app không mất): chép từ điển chính kèm app sang
+        /// (chép lại khi bản cài có bản khác), hai tệp của người dùng chỉ chép lần đầu.</summary>
+        public static void PrepareUserDir(string userDir)
+        {
+            if (string.IsNullOrEmpty(userDir)) return;
+            Directory.CreateDirectory(userDir);
+            string shippedDir = Path.Combine(TesseractEngine.BaseDir, "tu_dien");
+            foreach (string name in new[] { MainFile, CustomFile, WrongFile })
+            {
+                string from = Path.Combine(shippedDir, name), to = Path.Combine(userDir, name);
+                if (File.Exists(from) && (!File.Exists(to) || name == MainFile && new FileInfo(to).Length != new FileInfo(from).Length)) File.Copy(from, to, true);
+            }
+        }
+
         readonly string dir;
         readonly HashSet<string> main = new HashSet<string>(StringComparer.Ordinal);       // chữ thường, NFC
         readonly HashSet<string> syllables = new HashSet<string>(StringComparer.Ordinal);  // từng âm tiết của từ điển chính

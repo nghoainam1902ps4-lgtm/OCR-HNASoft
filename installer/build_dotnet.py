@@ -22,8 +22,8 @@ Nội dung gói (thư mục OCR-TiengViet-NET):
                                          vì 12,4 MB mỗi bộ; trên 29 trang có đáp án đọc đúng bằng / hơn bản số thực, nhanh hơn)
     models\\protonx\\                     mô hình sửa câu ProtonX (ONNX int8, giấy phép phi thương mại – LICENSE.md)
     static\\, dictionaries\\               giao diện web (dùng chung với bản Python), từ điển nghiệp vụ
-    tu_dien\\                            từ điển tiếng Việt của VBTM: tudien.txt (chính), tudung.txt / tusai.txt (người dùng sửa được)
-    kieu_van_ban\\                       kiểu văn bản cho Word căn chỉnh: kieu_co_san.json (NĐ 30, Đảng, Đoàn, …); kiểu tự tạo ghi vào kieu_tu_tao.json
+    tu_dien\\                            từ điển tiếng Việt: tudien.txt (chính), tudung.txt / tusai.txt (người dùng sửa được)
+    kieu_van_ban\\                       kieu_co_san.json: định nghĩa quy chuẩn thể thức; phần người dùng sửa nằm ở %APPDATA%\\HnaVB\\kieu_van_ban, chung với add-in Word
 """
 from __future__ import annotations
 
@@ -70,6 +70,12 @@ def build() -> None:
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode != 0:
         raise SystemExit("Bien dich loi:\n" + p.stdout[-3000:] + p.stderr[-2000:])
+
+
+def check_sync() -> None:
+    """Ba bản (Python, .NET, add-in) phải khớp nhau thì mới đóng gói."""
+    if subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "kiem_tra_dong_bo.py")]).returncode:
+        raise SystemExit("Ba ban dang lech nhau - khong dong goi (xem kiem_tra_dong_bo.py).")
 
 
 def find_vcredist() -> Path:
@@ -129,7 +135,7 @@ def stage() -> None:
     shutil.copy2(DOTNET / "native" / "PDFIUM_LICENSE.txt", lic / "PDFIUM_LICENSE.txt")
     shutil.copy2(DOTNET / "HUONG-DAN.txt", STAGE / "HUONG-DAN.txt")
     (STAGE / "static").mkdir()
-    for name in ("index.html", "app.ico"):
+    for name in ("index.html", "kieu.js", "kieu.css", "app.ico"):
         shutil.copy2(ROOT / "static" / name, STAGE / "static" / name)
     shutil.copytree(ROOT / "dictionaries", STAGE / "dictionaries")
     shutil.copytree(DOTNET / "tu_dien", STAGE / "tu_dien")
@@ -258,7 +264,7 @@ def smoke_test() -> None:
         log(f"  [{'OK' if ok else 'LOI'}] quan ly tu dien: tu dien chinh {status.get('dictionary', {}).get('main_count')} tu, "
             f"them/xoa tu dung {'duoc' if ok else 'LOI'}")
         failed += not ok
-        # Kiểu văn bản: có đủ 6 kiểu sẵn; tạo kiểu lề trái 25 mm, tải Word theo kiểu đó và tự nhận biết; xoá
+        # Kiểu văn bản: Agribank đứng đầu; tạo kiểu lề trái 25 mm, tải Word theo kiểu đó và tự nhận biết; xoá
         info = json.load(urllib.request.urlopen(base + "/api/kieu-van-ban", timeout=10))
         nd30 = next(k for k in info["kieu"] if k["id"] == "nd30")
         saved = _post_json(base + "/api/kieu-van-ban", {"luu": dict(nd30, id="", ten="Thử đóng gói", le_trai=25)})
@@ -269,7 +275,7 @@ def smoke_test() -> None:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 margins.append(re.search(r'w:left="(\d+)"', re.search(r"<w:pgMar [^>]*>", z.read("word/document.xml").decode()).group(0)).group(1))
         left = _post_json(base + "/api/kieu-van-ban", {"xoa": new_id})
-        ok = len([k for k in info["kieu"] if k["co_san"]]) == 6 and new_id.startswith("tu_tao_") and margins == ["1417", "1701"] \
+        ok = [k["id"] for k in info["kieu"]][:2] == ["agribank", "nd30"] and new_id.startswith("tu_tao_") and margins == ["1417", "1701"] \
             and not any(k["id"] == new_id for k in left["kieu"])
         log(f"  [{'OK' if ok else 'LOI'}] kieu van ban: {len(info['kieu'])} kieu, tao/xoa {new_id}, le trai Word (twip) {margins}")
         failed += not ok
@@ -309,6 +315,7 @@ def make_zip() -> None:
 
 
 def main() -> None:
+    check_sync()
     build()
     stage()
     if "--no-test" not in sys.argv:

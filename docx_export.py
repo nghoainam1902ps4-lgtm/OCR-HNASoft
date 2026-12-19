@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_BREAK, WD_COLOR_INDEX
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Mm, Pt, RGBColor
 
@@ -162,11 +164,20 @@ def _least_widths(rows: list[list[str]], font_pt: float) -> list[float]:
     return out
 
 
-def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt: Optional[float] = None):
+def _header_rows(rows: list[list[str]]) -> int:
+    n = 1
+    while n < len(rows) - 1 and MERGE_UP in rows[n]:
+        n += 1
+    return n
+
+
+def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt: Optional[float] = None,
+               center: bool = False, repeat_header: bool = False):
     """Bảng markdown -> bảng Word. Dòng phân cách sau hàng đầu: hàng đầu là tiêu đề (in đậm); dòng phân cách đứng
     TRƯỚC hàng đầu: chỉ mang độ rộng cột. Số gạch của dòng phân cách = độ rộng cột / 2 mm khi có từ 4 gạch trở
     lên ở cột nào đó (bảng dựng từ ảnh; mỗi cột ít nhất 10-15 mm theo từ dài nhất rồi co cả bảng cho vừa khổ giấy, chữ trong bảng cỡ 12
-    hoặc font_pt); ô "<<" / "^^" gộp vào ô bên trái / phía trên."""
+    hoặc font_pt); ô "<<" / "^^" gộp vào ô bên trái / phía trên. center: bảng ở giữa trang; repeat_header: hàng đầu lặp
+    lại ở mỗi trang."""
     has_header = len(lines) > 1 and _is_table_sep(lines[1])
     seps = [l for l in lines[:2] if _is_table_sep(l)]
     rows = [_split_row(l) for l in lines if not _is_table_sep(l)]
@@ -179,6 +190,11 @@ def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt
     rows = [r + [""] * (n_cols - len(r)) for r in rows]
     table = doc.add_table(rows=len(rows), cols=n_cols)
     table.style = "Table Grid"
+    if center:
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    if repeat_header and len(rows) > 1:                # tiêu đề gộp xuống hàng dưới thì lặp cả các hàng đó
+        for i in range(_header_rows(rows)):
+            table.rows[i]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
     dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
     from_image = len(dashes) == n_cols and max(dashes) >= 4
     if from_image:

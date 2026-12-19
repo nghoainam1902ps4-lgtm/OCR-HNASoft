@@ -180,7 +180,7 @@ namespace OcrTiengViet.App
                 string name = Path.GetFileName(p.Substring(8));
                 string f = Path.Combine(staticDir, name);
                 if (name.Length == 0 || !File.Exists(f)) throw new HttpError(404, "Không có file.");
-                SendFile(s, f, name.EndsWith(".ico") ? "image/x-icon" : name.EndsWith(".html") ? "text/html; charset=utf-8" : "application/octet-stream");
+                SendFile(s, f, name.EndsWith(".ico") ? "image/x-icon" : name.EndsWith(".html") ? "text/html; charset=utf-8" : name.EndsWith(".js") ? "text/javascript; charset=utf-8" : name.EndsWith(".css") ? "text/css; charset=utf-8" : "application/octet-stream");
                 return;
             }
             if (p == "/favicon.ico" && File.Exists(Path.Combine(staticDir, "app.ico"))) { SendFile(s, Path.Combine(staticDir, "app.ico"), "image/x-icon"); return; }

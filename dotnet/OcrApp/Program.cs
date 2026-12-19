@@ -56,6 +56,35 @@ namespace OcrTiengViet.App
             return 0;
         }
 
+        /// <summary>Kiểm tra đồng bộ với bản Python (kiem_tra_dong_bo.py): mỗi dòng của tệp việc là {"trang": [{"text", "layout"}],
+        /// "kieu": {...}, "ra": tệp .docx}; dựng Word như Nd30Docx, in các chỗ chưa hợp chuẩn của kiểu ra {"ra"}.json.</summary>
+        static int DungWord(string jobs)
+        {
+            var info = KieuStore.Info();
+            var schema = ((List<object>)info["truong"]).Cast<Dictionary<string, object>>().ToList();
+            foreach (string line in File.ReadAllLines(jobs, Encoding.UTF8).Where(l => l.Trim().Length > 0))
+            {
+                var job = (Dictionary<string, object>)Json.Parse(line);
+                var pages = new List<PageInput>();
+                foreach (Dictionary<string, object> p in (List<object>)job["trang"])
+                {
+                    var lay = p.ContainsKey("layout") ? p["layout"] as Dictionary<string, object> : null;
+                    var layout = lay == null ? null : new PageLayout { Width = Json.Int(lay, "width"), Height = Json.Int(lay, "height"), Lines = new List<OcrLine>() };
+                    if (lay != null)
+                        foreach (Dictionary<string, object> l in (List<object>)lay["lines"])
+                            layout.Lines.Add(new OcrLine { Top = Json.Int(l, "top"), Bottom = Json.Int(l, "bottom"), Words = ((List<object>)l["words"]).Cast<List<object>>()
+                                .Select(w => new OcrWord { Left = (int)(double)w[0], Right = (int)(double)w[1], Text = (string)w[2] }).ToList() });
+                    pages.Add(new PageInput(Json.Str(p, "text"), layout));
+                }
+                var kind = KieuStore.Clean((Dictionary<string, object>)job["kieu"]);
+                string ra = Json.Str(job, "ra");
+                Nd30Docx.Build(pages, ra, h => kind);
+                var fix = HopChuan.Check((Dictionary<string, object>)info["chuan"], schema, kind.Values);
+                File.WriteAllText(ra + ".json", Json.Serialize(new Dictionary<string, object> { { "kieu", kind.Values }, { "sua", fix } }), new UTF8Encoding(false));
+            }
+            return 0;
+        }
+
         [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
         [DllImport("kernel32.dll")] static extern bool AllocConsole();
         [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
@@ -76,9 +105,15 @@ namespace OcrTiengViet.App
             TesseractEngine.BaseDir = AppDomain.CurrentDomain.BaseDirectory;
             NativeLibs.Ensure();                       // DLL gốc (onnxruntime, pdfium, Visual C++) trong Thu_vien
             bool cli = args.Length > 0 && args[0].StartsWith("-") || args.Length > 0 && args[0] == "/?";
-            if (!cli)
+            bool fromWord = args.Length > 0 && args[0] == "--word" && !args.Any(a => a == "--ocr");
+            if (!cli || fromWord)
             {
-                // Bấm đúp exe, hoặc kéo thả file vào exe / "Mở bằng": mở cửa sổ app.
+                // Bấm đúp exe, hoặc kéo thả file vào exe / "Mở bằng": mở cửa sổ app. --word: mở từ add-in Word (WordLink.cs).
+                if (fromWord)
+                {
+                    try { VnDictionary.PrepareUserDir(Environment.GetEnvironmentVariable("TU_DIEN_DIR")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    WordLink.Start();
+                }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm(args.Where(File.Exists)));
@@ -89,6 +124,7 @@ namespace OcrTiengViet.App
             if (args[0] == "-h" || args[0] == "--help" || args[0] == "/?") { Help(); return 0; }
             if (args.Length >= 3 && args[0] == "--sua-cau") return SuaCau(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--chinh-ta-tep") return ChinhTaTep(args[1], args.Skip(2).ToList());
+            if (args.Length >= 2 && args[0] == "--dung-word") return DungWord(args[1]);
             if (args[0] != "--web") { Help(); return 2; }
 
             int port;

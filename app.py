@@ -581,6 +581,15 @@ except Exception:  # noqa: BLE001
     FINETUNE_OK = False
 
 
+@app.get("/static/{name}")
+def static_file(name: str):
+    """Tệp phụ của trang chính (màn hình cài đặt thể thức)."""
+    types = {"kieu.js": "text/javascript; charset=utf-8", "kieu.css": "text/css; charset=utf-8"}
+    if name not in types:
+        raise HTTPException(404, "Không có file.")
+    return FileResponse(STATIC_DIR / name, media_type=types[name], headers={"Cache-Control": "no-store"})
+
+
 @app.get("/finetune")
 def finetune_page():
     if not FINETUNE_OK:
@@ -784,13 +793,13 @@ def preview(job_id: str, idx: int):
 
 @app.get("/api/kieu-van-ban")
 def kieu_van_ban_info():
-    """Kiểu văn bản cho Word căn chỉnh: thông số («truong»), các kiểu có sẵn và tự tạo, kiểu dự phòng."""
+    """Quy chuẩn thể thức cho Word căn chỉnh: thông số, bố cục màn hình, giới hạn hợp chuẩn, các quy chuẩn, kiểu dự phòng."""
     return kieu_van_ban.info()
 
 
 @app.post("/api/kieu-van-ban")
 async def kieu_van_ban_edit(request: Request):
-    """{"luu": {...}} | {"xoa": id} | {"du_phong": id}. Chỉ nhận application/json (như /api/tu-dien của bản .NET):
+    """Một hay nhiều trong {"luu": {...} | [...], "xoa": id | [...], "du_phong": id}. Chỉ nhận application/json (như /api/tu-dien của bản .NET):
     trang web lạ không gửi được kiểu này tới 127.0.0.1 nếu không qua bước hỏi trước CORS."""
     if not request.headers.get("content-type", "").lower().startswith("application/json"):
         raise HTTPException(415, "Cần gửi JSON.")

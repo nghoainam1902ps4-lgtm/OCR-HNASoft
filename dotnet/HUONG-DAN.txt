@@ -31,11 +31,12 @@ Bản này có:
   - Bảng có kẻ khung ra thành bảng Word thật (kể cả ô gộp) – tuỳ chọn "Dựng lại bảng kẻ khung thành bảng Word".
     Trong ô kết quả, bảng hiện dạng "| ô | ô |" (<< / ^^ = ô gộp vào ô bên trái / phía trên), sửa tay được;
   - Lưu Word thường hoặc Word căn chỉnh theo kiểu văn bản (ô "File Word"):
-    6 kiểu sẵn theo VBTM – Nghị định 30, văn bản Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26),
-    Quân đội (TT 68). "Tự nhận biết" chọn kiểu cho từng văn bản theo phần đầu của nó (quốc hiệu, tên cơ quan).
-    Tự cấu hình: bấm "⚙ Kiểu văn bản", chọn kiểu gần nhất, "Tạo bản sao để sửa", sửa lề / phông / cỡ chữ / giãn dòng /
-    khối chữ ký…, điền từ khoá nhận biết (vd AGRIBANK) rồi "Lưu kiểu này". Kiểu tự tạo nằm ở
-    kieu_van_ban\kieu_tu_tao.json – khi chép bản mới đè lên, giữ lại tệp này.
+    7 quy chuẩn sẵn – Agribank (mặc định: theo Quy định 979/QyĐ-NHNo-PC năm 2023), Nghị định 30, văn bản Đảng (HD 05), Đoàn (HD 29), Công đoàn (QĐ 933), Công an (TT 26),
+    Quân đội (TT 68). "Tự nhận biết" chọn quy chuẩn cho từng văn bản theo phần đầu của nó (quốc hiệu, tên cơ quan).
+    Tự cấu hình: bấm "Cài đặt thể thức" – màn hình giống add-in Word HNA Văn bản. Sửa thẳng, hoặc "Nhân bản" để làm quy
+    chuẩn riêng, điền từ khoá nhận biết (vd AGRIBANK) rồi "Lưu cài đặt". Cấu hình nằm ở %APPDATA%\HnaVB\kieu_van_ban,
+    dùng chung với add-in Word: sửa bên này là bên kia có ngay. Kiểu tự tạo của bản cũ (kieu_van_ban\kieu_tu_tao.json
+    cạnh app) được tự chuyển sang.
 Không có: Vintern, trang huấn luyện Tesseract (dùng bản Python). Ảnh nhận PDF, PNG, JPG, BMP, TIFF (không WEBP).
 
 Dùng không cần giao diện (vd từ chương trình khác):

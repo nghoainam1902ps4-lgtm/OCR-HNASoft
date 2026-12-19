@@ -112,8 +112,9 @@ namespace OcrTiengViet
         }
 
         /// <summary>Bảng markdown -> bảng Word (như _add_table): dòng phân cách sau hàng đầu = hàng tiêu đề in đậm, trước
-        /// hàng đầu = chỉ mang độ rộng cột (số gạch x 2 mm, bảng dựng từ ảnh); ô "&lt;&lt;" / "^^" gộp vào ô bên trái / trên.</summary>
-        public static void AddTable(DocxBuilder doc, List<string> lines, double? widthsMm = null, double? fontPt = null)
+        /// hàng đầu = chỉ mang độ rộng cột (số gạch x 2 mm, bảng dựng từ ảnh); ô "&lt;&lt;" / "^^" gộp vào ô bên trái / trên.
+        /// center: bảng ở giữa trang; repeatHeader: hàng đầu (và các hàng tiêu đề gộp xuống) lặp lại ở mỗi trang.</summary>
+        public static void AddTable(DocxBuilder doc, List<string> lines, double? widthsMm = null, double? fontPt = null, bool center = false, bool repeatHeader = false)
         {
             bool hasHeader = lines.Count > 1 && IsTableSep(lines[1]);
             var seps = lines.Take(2).Where(IsTableSep).ToList();
@@ -125,7 +126,12 @@ namespace OcrTiengViet
             foreach (var r in rows) while (r.Count < nCols) r.Add("");
             var dashes = seps.Count > 0 ? SplitRow(seps[0]).Select(c => c.Count(ch => ch == '-')).ToList() : new List<int>();
             bool fromImage = dashes.Count == nCols && dashes.Max() >= 4;
-            var t = new DocTable { Grid = true };
+            var t = new DocTable { Grid = true, Center = center };
+            if (repeatHeader && rows.Count > 1)
+            {
+                t.HeaderRows = 1;
+                while (t.HeaderRows < rows.Count - 1 && rows[t.HeaderRows].Contains(MergeUp)) t.HeaderRows++;
+            }
             if (fromImage)
             {
                 double limit = widthsMm ?? (doc.Section.PageWmm - doc.Section.LeftMm - doc.Section.RightMm);

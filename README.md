@@ -3,6 +3,8 @@
 Web app nhỏ để thử và so sánh OCR tiếng Việt. Đưa file PDF hoặc ảnh vào, app nhận dạng từng trang rồi xuất ra file Word (.docx).
 Mọi thứ chạy trên máy, không gửi dữ liệu ra ngoài.
 
+Kho này có ba chương trình: app OCR bản Python (tài liệu dưới đây), [app OCR bản .NET](#bản-net-framework-tuỳ-chọn-không-cần-python) và [add-in Word «HNA Văn bản»](addin/README.md). Tải bản dựng sẵn ở trang [Releases](https://github.com/nghoainam1902ps4-lgtm/OCR-HNASoft/releases).
+
 Model chọn được trong ô **Model OCR**:
 
 | Model | Đặc điểm |
@@ -65,34 +67,60 @@ Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đá
 ## Word căn chỉnh theo thể thức văn bản
 
 Với Tesseract, cạnh nút **Tải file Word (.docx)** có nút **Word căn chỉnh** và ô chọn **kiểu văn bản**: cùng nội dung,
-nhưng trình bày theo thể thức. Có 6 kiểu sẵn, thông số lấy theo add-in Word VBTM (`kieu_van_ban/kieu_co_san.json`):
+nhưng trình bày theo thể thức. Có 7 quy chuẩn sẵn (`kieu_van_ban/kieu_co_san.json`), dùng chung với add-in Word «HNA Văn bản»:
 
 | Kiểu | Khác Nghị định 30 ở chỗ |
 |---|---|
-| Hành chính – Nghị định 30/2020/NĐ-CP | (mặc định, mô tả bên dưới) |
+| **Văn bản Agribank** (mặc định) – Quy định 979/QyĐ-NHNo-PC ngày 25/4/2023 | Quốc hiệu 12 đi với Tiêu ngữ 13 và ngày tháng 13 (hoặc 13 – 14 – 14, thẻ 1 báo khi lệch cặp); số, ký hiệu 13; tên đơn vị cỡ 12: hai dòng tên Agribank chữ đứng, chi nhánh đậm; phòng giao dịch thì dòng chi nhánh để chữ đứng, tên phòng đậm; chi nhánh viết liền sau «VIỆT NAM» được đưa xuống dòng riêng; lề phải 20 mm, thụt đầu dòng 1,27 cm |
+| Hành chính – Nghị định 30/2020/NĐ-CP | (mô tả bên dưới) |
 | Văn bản của Đảng – HD 05-HD/VPTW | «ĐẢNG CỘNG SẢN VIỆT NAM» cỡ 15 gạch chân; dấu «*» dưới tên cơ quan; tên loại cỡ 15, «-----» dưới trích yếu; giãn dòng chính xác 20 pt; căn cứ chữ đứng; «Nơi nhận:» cỡ 14 gạch chân; chức vụ người ký không đậm |
-| Văn bản của Đoàn – HD 29-HD/TWĐTN | «ĐOÀN TNCS HỒ CHÍ MINH» cỡ 15 gạch chân; «***» dưới tên cơ quan; tên loại cỡ 16, «---------------» dưới trích yếu; lề phải 20 mm, thụt đầu dòng 12,7 mm |
+| Văn bản của Đoàn – HD 29-HD/TWĐTN | «ĐOÀN TNCS HỒ CHÍ MINH» cỡ 15 gạch chân; «***» dưới tên cơ quan; tên loại cỡ 16, đường kẻ dưới trích yếu; lề phải 20 mm, thụt đầu dòng 12,7 mm |
 | Công đoàn – QĐ 933/QĐ-TLĐ | căn cứ chữ đứng |
-| Công an nhân dân – TT 26/2019/TT-BCA | như Nghị định 30 (cơ quan cấp trên cỡ 13) |
+| Công an nhân dân – TT 26/2019/TT-BCA | như Nghị định 30 |
 | Quân đội – TT 68/2023/TT-BQP | căn cứ chữ đứng, số / ngày tháng cỡ 13 |
 
 **Tự nhận biết** (mặc định): mỗi văn bản trong file được chọn kiểu theo phần đầu của nó (quốc hiệu/tiêu đề, tên cơ quan,
 số) – «ĐẢNG CỘNG SẢN VIỆT NAM» → Đảng, «ĐOÀN TNCS HỒ CHÍ MINH» → Đoàn, «CÔNG ĐOÀN …» → Công đoàn, «BỘ CÔNG AN»,
 «CÔNG AN TỈNH …» → Công an, «BỘ QUỐC PHÒNG», «QUÂN KHU …» → Quân đội; không khớp thì dùng kiểu dự phòng (mặc định
-Nghị định 30). Nhiều kiểu cùng khớp thì cụm từ khoá dài hơn (cụ thể hơn) thắng. Thử trên 22 văn bản thật: 7 văn bản
+Agribank). Nhiều kiểu cùng khớp thì cụm từ khoá dài hơn (cụ thể hơn) thắng. Thử trên 22 văn bản thật: 7 văn bản
 Công đoàn Agribank, 1 văn bản Đảng ủy, 1 văn bản Đoàn thanh niên nhận đúng kiểu, các văn bản hành chính còn lại ra Nghị định 30.
 
-**Tự cấu hình kiểu** (bấm «⚙ Kiểu văn bản»): chọn kiểu gần nhất → «Tạo bản sao để sửa» → đặt tên, sửa lề, phông, cỡ
-chữ, giãn dòng, dấu ngăn cách, khối nơi nhận / chữ ký…, điền từ khoá nhận biết (vd `AGRIBANK, NGAN HANG NONG NGHIEP`)
-→ Lưu. Kiểu tự tạo ghi vào `kieu_van_ban/kieu_tu_tao.json` (không đưa lên kho, bộ cài không ghi đè); có thể chọn nó làm
-kiểu dự phòng khi tự nhận biết không ra. Bản Python và bản .NET dùng chung định dạng tệp này; thêm thông số mới chỉ cần
-khai báo trong mục `truong` của `kieu_co_san.json` (giao diện tự dựng ô sửa) và dùng nó trong `nd30_docx.py` / `Nd30.cs`.
+**Cài đặt mẫu thể thức** (bấm «⚙ Cài đặt thể thức…»; bản .NET: nút «Cài đặt thể thức»): màn hình giống hệt ở bản Python, bản
+.NET và add-in Word. Sửa thẳng quy chuẩn có sẵn (bấm «Khôi phục thông số chuẩn» để quay lại), hoặc «Nhân bản» / «Thêm quy chuẩn»
+để làm quy chuẩn riêng; điền từ khoá nhận biết (vd `AGRIBANK, NGAN HANG NONG NGHIEP`) ở thẻ 10. Thẻ 1 báo các thông số ngoài quy
+định và có nút đưa về đúng giới hạn.
 
-Kiểu Nghị định 30 (cùng các thông số add-in Word VBTM dùng khi «Chuẩn hoá toàn văn bản»):
+Phần người dùng sửa nằm ở **một tệp chung** `%APPDATA%\HnaVB\kieu_van_ban\kieu_tu_tao.json`: sửa ở bản nào thì hai bản kia dùng
+ngay, kể cả khi Word đang mở. Kiểu tự tạo của phiên bản trước (`kieu_van_ban/kieu_tu_tao.json` trong thư mục app) được chuyển
+sang một lần. Theo cấu hình, bước này cũng ghi lại đúng chữ quốc hiệu, tiêu ngữ khi OCR đọc sai vài chữ, viết hoa tên cơ quan, ngắt
+dòng tên cơ quan cấp trên như đã đặt (ô «mỗi dòng ngăn bằng dấu |») và
+thống nhất dấu đầu dòng, dấu cuối dòng ở danh sách nơi nhận; nội dung khác giữ nguyên.
+
+### Ba bản phải đi cùng nhau
+
+OCR Python, OCR .NET (`dotnet/`) và add-in Word dùng chung định nghĩa, cấu hình và cách dựng Word. **Sửa ở một bản thì sửa cả
+ba**, rồi chạy:
+
+```
+.venv\Scripts\python.exe kiem_tra_dong_bo.py
+```
+
+Lệnh này dựng cùng một văn bản với gần 150 bộ thông số bằng Python và C# rồi so từng đoạn; kiểm tra thông số nào cũng có tác dụng,
+luật hợp chuẩn của web và .NET như nhau, add-in giữ đủ mọi thông số. Hai bộ đóng gói tự chạy nó và dừng nếu lệch.
+
+| Muốn sửa | Sửa ở |
+|---|---|
+| Thêm / đổi thông số, nhãn, bố cục màn hình, giá trị chuẩn, giới hạn hợp chuẩn | `kieu_van_ban/kieu_co_san.json` (cả ba màn hình tự đổi theo) |
+| Cách thông số ảnh hưởng tới tệp Word | `nd30_docx.py` và `dotnet/OcrCore/Nd30.cs`; với add-in: `KieuBridge.cs` và engine Word |
+| Đọc / ghi cấu hình | `kieu_van_ban.py` và `dotnet/OcrCore/KieuVanBan.cs` (add-in biên dịch cùng tệp này) |
+| Màn hình cài đặt | `static/kieu.js`, `static/kieu.css` và `dotnet/KieuUI/` (app OCR .NET và add-in dùng chung) |
+| Luật hợp chuẩn | `static/kieu.js` và `dotnet/OcrCore/HopChuan.cs` |
+
+Kiểu Nghị định 30:
 
 - A4, lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman; nội dung cỡ 14, căn đều, thụt đầu dòng 10 mm,
   cách đoạn 6 pt, giãn dòng 1,15; số trang giữa đầu trang, bỏ ở trang đầu, mỗi văn bản đánh lại từ 1.
-- **Khối tiêu đề** dựng lại thành bảng không viền: tên cơ quan (cơ quan cấp trên chữ thường cỡ 12, cơ quan ban hành
+- **Khối tiêu đề** dựng lại thành bảng không viền: tên cơ quan (cơ quan cấp trên không đậm, cơ quan ban hành
   in đậm, đường kẻ ngắn bên dưới) | quốc hiệu đậm, tiêu ngữ đậm gạch chân; số/ký hiệu, trích yếu «V/v» | địa danh,
   ngày tháng in nghiêng. Chữ trên dấu «CÔNG VĂN ĐẾN» và ghi chú tay phía trên được tách ra một dòng chữ nhỏ ở đầu trang.
 - Tên loại văn bản và trích yếu in đậm giữa trang, đường kẻ ngắn bên dưới; thẩm quyền ban hành của quyết định
@@ -404,7 +432,10 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
 | `nd30_docx.py` | Xuất .docx căn chỉnh theo thể thức (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
 | `bang_bieu.py` | Tìm bảng kẻ khung trên ảnh trang, xếp chữ OCR vào ô, ghi bảng markdown (ô gộp `<<` / `^^`) |
-| `kieu_van_ban.py`, `kieu_van_ban/` | Kiểu văn bản: có sẵn theo VBTM (`kieu_co_san.json`), tự tạo (`kieu_tu_tao.json`), tự nhận biết |
+| `kieu_van_ban.py`, `kieu_van_ban/` | Quy chuẩn thể thức: định nghĩa chung (`kieu_co_san.json`), đọc / ghi cấu hình, tự nhận biết |
+| `kiem_tra_dong_bo.py` | Kiểm tra bản Python, bản .NET và add-in Word còn khớp nhau |
+| `addin/` | Add-in Word «HNA Văn bản» (portable): chuẩn hóa thể thức, OCR, chính tả ngay trong Word; xem [addin/README.md](addin/README.md) |
+| `static/kieu.js`, `static/kieu.css` | Màn hình «Cài đặt mẫu thể thức» của giao diện web |
 | `static/index.html` | Giao diện |
 | `download_model.py` | Tải model về `models/` (model đã đủ file thì bỏ qua, không dùng mạng): `download_model.py vintern`, `download_model.py tesseract`, hoặc không ghi gì để tải cả hai |
 | `run_app.bat`, `tai_model.bat` | Mở app / tải model (bấm đúp) |

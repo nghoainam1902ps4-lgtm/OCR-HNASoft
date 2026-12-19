@@ -1,8 +1,11 @@
-"""Kiểu văn bản (thể thức) cho bước xuất Word căn chỉnh – bản Python của OcrCore/KieuVanBan.cs.
+"""Kiểu văn bản (quy chuẩn thể thức) cho bước xuất Word căn chỉnh – bản Python của OcrCore/KieuVanBan.cs.
 
-kieu_van_ban/kieu_co_san.json: các kiểu có sẵn theo VBTM (Nghị định 30, văn bản Đảng, Đoàn, Công đoàn, Công an,
-Quân đội) và danh sách thông số («truong») mà giao diện dùng để dựng ô sửa. Kiểu người dùng tự tạo (vd theo
-thực tế Agribank) và kiểu dự phòng lưu ở kieu_van_ban/kieu_tu_tao.json, cùng định dạng.
+Ba bản OCR Python, OCR .NET và add-in Word «HNA Văn bản» dùng CHUNG:
+  - kieu_van_ban/kieu_co_san.json: định nghĩa thông số («truong»), bố cục màn hình cài đặt («bo_cuc»), giới hạn hợp
+    chuẩn («chuan») và các quy chuẩn có sẵn («kieu»: Agribank, Nghị định 30, Đảng, Công an, Quân đội, Đoàn, Công đoàn);
+  - %APPDATA%/HnaVB/kieu_van_ban/kieu_tu_tao.json: quy chuẩn người dùng tự tạo, quy chuẩn có sẵn đã chỉnh sửa và
+    quy chuẩn dự phòng. Sửa ở bản nào thì hai bản kia thấy ngay. Biến KIEU_VAN_BAN_DIR: để cả hai tệp ở thư mục đó.
+Sửa cách đọc / kiểm tra ở đây thì sửa cả KieuVanBan.cs và static/kieu.js, rồi chạy kiem_tra_dong_bo.py.
 
 Chế độ «tự nhận biết»: so từ khóa «nhan_biet» của từng kiểu với phần đầu văn bản (quốc hiệu/tiêu đề, tên cơ
 quan, số) đã bỏ dấu. Nhiều kiểu cùng khớp thì kiểu có từ khoá khớp DÀI hơn (cụ thể hơn) thắng – «CÔNG ĐOÀN
@@ -11,20 +14,30 @@ Không khớp kiểu nào thì dùng kiểu dự phòng.
 """
 from __future__ import annotations
 
-import copy
 import json
 import os
 import re
 import threading
+import time
 import unicodedata
 import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
 DIR = Path(os.environ.get("KIEU_VAN_BAN_DIR") or Path(__file__).parent / "kieu_van_ban")
+USER_FILE = "kieu_tu_tao.json"
 TU_DONG = "tu_dong"
-MAC_DINH = "nd30"
+MAC_DINH = "nd30"             # nền cho thông số thiếu
+DU_PHONG = "agribank"         # văn bản không nhận biết được thì dùng (người dùng đổi được)
 _lock = threading.Lock()
+
+
+def user_dir() -> Path:
+    """Thư mục cấu hình chung của ba bản."""
+    appdata = os.environ.get("APPDATA")
+    if os.environ.get("KIEU_VAN_BAN_DIR") or not appdata:
+        return DIR
+    return Path(appdata) / "HnaVB" / "kieu_van_ban"
 
 
 def norm(text: str) -> str:
@@ -34,11 +47,23 @@ def norm(text: str) -> str:
     return " ".join(re.sub(r"[^A-Z0-9]+", " ", text).split())
 
 
+def _retry(action):
+    """Tệp dùng chung có thể đang được bản khác đọc / ghi: thử lại vài lần."""
+    for i in range(10):
+        try:
+            return action()
+        except PermissionError:
+            if i == 9:
+                raise
+            time.sleep(0.05)
+
+
 def _read(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(_retry(lambda: path.read_text(encoding="utf-8-sig")))
     except FileNotFoundError:
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _builtin_file() -> dict:
@@ -49,73 +74,239 @@ def schema() -> list[dict]:
     return _builtin_file().get("truong", [])
 
 
-def builtin() -> list[dict]:
-    out = []
-    for k in _builtin_file().get("kieu", []):
-        k = dict(k)
-        k["co_san"] = True
-        out.append(k)
-    return out
+# ----------------------------------------------------------------------------
+# Đọc, nâng cấp, kiểm tra dữ liệu
+# ----------------------------------------------------------------------------
+def line_spacing(value) -> Optional[str]:
+    """Chuẩn hoá giãn dòng: «Single», «1.15 lines» (theo lần) hoặc «Exactly 20pt»; None nếu không hiểu."""
+    if isinstance(value, bool) or value is None:
+        return None
+    s = str(value).strip()
+    if s.lower() == "single":
+        return "Single"
+    m = re.fullmatch(r"(?:(exactly)\s*)?(\d+(?:[.,]\d+)?)\s*(pt|lines?)?", s, re.I)
+    if not m:
+        return None
+    n = float(m.group(2).replace(",", "."))
+    if m.group(1) or (m.group(3) or "").lower() == "pt":
+        return f"Exactly {_num_text(min(max(n, 6), 72))}pt"
+    n = min(max(n, 0.5), 5)
+    return "Single" if abs(n - 1) < 0.005 else f"{_num_text(n)} lines"
 
 
-def _user() -> dict:
-    data = _read(DIR / "kieu_tu_tao.json")
-    data.setdefault("du_phong", MAC_DINH)
-    data["kieu"] = [k for k in data.get("kieu", []) if isinstance(k, dict) and k.get("id")]
-    for k in data["kieu"]:
-        k["co_san"] = False
-    return data
+def _num_text(n: float) -> str:
+    return f"{round(n, 2):g}"
 
 
-def _base() -> dict:
-    """Giá trị của kiểu Nghị định 30 – nền cho thông số thiếu trong kiểu tự tạo."""
-    return next((k for k in builtin() if k["id"] == MAC_DINH), {})
+def line_spacing_parts(value: str) -> tuple[float, float]:
+    """(giãn dòng theo lần, giãn dòng chính xác pt – 0 là theo lần)."""
+    s = line_spacing(value) or "1.15 lines"
+    if s == "Single":
+        return 1.0, 0.0
+    n = float(re.search(r"[\d.]+", s).group())
+    return (1.0, n) if s.startswith("Exactly") else (n, 0.0)
 
 
-def sanitize(kind: dict) -> dict:
-    """Giữ thông số đúng kiểu dữ liệu, trong khoảng cho phép; thiếu thì lấy theo Nghị định 30."""
-    base = _base()
-    out = {"id": str(kind.get("id") or ""), "co_san": bool(kind.get("co_san"))}
-    for f in schema():
-        key, kind_ = f["ma"], f["loai"]
+def _upgrade(kind: dict) -> dict:
+    """Kiểu tự tạo của phiên bản 1.0 (40 thông số) -> bộ thông số chung với add-in."""
+    if "dau_co" not in kind or "co_quan_co" in kind:
+        return kind
+    k = dict(kind)
+    k.setdefault("goc", {"*": "dang_hd05", "***": "doan_hd29"}.get(k.get("ngan_cach_co_quan"), MAC_DINH))
+    org = k["goc"] in ("dang_hd05", "doan_hd29")
+    k["quoc_hieu_co"] = k.get("tieu_de_to_chuc_co", k["dau_co"]) if org else k["dau_co"]
+    k["tieu_ngu_co"] = k["co_quan_co"] = k["dau_co"]
+    if "ky_co" in k:
+        k["quyen_han_co"] = k["ky_co"]
+    exact = k.get("gian_dong_pt")
+    if isinstance(exact, (int, float)) and exact > 0:
+        k["gian_dong"] = f"Exactly {_num_text(exact)}pt"
+    if isinstance(k.get("thut_dau_dong"), (int, float)):
+        k["thut_dau_dong_cm"] = k["thut_dau_dong"] / 10
+    pos = {"dau_giua": ("dau", "giua"), "cuoi_giua": ("cuoi", "giua"), "cuoi_phai": ("cuoi", "phai"), "khong": ("khong", "giua")}
+    if k.get("so_trang") in pos:
+        k["so_trang_vi_tri"], k["so_trang_can"] = pos[k["so_trang"]]
+    if "so_trang_trang_dau" in k:
+        k["an_so_trang_dau"] = not k["so_trang_trang_dau"]
+    if str(k.get("ngan_cach_trich_yeu", "")).startswith("------"):
+        k["ngan_cach_trich_yeu"] = "gach"
+    if isinstance(k.get("dong_trong_chu_ky"), (int, float)):
+        k["dong_trong_chu_ky"] += 1            # trước đây họ tên còn được cách thêm 12 pt
+    return k
+
+
+def _sanitize(kind: dict, fields: list[dict], builtin: dict[str, dict]) -> dict:
+    """Giữ thông số đúng kiểu dữ liệu, trong khoảng cho phép; thiếu thì lấy theo quy chuẩn gốc của kiểu."""
+    kind = _upgrade(kind)
+    kid = str(kind.get("id") or "")
+    goc = kind.get("goc") if kind.get("goc") in builtin else kid if kid in builtin else MAC_DINH
+    base = builtin.get(kid) or builtin.get(goc) or {}
+    out = {"id": kid, "co_san": kid in builtin}
+    for f in fields:
+        key, loai = f["ma"], f["loai"]
         v = kind.get(key, base.get(key))
-        if kind_ == "so":
+        if key == "goc":
+            v = goc
+        elif loai == "so":
             try:
-                v = float(v)
+                v = float(v.replace(",", ".") if isinstance(v, str) else v)
+                if v != v or v in (float("inf"), float("-inf")):
+                    raise ValueError
             except (TypeError, ValueError):
                 v = float(base.get(key, f.get("min", 0)))
-            v = min(max(v, f.get("min", v)), f.get("max", v))
-            v = int(v) if v == int(v) else round(v, 2)
-        elif kind_ == "bat":
-            v = bool(v)
-        elif kind_ == "chon":
+            v = round(min(max(v, f.get("min", v)), f.get("max", v)), 0 if f.get("nguyen") else 2)
+            v = int(v) if v == int(v) else v
+        elif loai == "bat":
+            v = v is True
+        elif loai == "chon":
             allowed = [c[0] for c in f.get("chon", [])]
             v = v if v in allowed else base.get(key, allowed[0] if allowed else "")
-        elif kind_ == "ds":
+        elif loai == "gian":
+            v = line_spacing(v) or line_spacing(base.get(key)) or "1.15 lines"
+        elif loai == "ds":
             if isinstance(v, str):
                 v = v.split(",")
-            v = [norm(x) for x in (v or []) if norm(x)][:30]
+            v = [norm(str(x)) for x in (v or []) if norm(str(x))][:30]
         else:
             v = str(v if v is not None else "").strip()[:200]
         out[key] = v
-    if not out.get("ten"):
-        out["ten"] = "Kiểu chưa đặt tên"
-    if not out.get("phong_chu"):
-        out["phong_chu"] = "Times New Roman"
+    out["ten"] = out.get("ten") or "Quy chuẩn chưa đặt tên"
+    out["phong_chu"] = out.get("phong_chu") or "Times New Roman"
+    out["noi_nhan_tieu_de_chu"] = out.get("noi_nhan_tieu_de_chu") or "Nơi nhận:"
+    out["noi_nhan_dau_dong"] = out.get("noi_nhan_dau_dong") or "-"
     return out
 
 
-def all_kinds() -> list[dict]:
-    """Kiểu có sẵn rồi kiểu tự tạo (thứ tự hiển thị)."""
+def _du_phong(data: dict) -> str:
+    """Quy chuẩn dự phòng trong tệp; tệp trước khi có quy chuẩn Agribank ghi sẵn nd30 (không phải người dùng chọn)."""
+    v = str(data.get("du_phong") or DU_PHONG)
+    return DU_PHONG if v == MAC_DINH and (data.get("phien_ban") or 0) < 3 else v
+
+
+UNIT = re.compile(r"(CHI NHANH|PHONG GIAO DICH|PGD|VAN PHONG|TRUNG TAM|SO GIAO DICH|TRUONG)\b")     # đầu tên đơn vị thuộc cơ quan cấp trên
+
+
+def _split_unit(line: str, last: str) -> list[str]:
+    """«VIỆT NAM – CHI NHÁNH SỐ MỘT» -> «VIỆT NAM», «CHI NHÁNH SỐ MỘT» (last: từ cuối của tên cơ quan cấp trên, vd NAM)."""
+    words = [(m.start(), m.end(), norm(m[0])) for m in re.finditer(r"[^\s–—-]+", line)]
+    for a, b in zip(words, words[1:]):
+        if a[2] == last and UNIT.match(norm(line[b[0]:])):
+            return [line[:a[1]].strip(), line[b[0]:].strip()]
+    return [line]
+
+
+def break_agency(lines: list[str], config: str) -> tuple[list[str], int]:
+    """Tên cơ quan cấp trên viết thành các dòng theo cấu hình («dòng 1 | dòng 2»), dù văn bản ngắt dòng khác hay OCR sai vài
+    chữ: (các dòng mới, số dòng thuộc cơ quan cấp trên – 0 nếu văn bản không có tên đó). Tên đơn vị viết liền sau tên cơ quan
+    cấp trên («… VIỆT NAM – CHI NHÁNH …») được đưa xuống dòng riêng. Văn bản của phòng giao dịch: mọi dòng trước tên phòng là
+    đơn vị quản lý trực tiếp, kể cả chi nhánh."""
+    want_lines = [x.strip() for x in (config or "").split("|") if x.strip()]
+    want = norm(" ".join(want_lines)).split()
+    if not want:
+        return lines, 0
+    parts = [x for line in lines for x in _split_unit(line, want[-1])]
+    best, upto = 0.0, 0
+    for m in range(1, min(len(parts), 4) + 1):
+        have, left = norm(" ".join(parts[:m])).split(), list(want)
+        common = 0
+        for w in have:
+            if w in left:
+                left.remove(w)
+                common += 1
+        score = 2 * common / (len(have) + len(want))
+        if score > best + 1e-9:
+            best, upto = score, m
+    if best < 0.85:
+        return lines, 0
+    out, upper = want_lines + parts[upto:], len(want_lines)
+    return out, next((i for i in range(upper, len(out)) if re.match(r"(PHONG GIAO DICH|PGD)\b", norm(out[i]))), upper)
+
+
+class _Store:
+    """Nội dung hai tệp tại một thời điểm."""
+
+    def __init__(self):
+        f = _builtin_file()
+        self.fields = f.get("truong", [])
+        raw = [k for k in f.get("kieu", []) if isinstance(k, dict) and k.get("id")]
+        self.builtin = {k["id"]: k for k in raw}
+        path = user_dir() / USER_FILE
+        existed = path.exists()
+        data = _read(path)
+        self.saved = {k["id"]: k for k in data.get("kieu", []) if isinstance(k, dict) and k.get("id")}
+        self.du_phong = _du_phong(data)
+        self.da_nhap = [str(x) for x in data.get("da_nhap", [])]
+        # kiểu tự tạo của phiên bản cũ nằm trong thư mục app: chuyển một lần sang tệp chung
+        if user_dir() != DIR and (DIR / USER_FILE).exists():
+            old = _read(DIR / USER_FILE)
+            new = [k for k in old.get("kieu", []) if isinstance(k, dict) and k.get("id")
+                   and k["id"] not in self.da_nhap and k["id"] not in self.saved]
+            if new:
+                for k in new:
+                    self.saved[k["id"]] = k
+                    self.da_nhap.append(k["id"])
+                if not existed:
+                    self.du_phong = _du_phong(old)
+                try:
+                    self.write()
+                except OSError:
+                    pass
+
+    def clean(self, kind: dict) -> dict:
+        return _sanitize(kind, self.fields, self.builtin)
+
+    def kinds(self) -> list[dict]:
+        """Quy chuẩn có sẵn (kèm chỉnh sửa của người dùng: da_sua) rồi quy chuẩn tự tạo."""
+        out = []
+        for kid, k in self.builtin.items():
+            std = self.clean(k)
+            cur = self.clean(self.saved[kid]) if kid in self.saved else std
+            out.append(dict(cur, da_sua=cur != std))
+        return out + [dict(self.clean(k), da_sua=False) for kid, k in self.saved.items() if kid not in self.builtin]
+
+    def fallback_id(self) -> str:
+        return self.du_phong if self.du_phong in self.builtin or self.du_phong in self.saved else DU_PHONG
+
+    def write(self) -> None:
+        folder = user_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        kinds = []
+        for kid, k in self.saved.items():
+            v = self.clean(k)
+            if kid in self.builtin and v == self.clean(self.builtin[kid]):
+                continue                                # giống quy chuẩn gốc: khỏi lưu
+            v.pop("co_san")
+            kinds.append(v)
+        data = {"ghi_chu": "Quy chuẩn thể thức tự tạo / đã chỉnh sửa, dùng chung cho OCR Python, OCR .NET và add-in Word HNA Văn bản.",
+                "phien_ban": 3, "du_phong": self.fallback_id(), "da_nhap": self.da_nhap, "kieu": kinds}
+        tmp = folder / f"{USER_FILE}.{uuid.uuid4().hex[:8]}.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        try:
+            _retry(lambda: os.replace(tmp, folder / USER_FILE))
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+# ----------------------------------------------------------------------------
+# Dùng cho xuất Word và giao diện
+# ----------------------------------------------------------------------------
+def sanitize(kind: dict) -> dict:
     with _lock:
-        return [sanitize(k) for k in builtin()] + [sanitize(k) for k in _user()["kieu"]]
+        return _Store().clean(kind)
+
+
+def all_kinds() -> list[dict]:
+    with _lock:
+        return _Store().kinds()
 
 
 def info() -> dict:
+    """Mọi thứ màn hình cài đặt cần. goc = giá trị chuẩn của từng quy chuẩn có sẵn."""
     with _lock:
-        user = _user()
-        return {"truong": schema(), "kieu": [sanitize(k) for k in builtin()] + [sanitize(k) for k in user["kieu"]],
-                "du_phong": user["du_phong"], "tu_dong": TU_DONG}
+        st = _Store()
+        f = _builtin_file()
+        return {"truong": st.fields, "bo_cuc": f.get("bo_cuc", []), "chuan": f.get("chuan", {}), "kieu": st.kinds(),
+                "goc": [st.clean(k) for k in st.builtin.values()], "du_phong": st.fallback_id(), "tu_dong": TU_DONG}
 
 
 def get(kind_id: str) -> dict:
@@ -125,7 +316,7 @@ def get(kind_id: str) -> dict:
 
 def fallback() -> dict:
     with _lock:
-        fid = _user()["du_phong"]
+        fid = _Store().fallback_id()
     return get(fid)
 
 
@@ -153,55 +344,32 @@ def resolver(kieu) -> Callable[[Optional[str]], dict]:
     return lambda _h: fixed
 
 
-def _write(user: dict) -> None:
-    DIR.mkdir(parents=True, exist_ok=True)
-    data = {"ghi_chu": "Kiểu văn bản tự tạo (sửa trong ứng dụng OCR). du_phong: kiểu dùng khi tự nhận biết không ra.",
-            "du_phong": user["du_phong"],
-            "kieu": [{k: v for k, v in sanitize(x).items() if k != "co_san"} for x in user["kieu"]]}
-    tmp = DIR / "kieu_tu_tao.json.tmp"
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, DIR / "kieu_tu_tao.json")
-
-
 def edit(req: dict) -> dict:
-    """Thao tác từ giao diện: {"luu": {...}} tạo/sửa kiểu tự tạo, {"xoa": id}, {"du_phong": id}.
-    Trả lại info() (thêm "id" của kiểu vừa lưu)."""
+    """Thao tác từ giao diện: {"luu": {...} hoặc [{...}, ...]} thêm/sửa (id rỗng: kiểu mới; id của quy chuẩn có sẵn: lưu
+    bản chỉnh sửa), {"xoa": id hoặc [id, ...]} (quy chuẩn có sẵn: trả về giá trị chuẩn), {"du_phong": id}.
+    Chỉ ghi những kiểu được gửi lên, không đụng kiểu mà bản khác vừa sửa. Trả lại info() (thêm "id" vừa lưu cuối)."""
     saved = None
     with _lock:
-        user = _user()
-        ids = {k["id"] for k in builtin()}
+        st = _Store()
         if "luu" in req:
-            if not isinstance(req["luu"], dict):
-                raise ValueError("«luu» phải là một kiểu văn bản (đối tượng JSON).")
-            kind = dict(req["luu"])
-            kid = str(kind.get("id") or "")
-            if not kid or kid in ids or not re.fullmatch(r"[a-z0-9_]{1,40}", kid):
-                kid = "tu_tao_" + uuid.uuid4().hex[:8]
-            kind["id"], kind["co_san"] = kid, False
-            kind = sanitize(kind)
-            if any(k["id"] == kid for k in user["kieu"]):
-                user["kieu"] = [kind if k["id"] == kid else k for k in user["kieu"]]
-            else:
-                user["kieu"].append(kind)
-            saved = kid
+            items = req["luu"] if isinstance(req["luu"], list) else [req["luu"]]
+            if not all(isinstance(k, dict) for k in items):
+                raise ValueError("«luu» phải là một quy chuẩn (đối tượng JSON) hoặc danh sách quy chuẩn.")
+            for k in items:
+                kid = str(k.get("id") or "")
+                if not re.fullmatch(r"[a-z0-9_]{1,40}", kid):
+                    kid = "tu_tao_" + uuid.uuid4().hex[:8]
+                st.saved[kid] = st.clean(dict(k, id=kid))
+                saved = kid
         if "xoa" in req:
-            kid = str(req["xoa"])
-            user["kieu"] = [k for k in user["kieu"] if k["id"] != kid]
-            if user["du_phong"] == kid:
-                user["du_phong"] = MAC_DINH
+            for kid in req["xoa"] if isinstance(req["xoa"], list) else [req["xoa"]]:
+                st.saved.pop(str(kid), None)
         if "du_phong" in req:
             kid = str(req["du_phong"])
-            if kid in ids or any(k["id"] == kid for k in user["kieu"]):
-                user["du_phong"] = kid
-        _write(user)
+            if kid in st.builtin or kid in st.saved:
+                st.du_phong = kid
+        st.write()
     out = info()
     if saved:
         out["id"] = saved
     return out
-
-
-def copy_of(kind: dict) -> dict:
-    k = copy.deepcopy(kind)
-    k["id"], k["co_san"] = "", False
-    k["ten"] = (kind.get("ten") or "") + " (bản sao)"
-    return k
