@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <AssemblyName>HnaVB.UI</AssemblyName>
+    <RootNamespace>HnaVB.UI</RootNamespace>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <UseWPF>True</UseWPF>
+    <UseWindowsForms>True</UseWindowsForms>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!--
+    Giao dien WPF: 27 file *.xaml (dich nguoc tu BAML) duoc SDK tu dong bien dich dang Page
+    vao HnaVB.UI.g.resources, giong ban goc. Anh trong assets/ la WPF Resource (pack URI).
+  -->
+  <ItemGroup>
+    <Resource Include="assets\*.png" />
+    <!-- màn hình cấu hình quy chuẩn: dùng chung với app OCR -->
+    <Compile Include="..\..\..\dotnet\KieuUI\KieuEditor.cs" Link="Shared\KieuEditor.cs" />
+    <EmbeddedResource Include="..\..\..\dotnet\KieuUI\KieuStyles.xaml" Link="Shared\KieuStyles.xaml" LogicalName="KieuStyles.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HnaVB.Core\HnaVB.Core.csproj" />
+    <ProjectReference Include="..\HnaVB.WordEngine\HnaVB.WordEngine.csproj" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Web.Extensions" />
+    <!-- Can cho trinh bien dich XAML (System.Web.Extensions phu thuoc System.Web) -->
+    <Reference Include="System.Web" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Nhung kieu interop (NoPIA) giong ban goc: khong can deploy PIA kem theo -->
+    <Reference Include="Microsoft.Office.Interop.Word"><HintPath>../lib/Microsoft.Office.Interop.Word.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+    <Reference Include="office"><HintPath>../lib/Office.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+    <Reference Include="Extensibility"><HintPath>../lib/extensibility.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+  </ItemGroup>
+</Project>

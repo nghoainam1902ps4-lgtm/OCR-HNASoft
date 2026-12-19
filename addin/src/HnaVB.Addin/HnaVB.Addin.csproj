@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <AssemblyName>HnaVB.Addin</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <UseWindowsForms>True</UseWindowsForms>
+    <UseWPF>True</UseWPF>
+    <TargetFramework>net48</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <PropertyGroup />
+  <ItemGroup />
+  <ItemGroup>
+    <ProjectReference Include="..\HnaVB.Core\HnaVB.Core.csproj" />
+    <ProjectReference Include="..\HnaVB.WordEngine\HnaVB.WordEngine.csproj" />
+    <Reference Include="System.Core" />
+    <ProjectReference Include="..\HnaVB.UI\HnaVB.UI.csproj" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsFormsIntegration" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Nhung kieu interop (NoPIA) giong ban goc: khong can deploy PIA kem theo -->
+    <Reference Include="Microsoft.Office.Interop.Word"><HintPath>../lib/Microsoft.Office.Interop.Word.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+    <Reference Include="office"><HintPath>../lib/Office.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+    <Reference Include="Extensibility"><HintPath>../lib/extensibility.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes><Private>False</Private></Reference>
+  </ItemGroup>
+</Project>

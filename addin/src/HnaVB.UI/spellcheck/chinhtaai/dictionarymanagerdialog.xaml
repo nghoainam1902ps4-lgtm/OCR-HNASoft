@@ -1,0 +1,201 @@
+<Window x:Class="HnaVB.UI.SpellCheck.ChinhtaAI.DictionaryManagerDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Quản lý từ điển - Chính tả AI" Width="580" Height="580" MinWidth="520" MinHeight="480" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ShowInTaskbar="False" SnapsToDevicePixels="True" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" FontFamily="{DynamicResource FontFluentDefault}" xmlns:chinhtaai="clr-namespace:HnaVB.UI.SpellCheck.ChinhtaAI;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="16">
+    <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="16" IsHitTestVisible="False">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="18" Direction="270" ShadowDepth="5" Opacity="0.18" Color="#0F172A" />
+      </UIElement.Effect>
+    </Border>
+    <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1.2" CornerRadius="16" SnapsToDevicePixels="True">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="18,14" CornerRadius="16,16,0,0" MouseLeftButtonDown="Header_MouseDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Width="36" Height="36" CornerRadius="8" Background="#AE1C3F" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconFileText}" Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="QUẢN LÝ TỪ ĐIỂN CHÍNH TẢ" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="14" Foreground="#0F172A" />
+                <TextBlock Text="Tra cứu, bổ sung và quản lý danh mục từ đúng và từ sai của hệ thống AI" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Center" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+        <Grid Row="1" Margin="20,14,20,10">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Height="34" Padding="10,0" Margin="0,0,0,10">
+            <Grid VerticalAlignment="Center">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Path Grid.Column="0" Data="{StaticResource IconSearch}" Width="11" Height="11" Fill="#94A3B8" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <Grid Column="1" VerticalAlignment="Center">
+                <TextBox Name="txtSearch" BorderThickness="0" Background="#00FFFFFF" FontSize="12.5" FontFamily="Segoe UI, Aptos, Arial" VerticalContentAlignment="Center" TextChanged="TxtSearch_TextChanged" />
+                <TextBlock Name="lblSearchPlaceholder" Text="Tìm kiếm từ trong danh sách..." Foreground="#94A3B8" FontSize="12.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="2,0,0,0" />
+              </Grid>
+              <Button Name="btnClearSearch" Grid.Column="2" Style="{StaticResource FluentActionButton}" Padding="4,2" Visibility="Collapsed" ToolTip="Xóa từ khóa tìm kiếm" Click="BtnClearSearch_Click">
+                <Path Data="{StaticResource IconClose}" Width="8" Height="8" Fill="#64748B" Stretch="Uniform" />
+              </Button>
+            </Grid>
+          </Border>
+          <Border Grid.Row="1" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="2.5" Margin="0,0,0,10">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button Name="btnTabCorrect" Grid.Column="0" Height="30" Cursor="Hand" Click="BtnTabCorrect_Click">
+                <FrameworkElement.Style>
+                  <Style TargetType="{x:Type Button}">
+                    <Setter Property="Background" Value="#00FFFFFF" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Button}">
+                          <Border Name="bdr" Background="{TemplateBinding Control.Background}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </FrameworkElement.Style>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Name="txtTabCorrectTitle" Text="Từ đúng (tudung.txt)" FontSize="12.5" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                  <Border Name="badgeCorrectCount" Background="#FBECEF" CornerRadius="8" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Name="lblBadgeCorrect" Text="0 từ" FontSize="9.5" FontWeight="Bold" Foreground="#AE1C3F" />
+                  </Border>
+                </StackPanel>
+              </Button>
+              <Button Name="btnTabWrong" Grid.Column="1" Height="30" Cursor="Hand" Click="BtnTabWrong_Click">
+                <FrameworkElement.Style>
+                  <Style TargetType="{x:Type Button}">
+                    <Setter Property="Background" Value="#00FFFFFF" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Button}">
+                          <Border Name="bdr" Background="{TemplateBinding Control.Background}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </FrameworkElement.Style>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Name="txtTabWrongTitle" Text="Từ sai (tusai.txt)" FontSize="12.5" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center" />
+                  <Border Name="badgeWrongCount" Background="#F1F5F9" CornerRadius="8" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Name="lblBadgeWrong" Text="0 từ" FontSize="9.5" FontWeight="Bold" Foreground="#64748B" />
+                  </Border>
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+          <Grid Row="2" Margin="2,0,2,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Name="lblStats" Grid.Column="0" Text="Đang tải danh sách..." FontSize="11" Foreground="#64748B" FontWeight="Medium" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Style="{StaticResource FluentPrimaryButton}" Height="28" Padding="10,0" Margin="0,0,6,0" ToolTip="Thêm từ mới vào danh mục từ điển hiện tại" Click="BtnAddWord_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconPlus}" Fill="#FFFFFF" Width="8.5" Height="8.5" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Thêm từ" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="btnDelete" Style="{StaticResource FluentDangerButton}" Height="28" Padding="10,0" Margin="0,0,6,0" ToolTip="Xóa từ đang chọn khỏi từ điển" Click="BtnDelete_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconTrash}" Fill="{StaticResource BrushDangerText}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Xóa từ" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource FluentSecondaryButton}" Height="28" Padding="8,0" ToolTip="Làm mới lại danh sách từ file" Click="BtnRefresh_Click">
+                <Path Data="{StaticResource IconRefresh}" Fill="#475569" Width="9.5" Height="9.5" Stretch="Uniform" />
+              </Button>
+            </StackPanel>
+          </Grid>
+          <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="4">
+            <Grid>
+              <ListBox Name="lstWords" BorderThickness="0" Background="#00FFFFFF" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="LstWords_SelectionChanged" MouseDoubleClick="LstWords_MouseDoubleClick">
+                <ItemsControl.ItemContainerStyle>
+                  <Style TargetType="{x:Type ListBoxItem}">
+                    <Setter Property="Padding" Value="12,8" />
+                    <Setter Property="Margin" Value="0,1" />
+                    <Setter Property="FrameworkElement.Cursor" Value="Hand" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                          <Border Name="itemBorder" Background="#00FFFFFF" CornerRadius="6" Padding="{TemplateBinding Control.Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter VerticalAlignment="Center" />
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="UIElement.IsMouseOver" Value="True">
+                              <Setter TargetName="itemBorder" Property="Border.Background" Value="#F8FAFC" />
+                            </Trigger>
+                            <Trigger Property="ListBoxItem.IsSelected" Value="True">
+                              <Setter TargetName="itemBorder" Property="Border.Background" Value="#FBECEF" />
+                            </Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock FontFamily="Segoe UI, Aptos, Arial" FontSize="14" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" Text="{Binding}" />
+                      <TextBlock Grid.Column="1" Text="Nhấp đúp để chép" FontSize="9.5" Foreground="#94A3B8" FontStyle="Italic" VerticalAlignment="Center" Opacity="0.8" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ListBox>
+              <StackPanel Name="panelEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                <Path Data="{StaticResource IconSearch}" Fill="#CBD5E1" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <TextBlock Text="Không tìm thấy từ nào" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#64748B" HorizontalAlignment="Center" />
+                <TextBlock Text="Danh sách trống hoặc không khớp với từ khóa tìm kiếm." FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+        <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10" CornerRadius="0,0,16,16">
+          <Grid>
+            <TextBlock Text="💡 Mẹo: Nhấp đúp vào từ để sao chép • Phím Esc để đóng" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+            <Button Style="{StaticResource FluentSecondaryButton}" Content="Đóng" Width="85" Height="32" HorizontalAlignment="Right" IsCancel="True" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

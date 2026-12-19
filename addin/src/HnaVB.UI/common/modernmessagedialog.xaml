@@ -1,0 +1,51 @@
+<Window x:Class="HnaVB.UI.Common.ModernMessageDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="HNA Văn bản" Width="490" SizeToContent="Height" MaxHeight="580" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ResizeMode="NoResize" ShowInTaskbar="False" FontFamily="{DynamicResource FontFluentDefault}" xmlns:common="clr-namespace:HnaVB.UI.Common;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="16">
+    <Border Background="{DynamicResource BrushGlassWindow}" BorderBrush="{DynamicResource BrushGlassBorder}" BorderThickness="1.2" CornerRadius="18" SnapsToDevicePixels="True">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="28" Direction="270" ShadowDepth="6" Opacity="0.22" Color="#0F172A" />
+      </UIElement.Effect>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="18,18,0,0" Padding="20,16" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Name="borderIconBox" Grid.Column="0" Width="40" Height="40" CornerRadius="12" Background="#FBECEF" Margin="0,0,14,0" VerticalAlignment="Center">
+              <Path Name="pathIcon" Data="{StaticResource IconInfo}" Fill="#AE1C3F" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Name="txtTitle" Text="Thông Báo HNA Văn bản" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="14.5" Foreground="{DynamicResource BrushTextPrimary}" />
+              <TextBlock Name="txtCategory" Text="Thông tin hệ thống" FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Grid.Column="2" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Top" Margin="0,-4,-4,0" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20" MaxHeight="320">
+          <TextBox Name="txtMessage" Text="Nội dung thông báo..." IsReadOnly="True" Background="#00FFFFFF" BorderThickness="0" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BrushTextPrimary}" Cursor="Arrow" />
+        </ScrollViewer>
+        <Border Grid.Row="2" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0,0,18,18" Padding="20,14">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Name="btnCancel" Content="Hủy Bỏ" Style="{StaticResource FluentSecondaryButton}" Height="36" MinWidth="95" Margin="0,0,12,0" Visibility="Collapsed" Click="BtnCancel_Click" />
+            <Button Name="btnOk" Content="Đóng" Style="{StaticResource FluentPrimaryButton}" Height="36" MinWidth="100" Click="BtnOk_Click" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

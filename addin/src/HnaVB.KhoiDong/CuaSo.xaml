@@ -1,0 +1,85 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="580" SizeToContent="Height" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#F5F6F8"
+        FontFamily="Segoe UI" FontSize="13" Foreground="#1F2937" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style x:Key="Nut" TargetType="Button">
+      <Setter Property="MinWidth" Value="88" /><Setter Property="Height" Value="34" /><Setter Property="Margin" Value="8,0,0,0" /><Setter Property="Padding" Value="14,0" />
+      <Setter Property="Background" Value="White" /><Setter Property="BorderBrush" Value="#CBD2DB" /><Setter Property="Foreground" Value="#1F2937" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="v" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="v" Property="Background" Value="#F1F3F5" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="v" Property="BorderBrush" Value="#AE1C3F" /></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="NutChinh" TargetType="Button" BasedOn="{StaticResource Nut}">
+      <Setter Property="Background" Value="#AE1C3F" /><Setter Property="BorderBrush" Value="#AE1C3F" /><Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="v" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="v" Property="Background" Value="#881632" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="v" Property="BorderBrush" Value="#1F2937" /></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <StackPanel>
+    <Border Background="White" BorderBrush="#E2E5EA" BorderThickness="0,0,0,1" Padding="24,18">
+      <DockPanel>
+        <Image x:Name="Logo" Width="52" Height="52" RenderOptions.BitmapScalingMode="HighQuality" />
+        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="TieuDe" FontSize="19" FontWeight="SemiBold" />
+          <TextBlock x:Name="TieuDePhu" Foreground="#5E6A7D" Margin="0,2,0,0" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <StackPanel Margin="24,20,24,18" MinHeight="120">
+      <StackPanel Orientation="Horizontal">
+        <Ellipse x:Name="Cham" Width="10" Height="10" VerticalAlignment="Center" />
+        <TextBlock x:Name="TrangThai" FontSize="15" FontWeight="SemiBold" Margin="9,0,0,0" />
+      </StackPanel>
+      <TextBlock x:Name="NoiDung" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" />
+      <StackPanel x:Name="KhungWord" Margin="0,16,0,0">
+        <TextBlock Text="Word trên máy này" Foreground="#5E6A7D" FontSize="12" Margin="0,0,0,5" />
+        <DockPanel>
+          <Button x:Name="NutTim" DockPanel.Dock="Right" Style="{StaticResource Nut}" Height="30" Content="Tìm WINWORD.EXE…" />
+          <Grid>
+            <TextBlock x:Name="MotWord" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <ComboBox x:Name="NhieuWord" Height="30" VerticalContentAlignment="Center" />
+          </Grid>
+        </DockPanel>
+        <TextBlock x:Name="GoiY" TextWrapping="Wrap" LineHeight="20" Margin="0,10,0,0" />
+      </StackPanel>
+      <StackPanel x:Name="KhungGo" Visibility="Collapsed" Margin="0,14,0,0">
+        <CheckBox x:Name="XoaThuMuc" IsChecked="True" Margin="0,0,0,10" VerticalContentAlignment="Center"><TextBlock x:Name="XoaThuMucChu" TextWrapping="Wrap" /></CheckBox>
+        <CheckBox x:Name="XoaDuLieu" VerticalContentAlignment="Center"><TextBlock TextWrapping="Wrap" Text="Xóa cả cấu hình thể thức, mẫu và từ điển riêng (app OCR tiếng Việt cũng dùng chung)" /></CheckBox>
+      </StackPanel>
+      <Border x:Name="Canh" Visibility="Collapsed" Background="#FFFBEB" BorderBrush="#F3D9A4" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,14,0,0">
+        <TextBlock x:Name="CanhChu" Foreground="#8A4B08" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+    <Border Background="White" BorderBrush="#E2E5EA" BorderThickness="0,1,0,0" Padding="24,14">
+      <DockPanel LastChildFill="False">
+        <TextBlock x:Name="HangSanXuat" Foreground="#5E6A7D" FontSize="11.5" VerticalAlignment="Center" />
+        <Button x:Name="NutChinh" DockPanel.Dock="Right" Style="{StaticResource NutChinh}" IsDefault="True" />
+        <Button x:Name="NutGo" DockPanel.Dock="Right" Style="{StaticResource Nut}" Content="Gỡ add-in" />
+        <Button x:Name="NutHuongDan" DockPanel.Dock="Right" Style="{StaticResource Nut}" Content="Hướng dẫn" />
+      </DockPanel>
+    </Border>
+  </StackPanel>
+</Window>

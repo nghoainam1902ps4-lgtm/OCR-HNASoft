@@ -1,0 +1,91 @@
+<Window x:Class="HnaVB.UI.Templates.AddUserTemplateDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="HNA Văn bản - Thêm Biểu Mẫu Mới" SizeToContent="Height" Width="620" MinHeight="490" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ResizeMode="NoResize" FontFamily="{DynamicResource FontFluentDefault}" xmlns:templates="clr-namespace:HnaVB.UI.Templates;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="16">
+    <Border Background="{DynamicResource BrushGlassWindow}" BorderBrush="{DynamicResource BrushGlassBorder}" BorderThickness="1.2" CornerRadius="18" SnapsToDevicePixels="True">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="28" Direction="270" ShadowDepth="6" Opacity="0.22" Color="#0F172A" />
+      </UIElement.Effect>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="18,18,0,0" Padding="22,14" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource BrushPrimaryGradient}" Margin="0,0,12,0" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconStarFilled}" Width="16" Height="16" Fill="#FFFFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="THÊM BIỂU MẪU VÀO 'BIỂU MẪU CỦA TÔI'" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource BrushPrimary}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="Nhập file Word mẫu vào thư viện cá nhân để tái sử dụng nhanh chóng và an toàn tuyệt đối." FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="46,3,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Top" Margin="0,-4,-4,0" Click="BtnCancel_Click" />
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <Border Padding="26,18">
+            <StackPanel>
+              <TextBlock Text="Đường dẫn tệp mẫu Word (*.docx, *.doc, *.dotx):" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,6" />
+              <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="10" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Name="txtFilePath" Grid.Column="0" Height="36" VerticalContentAlignment="Center" Padding="12,0" Style="{DynamicResource FluentTextBox}" IsReadOnly="True" />
+                <Button Grid.Column="2" Height="36" Padding="16,0" Style="{DynamicResource FluentSecondaryButton}" Click="BtnBrowse_Click">
+                  <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource IconFolderOpen}" Width="13" Height="13" Fill="{DynamicResource BrushPrimary}" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Chọn tệp..." VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Text="Tên biểu mẫu hiển thị (Gợi ý tự động):" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,6" />
+              <TextBox Name="txtTemplateName" Height="36" VerticalContentAlignment="Center" Padding="10,0" Style="{DynamicResource FluentTextBox}" Margin="0,0,0,14" />
+              <TextBlock Text="Ghi chú / Mô tả (Tùy chọn):" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,6" />
+              <TextBox Name="txtDescription" Height="36" VerticalContentAlignment="Center" Padding="10,0" Style="{DynamicResource FluentTextBox}" Margin="0,0,0,16" />
+              <Border Style="{DynamicResource FluentHeroCard}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" Width="26" Height="26" CornerRadius="6" Background="{DynamicResource BrushPrimaryLight}" Margin="0,0,10,0" VerticalAlignment="Top">
+                    <Path Data="{StaticResource IconLightbulb}" Width="13" Height="13" Fill="{DynamicResource BrushPrimary}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Grid.Column="1" Text="Khi mở, HNA Văn bản sẽ tạo tài liệu mới từ mẫu này. File mẫu gốc được lưu trữ trong thư viện và được bảo vệ tuyệt đối không bị ghi đè khi chỉnh sửa." FontSize="11.5" Foreground="{DynamicResource BrushPrimary}" TextWrapping="Wrap" LineHeight="17" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+        <Border Grid.Row="2" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0,0,18,18" Padding="22,14">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Hủy bỏ" Width="95" Height="36" Margin="0,0,12,0" Style="{DynamicResource FluentSecondaryButton}" IsCancel="True" Click="BtnCancel_Click" />
+            <Button Width="175" Height="36" Style="{DynamicResource FluentPrimaryButton}" IsDefault="True" Click="BtnSave_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconSave}" Width="14" Height="14" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="Lưu vào Thư viện" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

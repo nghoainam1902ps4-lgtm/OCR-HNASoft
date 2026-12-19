@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hướng dẫn sử dụng HNA Văn bản</title>
+<style>
+body{margin:0;background:#f5f6f8;color:#1e293b;font:16px/1.6 "Segoe UI",sans-serif}
+header{background:#ae1c3f;color:#fff;padding:28px 24px}header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.9}
+main{max-width:820px;margin:24px auto;padding:0 20px 40px}h2{font-size:19px;margin:30px 0 8px;color:#881632}
+table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #e2e5ea;padding:9px 12px;text-align:left;vertical-align:top}th{background:#fbecef;width:34%}
+code{background:#fff;border:1px solid #e2e5ea;border-radius:4px;padding:1px 5px;font-size:14px;overflow-wrap:anywhere}footer{color:#64748b;font-size:14px;margin-top:34px}
+</style></head><body>
+<header><h1>HNA Văn bản</h1><p>Add-in Word chuẩn hóa thể thức văn bản và kiểm tra chính tả tiếng Việt</p></header>
+<main>
+<h2>Bắt đầu</h2>
+<p>Giải nén cả thư mục vào ổ đĩa của máy, mở <b>HNA-VanBan.exe</b> rồi bấm <b>Bật trong Word</b>. Word tự mở và cửa sổ này tự đóng. Chỉ cần làm một lần. Chương trình tự tìm Word trên máy; có nhiều bản Word thì chọn bản muốn mở, không tìm thấy thì làm theo gợi ý hiện trong cửa sổ.</p>
+<p>Mở văn bản trong Word, vào thẻ <b>HNA Văn bản</b> và bấm <b>Bảng điều khiển</b>. Ở bảng bên phải, chọn quy chuẩn rồi bấm nút chuẩn hóa. Chưa vừa ý thì nhấn <b>Ctrl + Z</b> để quay lại.</p>
+<p>Lần đầu dùng, vào <b>Cài đặt mẫu thể thức</b> để nhập tên chi nhánh, phòng, người ký và nơi nhận của đơn vị bạn. Mẫu có sẵn chỉ là khung, các chỗ «...» cần điền.</p>
+<h2>Các nhóm chức năng</h2>
+<table>
+<tr><th>Chèn thể thức</th><td>Quốc hiệu và tên cơ quan, ký hiệu mật / khẩn, tên loại văn bản, chữ ký và nơi nhận, trang ngang / dọc.</td></tr>
+<tr><th>Chuẩn hóa văn bản</th><td>Dấu câu và phông chữ, văn bản chép từ AI, đổi phông cũ VNI / TCVN3 sang Unicode, công thức.</td></tr>
+<tr><th>Lề trang và rà soát</th><td>Đặt lề A4 theo quy định, rà soát thể thức và chọn mục cần sửa.</td></tr>
+<tr><th>Chính tả AI</th><td><b>Cân bằng</b> chỉ báo chỗ chắc chắn sai. <b>Toàn diện</b> báo cả chỗ nghi ngờ. Bấm từ gợi ý để thay vào văn bản.</td></tr>
+<tr><th>Công cụ</th><td>Tạo mã QR, đọc số tiền sang chữ, đánh số trang, xóa nhận xét.</td></tr>
+</table>
+<h2>OCR file PDF, ảnh quét</h2>
+<p>Bấm <b>OCR PDF / Ảnh</b> trên thẻ HNA Văn bản, thêm file rồi bấm <b>Bắt đầu OCR</b>. Xem lại chữ tô xanh (đã tự sửa) và tô vàng (cần xem), sau đó bấm <b>Đưa vào Word</b> để mở thành tài liệu mới đã căn chỉnh, hoặc <b>Chèn tại con trỏ</b> để chèn vào văn bản đang mở.</p>
+<h2>Cấu hình quy chuẩn</h2>
+<p>Trong <b>Cài đặt mẫu thể thức</b>, mục <b>Cấu hình quy chuẩn</b>: sửa lề, cỡ chữ, giãn dòng, khối chữ ký... hoặc bấm <b>Nhân bản</b> để làm quy chuẩn riêng của đơn vị. Quy chuẩn đầu tiên, <b>Văn bản Agribank</b>, được chọn sẵn và theo Quy định 979/QyĐ-NHNo-PC ngày 25/4/2023: tên Agribank tự tách thành hai dòng, dưới là tên chi nhánh in đậm; văn bản của phòng giao dịch thì tên phòng in đậm. App OCR tiếng Việt trên cùng máy dùng chung cấu hình này: sửa bên nào thì bên kia có ngay.</p>
+<h2>Từ điển riêng</h2>
+<p>Từ đúng và từ sai bạn thêm nằm ở <code>%APPDATA%\HnaVB\tu_dien</code> (<code>tudung.txt</code>, <code>tusai.txt</code>). Trong <code>tusai.txt</code>, viết <code>từ sai =&gt; từ đúng</code> để có gợi ý thay. Cài bản mới không làm mất các tệp này.</p>
+<h2>Không thấy thẻ HNA Văn bản</h2>
+<p>Vào <b>File → Options → Add-ins</b>, ở mục <b>Manage</b> chọn <b>COM Add-ins</b> rồi bấm <b>Go</b>, đánh dấu <b>HNA Văn bản</b>. Vẫn không được thì đóng Word, mở <b>HNA-VanBan.exe</b> trong thư mục add-in, bấm <b>Bật trong Word</b>: chương trình sẽ gỡ mục mà Word đang chặn. Nếu ở đó đang ghi «Đang bật trong Word», hãy bấm <b>Gỡ add-in</b>, bỏ dấu chọn «Xóa luôn thư mục add-in», bấm <b>Gỡ</b> rồi mở lại và bật.</p>
+<h2>Dời, cập nhật hoặc bỏ add-in</h2>
+<p>Add-in chạy ngay trong thư mục đã giải nén, không cài đặt. Dời thư mục đi chỗ khác thì mở lại <b>HNA-VanBan.exe</b> và bấm <b>Bật trong Word</b>. Cập nhật thì đóng Word, giải nén bản mới đè lên thư mục cũ. Muốn bỏ thì đóng Word, mở <b>HNA-VanBan.exe</b> và bấm <b>Gỡ add-in</b>: thư mục add-in được đưa vào Thùng rác, tệp khác của bạn để chung thư mục thì giữ nguyên. Chỉ muốn tắt tạm thì bỏ dấu chọn «Xóa luôn thư mục add-in». Cấu hình và từ điển riêng nằm ở <code>%APPDATA%\HnaVB</code> nên không mất khi thay bản mới. Đừng để thư mục trên ổ mạng vì Word không nạp add-in từ đó.</p>
+<h2>Máy dùng được</h2>
+<p>Word 2010 trở lên, bản 32-bit hoặc 64-bit, có .NET Framework 4.8. Riêng kiểm tra chính tả và OCR cần Windows 64-bit.</p>
+<footer>HNA Soft - Nguyễn Hoài Nam · Zalo/Số ĐT: 0972.173.064<br>Mô hình sửa chính tả chỉ dùng cho mục đích phi thương mại.</footer>
+</main></body></html>

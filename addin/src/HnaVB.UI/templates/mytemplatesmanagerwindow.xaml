@@ -1,0 +1,177 @@
+<Window x:Class="HnaVB.UI.Templates.MyTemplatesManagerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="HNA Văn bản - Quản Lý Biểu Mẫu Của Tôi" Height="600" Width="880" MinHeight="500" MinWidth="720" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" FontFamily="{DynamicResource FontFluentDefault}" xmlns:templates="clr-namespace:HnaVB.UI.Templates;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="16">
+    <Border Background="{DynamicResource BrushGlassWindow}" BorderBrush="{DynamicResource BrushGlassBorder}" BorderThickness="1.2" CornerRadius="18" SnapsToDevicePixels="True">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="30" Direction="270" ShadowDepth="6" Opacity="0.25" Color="#0F172A" />
+      </UIElement.Effect>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="18,18,0,0" Padding="22,14" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="14" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource BrushPrimaryGradient}" Margin="0,0,12,0" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconStarFilled}" Width="16" Height="16" Fill="#FFFFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="BIỂU MẪU CỦA TÔI" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="14.5" Foreground="{DynamicResource BrushPrimary}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="Kho lưu trữ biểu mẫu văn bản cá nhân - Mở văn bản mới không sợ ghi đè mẫu, quản lý thông minh và an toàn." FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="46,3,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Height="34" Padding="14,0" Style="{DynamicResource FluentSecondaryButton}" VerticalAlignment="Center" Click="BtnOpenFolder_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconFolderOpen}" Width="13" Height="13" Fill="{DynamicResource BrushPrimary}" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                <TextBlock Text="Mở thư mục lưu trữ" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Top" Margin="0,-4,-4,0" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Background="{DynamicResource BrushSubtle}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" Padding="22,10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Name="txtSearch" Grid.Column="0" Height="36" VerticalContentAlignment="Center" Padding="32,0,12,0" Style="{DynamicResource FluentTextBox}" TextChanged="TxtSearch_TextChanged" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False">
+              <Path Data="{StaticResource IconSearch}" Width="13" Height="13" Fill="{DynamicResource BrushTextMuted}" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Name="lblSearchWatermark" Text="Tìm kiếm biểu mẫu theo tên..." VerticalAlignment="Center" Foreground="{DynamicResource BrushTextMuted}" />
+            </StackPanel>
+            <Border Grid.Column="2" Background="{DynamicResource BrushGlassCard}" BorderBrush="{DynamicResource BrushBorderLight}" BorderThickness="1" CornerRadius="8" Padding="12,6">
+              <TextBlock Name="lblItemCount" Text="Tổng số: 0 biểu mẫu" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" FontWeight="SemiBold" />
+            </Border>
+          </Grid>
+        </Border>
+        <Grid Row="2" Margin="22,14">
+          <Border Style="{DynamicResource FluentCard}" Padding="0" ClipToBounds="True">
+            <ListView Name="lvTemplates" BorderThickness="0" Background="#00FFFFFF" SelectionMode="Single" SelectionChanged="LvTemplates_SelectionChanged" MouseDoubleClick="LvTemplates_MouseDoubleClick">
+              <ListView.View>
+                <GridView>
+                  <GridViewColumn Width="50">
+                    <GridViewColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border Width="28" Height="28" CornerRadius="6" Background="{DynamicResource BrushAdminBg}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Path Data="{StaticResource IconFileText}" Width="13" Height="13" Fill="{DynamicResource BrushAdminFg}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                      </DataTemplate>
+                    </GridViewColumn.CellTemplate>
+                  </GridViewColumn>
+                  <GridViewColumn Header="Tên biểu mẫu" Width="340">
+                    <GridViewColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel VerticalAlignment="Center" Margin="2,4">
+                          <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource BrushTextPrimary}" Text="{Binding Name}" />
+                          <TextBlock FontSize="11" Foreground="{DynamicResource BrushTextMuted}" Text="{Binding Description}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </GridViewColumn.CellTemplate>
+                  </GridViewColumn>
+                  <GridViewColumn Header="Tên tệp tin" Width="180">
+                    <GridViewColumn.CellTemplate>
+                      <DataTemplate>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Text="{Binding FileName}" />
+                      </DataTemplate>
+                    </GridViewColumn.CellTemplate>
+                  </GridViewColumn>
+                  <GridViewColumn Header="Ngày sửa đổi" Width="130">
+                    <GridViewColumn.CellTemplate>
+                      <DataTemplate>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Text="{Binding FormattedDate}" />
+                      </DataTemplate>
+                    </GridViewColumn.CellTemplate>
+                  </GridViewColumn>
+                  <GridViewColumn Header="Dung lượng" Width="100">
+                    <GridViewColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border Background="#F1F5F9" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" HorizontalAlignment="Left">
+                          <TextBlock FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Text="{Binding FormattedSize}" />
+                        </Border>
+                      </DataTemplate>
+                    </GridViewColumn.CellTemplate>
+                  </GridViewColumn>
+                </GridView>
+              </ListView.View>
+            </ListView>
+          </Border>
+          <StackPanel Name="pnlEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+            <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource BrushAdminBg}" Margin="0,0,0,12" HorizontalAlignment="Center">
+              <Path Data="{StaticResource IconFolderOpen}" Width="26" Height="26" Fill="{DynamicResource BrushAdminFg}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="Chưa có biểu mẫu cá nhân nào trong thư viện" FontWeight="Bold" FontSize="14.5" HorizontalAlignment="Center" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,4" />
+            <TextBlock Text="Nhấn nút 'Thêm biểu mẫu mới' bên dưới để nhập tệp Word mẫu đầu tiên của bạn." FontSize="12" HorizontalAlignment="Center" Foreground="{DynamicResource BrushTextMuted}" Margin="0,0,0,14" />
+            <Button Height="36" Padding="18,0" HorizontalAlignment="Center" Style="{DynamicResource FluentPrimaryButton}" Click="BtnAdd_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconPlus}" Width="13" Height="13" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                <TextBlock Text="Thêm biểu mẫu mới ngay" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="3" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0,0,18,18" Padding="22,14">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="btnAdd" Height="36" Padding="14,0" Margin="0,0,8,0" Style="{DynamicResource FluentSecondaryButton}" Click="BtnAdd_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconPlus}" Width="12" Height="12" Fill="{DynamicResource BrushPrimary}" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Thêm mẫu mới" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="btnReplace" Height="36" Padding="14,0" Margin="0,0,8,0" Style="{DynamicResource FluentSecondaryButton}" IsEnabled="False" Click="BtnReplace_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconRefresh}" Width="12" Height="12" Fill="{DynamicResource BrushTextSecondary}" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Thay thế file..." VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="btnRename" Height="36" Padding="14,0" Margin="0,0,8,0" Style="{DynamicResource FluentSecondaryButton}" IsEnabled="False" Click="BtnRename_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconEdit}" Width="12" Height="12" Fill="{DynamicResource BrushTextSecondary}" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Đổi tên" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="btnDelete" Height="36" Padding="14,0" Style="{DynamicResource FluentSecondaryButton}" IsEnabled="False" Click="BtnDelete_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconTrash}" Width="12" Height="12" Fill="{DynamicResource BrushDangerText}" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Xóa mẫu" Foreground="{DynamicResource BrushDangerText}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Content="Đóng" Width="90" Height="36" Margin="0,0,10,0" Style="{DynamicResource FluentSecondaryButton}" IsCancel="True" Click="BtnClose_Click" />
+              <Button Name="btnUseTemplate" Height="36" Padding="18,0" Style="{DynamicResource FluentPrimaryButton}" IsDefault="True" IsEnabled="False" Click="BtnUseTemplate_Click">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource IconCheckCircle}" Width="13" Height="13" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Sử dụng mẫu này" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

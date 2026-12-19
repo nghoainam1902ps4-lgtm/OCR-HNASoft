@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>HnaVB.Core</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>net48</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);HNA_ADDIN</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup />
+  <ItemGroup />
+  <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- cấu hình thể thức dùng chung với app OCR: cùng mã nguồn, cùng tệp định nghĩa -->
+    <Compile Include="..\..\..\dotnet\OcrCore\KieuVanBan.cs" Link="Shared\KieuVanBan.cs" />
+    <Compile Include="..\..\..\dotnet\OcrCore\HopChuan.cs" Link="Shared\HopChuan.cs" />
+    <Compile Include="..\..\..\dotnet\OcrCore\Json.cs" Link="Shared\Json.cs" />
+    <EmbeddedResource Include="..\..\..\kieu_van_ban\kieu_co_san.json" Link="Shared\kieu_co_san.json" LogicalName="kieu_co_san.json" />
+  </ItemGroup>
+</Project>

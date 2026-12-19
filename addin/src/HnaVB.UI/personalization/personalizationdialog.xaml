@@ -1,0 +1,704 @@
+<Window x:Class="HnaVB.UI.Personalization.PersonalizationDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:common="clr-namespace:HnaVB.UI.Common" Title="Cài Đặt Hệ Thống - HNA Văn bản" Height="840" Width="1260" MinHeight="640" MinWidth="960" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" WindowStyle="SingleBorderWindow" AllowsTransparency="False" Background="#F8FAFC" FontFamily="{DynamicResource FontFluentDefault}" xmlns:personalization="clr-namespace:HnaVB.UI.Personalization">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="0" CornerRadius="0" GlassFrameThickness="1" ResizeBorderThickness="6" UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <common:FlexibleFloatConverter x:Key="FlexibleFloatConverter" />
+      <common:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter" />
+      <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+      <Style x:Key="BlockListItemStyle" TargetType="{x:Type ListBoxItem}">
+        <Setter Property="FrameworkElement.FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="#00FFFFFF" />
+        <Setter Property="BorderBrush" Value="#00FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type ListBoxItem}">
+              <Border Name="ItemBorder" Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Control.Padding}" SnapsToDevicePixels="True">
+                <ContentPresenter />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="UIElement.IsMouseOver" Value="True">
+                  <Setter TargetName="ItemBorder" Property="Border.Background" Value="#F1F5F9" />
+                  <Setter TargetName="ItemBorder" Property="Border.BorderBrush" Value="#E2E8F0" />
+                </Trigger>
+                <Trigger Property="ListBoxItem.IsSelected" Value="True">
+                  <Setter TargetName="ItemBorder" Property="Border.Background" Value="{StaticResource BrushPrimaryLight}" />
+                  <Setter TargetName="ItemBorder" Property="Border.BorderBrush" Value="#E59AAC" />
+                  <Setter Property="Foreground" Value="{StaticResource BrushPrimary}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Name="RootShadowGrid" Margin="0">
+    <Border Name="WindowContainerBorder" Background="{StaticResource BrushGlassWindow}" BorderBrush="{StaticResource BrushGlassBorder}" BorderThickness="1" CornerRadius="0" SnapsToDevicePixels="True">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Name="HeaderBorder" Grid.Row="0" Background="{StaticResource BrushGlassHeader}" BorderBrush="{StaticResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="0" Padding="20,12" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="8" Background="#AE1C3F" Margin="0,0,12,0" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconSettings}" Width="16" Height="16" Fill="#FFFFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="CÀI ĐẶT HỆ THỐNG &amp; MẪU THỂ THỨC" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="15" Foreground="#0F172A" />
+                  <TextBlock Text="Cấu hình quy chuẩn văn bản, thiết lập mặc định và quản lý danh mục mẫu thể thức" FontSize="11.5" Foreground="#64748B" Margin="0,3,0,0" ToolTip="Cấu hình tập trung quy chuẩn văn bản và quản lý danh mục mẫu thể thức của cơ quan, đơn vị." />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="BtnMaximizeRestore" Style="{StaticResource FluentSecondaryButton}" Width="32" Height="32" Padding="0" Margin="0,0,8,0" ToolTip="Phóng to / Thu gọn cửa sổ" VerticalAlignment="Center" Click="BtnMaximizeRestore_Click">
+                <TextBlock Name="TxtMaximizeIcon" Text="□" FontSize="13" FontWeight="SemiBold" Foreground="#334155" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-1,0,0" />
+              </Button>
+              <Button Style="{StaticResource FluentCloseButton}" VerticalAlignment="Center" Click="BtnClose_Click" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Grid Row="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="1" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Background="{StaticResource BrushSubtle}" Padding="12,16">
+            <DockPanel LastChildFill="False">
+              <TextBlock DockPanel.Dock="Top" Text="CẤU HÌNH THỂ THỨC" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="11" Foreground="#475569" Margin="10,0,0,8" />
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionRulePack}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Cấu hình quy chuẩn" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Text="{Binding RulePackBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+              <TextBlock DockPanel.Dock="Top" Text="QUẢN LÝ MẪU THỂ THỨC" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="11" Foreground="#475569" Margin="10,12,0,8" />
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionAgency}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Quốc hiệu &amp; Cơ quan" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" Text="{Binding AgencyBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionDocTitle}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Tên loại &amp; Trích yếu" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" Text="{Binding DocTitleBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionSigner}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Chữ ký &amp; Nơi nhận" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" Text="{Binding SignerBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionSpecialMark}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Ký hiệu Mật &amp; Khẩn cấp" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" Text="{Binding SpecialMarkBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+              <TextBlock DockPanel.Dock="Top" Text="TIỆN ÍCH HỆ THỐNG" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="11" Foreground="#475569" Margin="10,12,0,8" />
+              <RadioButton DockPanel.Dock="Top" GroupName="NavSections" Style="{StaticResource FluentNavRadioButton}" Margin="0,0,0,6" IsChecked="{Binding IsSectionHealthReminder}">
+                <StackPanel VerticalAlignment="Center" Margin="4,2">
+                  <TextBlock Text="Nhắc nhở nghỉ ngơi" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" />
+                  <TextBlock FontSize="10.5" Foreground="#AE1C3F" FontWeight="SemiBold" Margin="0,2,0,0" Text="{Binding HealthReminderBadgeText}" />
+                </StackPanel>
+              </RadioButton>
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="1" Background="{StaticResource BrushSeparator}" />
+          <TabControl Grid.Column="2" Style="{StaticResource FluentTabControl}" Margin="14,12,14,10" SelectedIndex="{Binding SelectedSectionIndex}">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type TabItem}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <!-- Cấu hình quy chuẩn: KieuEditor (dotnet/KieuUI) dùng chung với app OCR, gắn vào trong PersonalizationDialog.cs -->
+            <TabItem>
+              <ContentControl Name="KieuHost" Focusable="False" />
+            </TabItem>
+            <TabItem>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="225" />
+                  <ColumnDefinition Width="14" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Column="0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <Grid Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource FluentPrimaryButton}" Height="34" Command="{Binding AddAgencyCommand}">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconPlus}" Width="12" Height="12" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Thêm khối mới" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="34" Width="36" Padding="0" ToolTip="Xóa khối đang chọn" Command="{Binding DeleteAgencyCommand}">
+                      <Path Data="{StaticResource IconTrash}" Width="13" Height="13" Fill="#EF4444" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                  </Grid>
+                  <Border Grid.Row="1" Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="6">
+                    <ListBox ItemContainerStyle="{StaticResource BlockListItemStyle}" BorderThickness="0" Background="#00FFFFFF" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Agencies}" SelectedItem="{Binding SelectedAgency}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel>
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" Text="{Binding Alias}" />
+                              <Border Grid.Column="1" Background="#FBECEF" BorderBrush="#EFC3CE" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                <TextBlock FontSize="9.5" FontWeight="SemiBold" Foreground="#881632" Text="{Binding RulePackDisplayBadge}" />
+                              </Border>
+                            </Grid>
+                            <TextBlock FontSize="11" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Text="{Binding AgencyName}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Grid>
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <Border Style="{StaticResource FluentCard}" Padding="18">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                          <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Text="CHI TIẾT KHỐI QUỐC HIỆU &amp; CƠ QUAN" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tên khối (gợi nhớ để dễ nhận biết):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding AgencyAlias, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Quy chuẩn thể thức áp dụng:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushPrimary}" Margin="0,0,0,4" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" SelectedValuePath="Id" DisplayMemberPath="Name" ItemsSource="{Binding AvailableRulePacks}" SelectedValue="{Binding AgencyRulePackId}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Dòng 1 — Cơ quan / Đơn vị cấp trên (nhấn Enter nếu cần xuống dòng):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,10" MinHeight="38" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="{Binding ParentAgency, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Dòng 2 — Cơ quan / Đơn vị ban hành (nhấn Enter để ngắt dòng với đơn vị tên dài):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,10" MinHeight="38" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="{Binding AgencyName, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+                          <StackPanel>
+                            <CheckBox Style="{StaticResource FluentCheckBox}" IsChecked="{Binding AgencyUseThreeLines}">
+                              <TextBlock Text="Thêm Dòng 3 (đơn vị có tên dài xuống dòng hoặc cơ quan 3 cấp)" FontWeight="SemiBold" FontSize="11.5" Foreground="#0F172A" />
+                            </CheckBox>
+                            <StackPanel Margin="0,8,0,0" Visibility="{Binding AgencyUseThreeLines, Converter={StaticResource BoolToVisibilityConverter}}">
+                              <TextBlock Text="Dòng 3 — Phần nối tiếp tên đơn vị / Đơn vị trực thuộc:" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                              <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,8" Text="{Binding ExtraAgencyLine, UpdateSourceTrigger=PropertyChanged}" />
+                              <CheckBox Style="{StaticResource FluentCheckBox}" Margin="0,2,0,0" IsChecked="{Binding AgencyUseFourLines}">
+                                <TextBlock Text="Thêm Dòng 4 (tối đa 4 dòng — đơn vị tên rất dài hoặc cơ quan 4 cấp)" FontWeight="SemiBold" FontSize="11.5" Foreground="#0F172A" />
+                              </CheckBox>
+                              <StackPanel Margin="0,8,0,0" Visibility="{Binding AgencyUseFourLines, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="Dòng 4 — Phần nối tiếp cuối / Đơn vị cơ sở trực thuộc:" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                                <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,8" Text="{Binding ExtraAgencyLine2, UpdateSourceTrigger=PropertyChanged}" />
+                              </StackPanel>
+                              <StackPanel Margin="0,6,0,0" Visibility="{Binding AgencyShowThreeLineStyleOptions, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="Kiểu chữ in đậm (chế độ 3 dòng):" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                  <RadioButton Content="Dòng 2 &amp; 3 in đậm (tên đơn vị ban hành 2 dòng)" GroupName="AgencyLine3StyleGroup" Margin="0,0,16,0" FontSize="11.5" IsChecked="{Binding AgencyMiddleLineBold}" />
+                                  <RadioButton Content="Chỉ Dòng 3 in đậm (Dòng 1 &amp; 2 là cấp trên, in thường)" GroupName="AgencyLine3StyleGroup" FontSize="11.5" IsChecked="{Binding AgencyMiddleLineNormal}" />
+                                </StackPanel>
+                              </StackPanel>
+                              <StackPanel Margin="0,6,0,0" Visibility="{Binding AgencyShowFourLineStyleOptions, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="Kiểu chữ in đậm (chế độ 4 dòng):" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                                <StackPanel>
+                                  <RadioButton Content="Dòng 3 &amp; 4 in đậm (Cấp trên 2 dòng thường, Ban hành 2 dòng đậm)" GroupName="AgencyLine4StyleGroup" Margin="0,0,0,4" FontSize="11.5" IsChecked="{Binding AgencyFourLineTwoSupTwoIss}" />
+                                  <RadioButton Content="Dòng 2, 3 &amp; 4 in đậm (Cấp trên 1 dòng thường, Ban hành 3 dòng đậm)" GroupName="AgencyLine4StyleGroup" Margin="0,0,0,4" FontSize="11.5" IsChecked="{Binding AgencyFourLineOneSupThreeIss}" />
+                                  <RadioButton Content="Chỉ Dòng 4 in đậm (Cấp trên 3 dòng thường, Ban hành 1 dòng đậm)" GroupName="AgencyLine4StyleGroup" FontSize="11.5" IsChecked="{Binding AgencyFourLineThreeSupOneIss}" />
+                                </StackPanel>
+                              </StackPanel>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                        <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                          <StackPanel>
+                            <TextBlock Text="XEM TRƯỚC TIÊU ĐỀ CHÈN VÀO WORD" FontSize="10" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,8" />
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="54*" />
+                              </Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <TextBlock FontFamily="Times New Roman" FontSize="12.5" Foreground="#0F172A" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedAgency.PreviewLine1}" FontWeight="{Binding SelectedAgency.IsPreviewLine1Bold, Converter={StaticResource BoolToFontWeightConverter}}" />
+                                <TextBlock FontFamily="Times New Roman" FontSize="12.5" Foreground="#0F172A" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedAgency.PreviewLine2}" FontWeight="{Binding SelectedAgency.IsPreviewLine2Bold, Converter={StaticResource BoolToFontWeightConverter}}" Visibility="{Binding SelectedAgency.HasPreviewLine2, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock FontFamily="Times New Roman" FontSize="12.5" Foreground="#0F172A" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedAgency.PreviewLine3}" FontWeight="{Binding SelectedAgency.IsPreviewLine3Bold, Converter={StaticResource BoolToFontWeightConverter}}" Visibility="{Binding SelectedAgency.HasPreviewLine3, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock FontFamily="Times New Roman" FontSize="12.5" Foreground="#0F172A" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedAgency.PreviewLine4}" FontWeight="{Binding SelectedAgency.IsPreviewLine4Bold, Converter={StaticResource BoolToFontWeightConverter}}" Visibility="{Binding SelectedAgency.HasPreviewLine4, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock FontFamily="Times New Roman" FontSize="11" Foreground="#334155" TextAlignment="Center" Margin="0,2,0,0" Text="{Binding SelectedAgency.PreviewAgencySeparator}" />
+                              </StackPanel>
+                              <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <TextBlock FontFamily="Times New Roman" FontSize="12.5" FontWeight="Bold" Foreground="#0F172A" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding SelectedAgency.PreviewRightHeader}" />
+                                <TextBlock FontFamily="Times New Roman" FontSize="13" FontWeight="Bold" Foreground="#0F172A" TextAlignment="Center" Margin="0,1,0,0" Text="{Binding SelectedAgency.PreviewMotto}" Visibility="{Binding SelectedAgency.PreviewHasMotto, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock Text="───────────────" FontFamily="Times New Roman" FontSize="11" Foreground="#334155" TextAlignment="Center" Visibility="{Binding SelectedAgency.PreviewHasMotto, Converter={StaticResource BoolToVisibilityConverter}}" />
+                              </StackPanel>
+                            </Grid>
+                          </StackPanel>
+                        </Border>
+                        <Grid Margin="0,0,0,14">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Địa danh hành chính (Ví dụ: Hà Nội, Quảng Ninh...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Ký hiệu số văn bản viết tắt (Ví dụ: SKHCN, UBND, CAT...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding CodePrefix, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                        </Grid>
+                        <Border Background="{StaticResource BrushSubtle}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                          <CheckBox Style="{StaticResource FluentCheckBox}" IsChecked="{Binding IsSelectedAgencyDefault}">
+                            <StackPanel>
+                              <TextBlock Text="Dùng khối cơ quan này làm mặc định khi chèn tiêu đề tự động" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource BrushPrimary}" />
+                              <TextBlock Text="Áp dụng ngay khi bấm 'Chèn Tiêu đề Cơ quan (Tự động)' trên thanh công cụ Word." FontSize="10.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                          </CheckBox>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="225" />
+                  <ColumnDefinition Width="14" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Column="0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <Grid Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource FluentPrimaryButton}" Height="34" Command="{Binding AddDocTitleCommand}">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconPlus}" Width="12" Height="12" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Thêm khối mới" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="34" Width="36" Padding="0" ToolTip="Xóa khối đang chọn" Command="{Binding DeleteDocTitleCommand}">
+                      <Path Data="{StaticResource IconTrash}" Width="13" Height="13" Fill="#EF4444" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                  </Grid>
+                  <Border Grid.Row="1" Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="6">
+                    <ListBox ItemContainerStyle="{StaticResource BlockListItemStyle}" BorderThickness="0" Background="#00FFFFFF" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding DocTitles}" SelectedItem="{Binding SelectedDocTitle}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel>
+                            <TextBlock FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" Text="{Binding Alias}" />
+                            <TextBlock FontSize="11" Foreground="{StaticResource BrushCustomFg}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Text="{Binding DocType}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Grid>
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <Border Style="{StaticResource FluentCard}" Padding="18">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                          <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Text="CHI TIẾT KHỐI TÊN LOẠI &amp; TRÍCH YẾU" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tên khối (gợi nhớ để dễ nhận biết):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding DocTitleAlias, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Quy chuẩn thể thức áp dụng:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushPrimary}" Margin="0,0,0,4" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" SelectedValuePath="Id" DisplayMemberPath="Name" ItemsSource="{Binding AvailableRulePacks}" SelectedValue="{Binding DocTitleRulePackId}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Tên loại văn bản (Viết HOA đứng đậm, e.g. QUYẾT ĐỊNH, TỜ TRÌNH, KẾ HOẠCH...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,12" Text="{Binding DocTitleType, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Nội dung trích yếu mẫu (Ví dụ: Về việc ban hành..., Kính gửi: ...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Height="100" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding DocTitleSubject, UpdateSourceTrigger=PropertyChanged}" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="225" />
+                  <ColumnDefinition Width="14" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Column="0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <Grid Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource FluentPrimaryButton}" Height="34" Command="{Binding AddSignerCommand}">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconPlus}" Width="12" Height="12" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Thêm khối mới" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="34" Width="36" Padding="0" ToolTip="Xóa khối đang chọn" Command="{Binding DeleteSignerCommand}">
+                      <Path Data="{StaticResource IconTrash}" Width="13" Height="13" Fill="#EF4444" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                  </Grid>
+                  <Border Grid.Row="1" Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="6">
+                    <ListBox ItemContainerStyle="{StaticResource BlockListItemStyle}" BorderThickness="0" Background="#00FFFFFF" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Signers}" SelectedItem="{Binding SelectedSigner}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel>
+                            <TextBlock FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" Text="{Binding Alias}" />
+                            <TextBlock FontSize="11" Foreground="{StaticResource BrushCANDFg}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Text="{Binding FullName}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Grid>
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <Border Style="{StaticResource FluentCard}" Padding="18">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                          <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Text="CHI TIẾT MẪU CHỮ KÝ &amp; NƠI NHẬN" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tên mẫu gợi nhớ (dễ nhớ, hiển thị trên danh mục):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding SignerAlias, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Quy chuẩn thể thức áp dụng:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushPrimary}" Margin="0,0,0,4" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" SelectedValuePath="Id" DisplayMemberPath="Name" ItemsSource="{Binding AvailableRulePacks}" SelectedValue="{Binding SignerRulePackId}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Quyền hạn ký (có thể xuống dòng, Ví dụ: TM. ỦY BAN NHÂN DÂN, KT. GIÁM ĐỐC, T/M BAN CHẤP HÀNH...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Height="65" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,12" Text="{Binding AuthorityTitle, UpdateSourceTrigger=PropertyChanged}" />
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Chức vụ người ký (CHỦ TỊCH, GIÁM ĐỐC...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding Position, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Cấp bậc hàm CAND/QĐ (nếu có, e.g. Đại tá...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding MilitaryRank, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Họ và tên người ký (Chữ thường, đứng đậm 14pt, e.g. Nguyễn Văn A):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,12" Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Danh mục nơi nhận đi kèm (Cột bên trái trong bảng kết thúc văn bản):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Height="120" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,14" Text="{Binding SignerRecipientList, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border Background="{StaticResource BrushSubtle}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                          <CheckBox Style="{StaticResource FluentCheckBox}" IsChecked="{Binding IsSelectedSignerDefault}">
+                            <StackPanel>
+                              <TextBlock Text="Dùng làm mẫu Chữ ký &amp; Nơi nhận mặc định khi chèn" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource BrushPrimary}" />
+                              <TextBlock Text="Áp dụng ngay khi bấm 'Chèn Chữ ký' trên thanh TaskPane hoặc menu Word." FontSize="10.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                          </CheckBox>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="225" />
+                  <ColumnDefinition Width="14" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Column="0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <Grid Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource FluentPrimaryButton}" Height="34" Command="{Binding AddSpecialMarkCommand}">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconPlus}" Width="12" Height="12" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Thêm ký hiệu" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="34" Width="36" Padding="0" ToolTip="Xóa ký hiệu đang chọn" Command="{Binding DeleteSpecialMarkCommand}">
+                      <Path Data="{StaticResource IconTrash}" Width="13" Height="13" Fill="#EF4444" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                  </Grid>
+                  <Border Grid.Row="1" Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="6">
+                    <ListBox ItemContainerStyle="{StaticResource BlockListItemStyle}" BorderThickness="0" Background="#00FFFFFF" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding SpecialMarks}" SelectedItem="{Binding SelectedSpecialMark}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel>
+                            <TextBlock FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" Text="{Binding Alias}" />
+                            <TextBlock FontSize="11" Foreground="#EF4444" FontWeight="Bold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Text="{Binding MarkText}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Grid>
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <Border Style="{StaticResource FluentCard}" Padding="18">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                          <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Text="CHI TIẾT KÝ HIỆU BẢO MẬT &amp; KHẨN CẤP" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tên gợi nhớ ký hiệu:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBox}" Text="{Binding SpecialMarkAlias, UpdateSourceTrigger=PropertyChanged}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="Quy chuẩn thể thức áp dụng:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushPrimary}" Margin="0,0,0,4" />
+                            <ComboBox Style="{StaticResource FluentComboBox}" SelectedValuePath="Id" DisplayMemberPath="Name" ItemsSource="{Binding AvailableRulePacks}" SelectedValue="{Binding SpecialMarkRulePackId}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Nội dung chữ ký hiệu (Ví dụ: HỎA TỐC, MẬT, LƯU HÀNH NỘI BỘ...):" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextSecondary}" Margin="0,0,0,4" />
+                        <TextBox Style="{StaticResource FluentTextBox}" Margin="0,0,0,14" Text="{Binding SpecialMarkText, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border Background="{StaticResource BrushSubtle}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                          <CheckBox Style="{StaticResource FluentCheckBox}" IsChecked="{Binding IsSpecialMarkRed}">
+                            <StackPanel>
+                              <TextBlock Text="Màu chữ đỏ nổi bật (Khung viền đỏ viền đơn)" FontWeight="SemiBold" FontSize="12" Foreground="#DC2626" />
+                              <TextBlock Text="Thường áp dụng cho các chỉ thị khẩn cấp: HỎA TỐC, THƯỢNG KHẨN, KHẨN..." FontSize="10.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                          </CheckBox>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="6,0,16,16">
+                  <Border Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="20,18" Margin="0,0,0,16">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Border Grid.Column="0" Width="44" Height="44" CornerRadius="12" Background="#FBECEF" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconHeart}" Width="22" Height="22" Fill="#AE1C3F" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Chế độ Nhắc nhở Nghỉ ngơi &amp; Bảo vệ Sức khỏe" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="14.5" Foreground="#0F172A" />
+                        <TextBlock Text="Tự động nhắc nhở vận động, uống nước và thư giãn mắt sau mỗi khoảng thời gian soạn thảo liên tục" FontSize="12" Foreground="#64748B" Margin="0,3,0,0" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <CheckBox Grid.Column="2" Style="{StaticResource FluentCheckBox}" Content="Bật chức năng" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13" Margin="16,0,0,0" IsChecked="{Binding HealthReminderEnabled}" />
+                    </Grid>
+                  </Border>
+                  <Border Background="{StaticResource BrushGlassCard}" BorderBrush="{StaticResource BrushBorderLight}" BorderThickness="1" CornerRadius="12" Padding="20,18" Margin="0,0,0,16" IsEnabled="{Binding HealthReminderEnabled}">
+                    <StackPanel>
+                      <TextBlock Text="THIẾT LẬP THỜI GIAN NHẮC NHỞ" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="11.5" Foreground="#475569" Margin="0,0,0,14" />
+                      <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="220" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                          <TextBlock Text="Thời gian làm việc liên tục:" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A" />
+                          <TextBlock Text="Nhắc sau khi gõ văn bản liên tục" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <ComboBox Style="{StaticResource FluentComboBox}" Width="200" SelectedValuePath="Tag" SelectedValue="{Binding HealthReminderIntervalMinutes}">
+                            <ComboBoxItem Content="30 phút" Tag="30" />
+                            <ComboBoxItem Content="45 phút" Tag="45" />
+                            <ComboBoxItem Content="60 phút (Khuyến nghị)" Tag="60" />
+                            <ComboBoxItem Content="90 phút" Tag="90" />
+                            <ComboBoxItem Content="120 phút" Tag="120" />
+                          </ComboBox>
+                        </StackPanel>
+                      </Grid>
+                      <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="220" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                          <TextBlock Text="Thời gian báo lại (Snooze):" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A" />
+                          <TextBlock Text="Khoảng cách khi bấm 'Báo lại'" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <ComboBox Style="{StaticResource FluentComboBox}" Width="200" SelectedValuePath="Tag" SelectedValue="{Binding HealthReminderSnoozeMinutes}">
+                            <ComboBoxItem Content="10 phút" Tag="10" />
+                            <ComboBoxItem Content="15 phút" Tag="15" />
+                            <ComboBoxItem Content="30 phút (Khuyến nghị)" Tag="30" />
+                          </ComboBox>
+                        </StackPanel>
+                      </Grid>
+                      <Border BorderBrush="{StaticResource BrushSeparator}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,4,0,0">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="Kiểm tra giao diện thông báo" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A" />
+                            <TextBlock Text="Bật cửa sổ thông báo xem thử ở góc phải màn hình" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Style="{StaticResource FluentSecondaryButton}" Height="34" Padding="14,0" Command="{Binding PreviewHealthReminderCommand}">
+                            <StackPanel Orientation="Horizontal">
+                              <Path Data="{StaticResource IconCoffee}" Width="14" Height="14" Fill="#AE1C3F" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                              <TextBlock Text="Xem thử thông báo ngay" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="12" Padding="18,14">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Path Grid.Column="0" Data="{StaticResource IconInfo}" Width="18" Height="18" Fill="#AE1C3F" Stretch="Uniform" Margin="0,2,12,0" VerticalAlignment="Top" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="Cơ chế hoạt động thông minh (100% Offline &amp; An toàn):" FontWeight="SemiBold" FontSize="12.5" Foreground="#0F172A" />
+                        <TextBlock FontSize="11.5" Foreground="#475569" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="17">• <Run FontWeight="SemiBold">Không cướp quyền bàn phím (No Focus-Stealing):</Run> Cửa sổ bật lên êm ái ở góc màn hình, bạn vẫn có thể tiếp tục gõ mà không bị mất con trỏ soạn thảo.<LineBreak />• <Run FontWeight="SemiBold">Tự động phát hiện rời bàn làm việc:</Run> Nếu bạn rời máy tính quá 3 phút (đi họp, ăn trưa...), bộ đếm sẽ tự động tạm dừng hoặc làm mới, không làm phiền khi bạn quay lại.<LineBreak />• <Run FontWeight="SemiBold">Tự động giới hạn ca làm việc:</Run> Tối đa 2 lần nhắc trong một ca làm việc liên tục để tránh gây phiền hà khi đang xử lý văn bản khẩn.</TextBlock>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="#FBECEF" BorderBrush="#EFC3CE" BorderThickness="1" CornerRadius="12" Padding="18,14" Margin="0,12,0,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <TextBlock Text="Hướng dẫn phím tắt Word" FontWeight="Bold" FontSize="13" Foreground="#AE1C3F" />
+                          <Border Background="#F7DDE3" CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Cốt lõi" FontSize="9.5" FontWeight="Bold" Foreground="#881632" />
+                          </Border>
+                        </StackPanel>
+                        <TextBlock Text="Tra cứu nhanh sơ đồ tư duy phím tắt thông dụng giúp tăng tốc soạn thảo văn bản" FontSize="11.5" Foreground="#475569" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Style="{StaticResource FluentPrimaryButton}" Height="34" Padding="14,0" Command="{Binding OpenWordShortcutsCommand}">
+                        <StackPanel Orientation="Horizontal">
+                          <Path Data="{StaticResource IconFileText}" Width="13" Height="13" Fill="#FFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                          <TextBlock Text="Mở bảng phím tắt" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Grid>
+        <Border Name="FooterBorder" Grid.Row="2" Background="{StaticResource BrushGlassHeader}" BorderBrush="{StaticResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0" Padding="20,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="10" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Style="{StaticResource FluentSecondaryButton}" Margin="0,0,8,0" ToolTip="Khôi phục toàn bộ cài đặt về giá trị mặc định ban đầu" Command="{Binding ResetCommand}">
+                <TextBlock Text="Khôi phục mặc định" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </Button>
+              <Button Style="{StaticResource FluentSecondaryButton}" Margin="0,0,8,0" ToolTip="Xuất toàn bộ cài đặt quy chuẩn, mẫu thể thức cá nhân và từ điển chính tả ra tệp .json để sao lưu hoặc chuyển sang máy khác" Command="{Binding ExportSettingsCommand}">
+                <TextBlock Text="Xuất cài đặt (.json)" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+              </Button>
+              <Button Style="{StaticResource FluentSecondaryButton}" ToolTip="Nhập tệp cài đặt .json đã xuất từ máy khác hoặc bản sao lưu trước đó" Command="{Binding ImportSettingsCommand}">
+                <TextBlock Text="Nhập cài đặt (.json)" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+              </Button>
+            </StackPanel>
+            <TextBlock Grid.Column="1" FontSize="11.5" Foreground="#AE1C3F" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" />
+            <Button Grid.Column="2" Style="{StaticResource FluentPrimaryButton}" Command="{Binding SaveCommand}">
+              <TextBlock Text="Lưu cài đặt" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Button>
+            <Button Grid.Column="4" Content="Đóng" Style="{StaticResource FluentSecondaryButton}" FontWeight="SemiBold" Command="{Binding CloseCommand}" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

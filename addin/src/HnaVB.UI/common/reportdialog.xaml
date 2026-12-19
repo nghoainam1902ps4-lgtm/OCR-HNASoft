@@ -1,0 +1,66 @@
+<Window x:Class="HnaVB.UI.Common.ReportDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="HNA Văn bản - KẾT QUẢ CHUẨN HÓA" Width="520" Height="470" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ResizeMode="NoResize" FontFamily="{DynamicResource FontFluentDefault}" xmlns:common="clr-namespace:HnaVB.UI.Common;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="16">
+    <Border Background="{DynamicResource BrushGlassWindow}" BorderBrush="{DynamicResource BrushGlassBorder}" BorderThickness="1.2" CornerRadius="18" SnapsToDevicePixels="True">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="28" Direction="270" ShadowDepth="6" Opacity="0.22" Color="#0F172A" />
+      </UIElement.Effect>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="18,18,0,0" Padding="22,14" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource BrushPrimaryGradient}" Margin="0,0,12,0" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconCheckCircle}" Width="16" Height="16" Fill="#FFFFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="KẾT QUẢ CHUẨN HÓA THỂ THỨC (1-CLICK)" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource BrushPrimary}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="Tóm tắt kết quả định dạng và các thành phần đã được chuẩn hóa trong tài liệu." FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="46,3,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Top" Margin="0,-4,-4,0" Click="BtnUndo_Click" />
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Margin="20,14" Background="{DynamicResource BrushGlassCard}" BorderBrush="{DynamicResource BrushBorderLight}" BorderThickness="1.2" CornerRadius="12">
+          <TextBox Name="txtReport" Background="#00FFFFFF" BorderThickness="0" Padding="14" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="12.5" Foreground="{DynamicResource BrushTextPrimary}" />
+        </Border>
+        <Border Grid.Row="2" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0,0,18,18" Padding="22,14">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="14" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Name="btnKeep" Grid.Column="0" Style="{StaticResource FluentPrimaryButton}" Height="36" Click="BtnKeep_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconCheckCircle}" Width="13" Height="13" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                <TextBlock Text="GIỮ ĐỊNH DẠNG (LƯU)" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Name="btnUndo" Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="36" Click="BtnUndo_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconUndo}" Width="12" Height="12" Fill="{DynamicResource BrushTextSecondary}" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Text="HOÀN TÁC (UNDO)" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,1091 @@
+<UserControl x:Class="HnaVB.UI.TaskPane.TaskPaneView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" SnapsToDevicePixels="True" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" FontFamily="{DynamicResource FontFluentDefault}" xmlns:taskpane="clr-namespace:HnaVB.UI.TaskPane;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <BooleanToVisibilityConverter x:Key="BoolToVis" />
+      <SolidColorBrush x:Key="Fluent2Blue" Color="#AE1C3F" />
+      <SolidColorBrush x:Key="Fluent2BlueHover" Color="#115EA3" />
+      <SolidColorBrush x:Key="Fluent2BluePressed" Color="#0C3B5E" />
+      <SolidColorBrush x:Key="Fluent2BlueTint" Color="#FBECEF" />
+      <SolidColorBrush x:Key="Fluent2BlueBorder" Color="#F3CFD8" />
+      <SolidColorBrush x:Key="Fluent2CanvasBg" Color="#F8FAFC" />
+      <SolidColorBrush x:Key="Fluent2CardBg" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Fluent2CardBorder" Color="#E5E7EB" />
+      <SolidColorBrush x:Key="Fluent2TextPrimary" Color="#1E293B" />
+      <SolidColorBrush x:Key="Fluent2TextSecondary" Color="#616161" />
+      <SolidColorBrush x:Key="Fluent2TextMuted" Color="#94A3B8" />
+      <DropShadowEffect x:Key="Fluent2Elevation" BlurRadius="6" Direction="270" ShadowDepth="1.5" Opacity="0.06" Color="#0F172A" />
+      <DropShadowEffect x:Key="Fluent2HeroShadow" BlurRadius="8" Direction="270" ShadowDepth="2" Opacity="0.22" Color="#AE1C3F" />
+      <DropShadowEffect x:Key="Fluent2DockShadow" BlurRadius="10" Direction="90" ShadowDepth="2" Opacity="0.06" Color="#0F172A" />
+      <DropShadowEffect x:Key="Fluent2TabShadow" BlurRadius="4" Direction="270" ShadowDepth="1" Opacity="0.08" Color="#0F172A" />
+      <Style x:Key="Fluent2Card" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#E5E7EB" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Border.CornerRadius" Value="8" />
+        <Setter Property="Border.Padding" Value="12,10" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="UIElement.SnapsToDevicePixels" Value="True" />
+      </Style>
+      <Style x:Key="FluentSectionTitle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Segoe UI, Aptos, Arial" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="#0F172A" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+      <Style x:Key="FluentFilterChip" TargetType="{x:Type CheckBox}">
+        <Setter Property="FrameworkElement.Cursor" Value="Hand" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="UIElement.SnapsToDevicePixels" Value="True" />
+        <Setter Property="FrameworkElement.FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type CheckBox}">
+              <Border Name="chipBorder" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="14" Padding="8,0" SnapsToDevicePixels="True">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path Name="checkIcon" Fill="#AE1C3F" Width="8.5" Height="8.5" Stretch="Uniform" Margin="0,0,4,0" Visibility="Collapsed" Data="{StaticResource IconCheck}" />
+                  <ContentPresenter Name="contentPresenter" VerticalAlignment="Center" HorizontalAlignment="Center" TextBlock.FontSize="10.5" TextBlock.FontWeight="Medium" TextBlock.Foreground="#616161" />
+                </StackPanel>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="ToggleButton.IsChecked" Value="True">
+                  <Setter TargetName="chipBorder" Property="Border.Background" Value="#FBECEF" />
+                  <Setter TargetName="chipBorder" Property="Border.BorderBrush" Value="#AE1C3F" />
+                  <Setter TargetName="checkIcon" Property="Visibility" Value="Visible" />
+                  <Setter TargetName="contentPresenter" Property="TextBlock.FontWeight" Value="SemiBold" />
+                  <Setter TargetName="contentPresenter" Property="TextBlock.Foreground" Value="#AE1C3F" />
+                </Trigger>
+                <Trigger Property="UIElement.IsMouseOver" Value="True">
+                  <Setter TargetName="chipBorder" Property="Border.Background" Value="#F1F5F9" />
+                </Trigger>
+                <MultiTrigger>
+                  <MultiTrigger.Conditions>
+                    <Condition Property="UIElement.IsMouseOver" Value="True" />
+                    <Condition Property="ToggleButton.IsChecked" Value="True" />
+                  </MultiTrigger.Conditions>
+                  <Setter TargetName="chipBorder" Property="Border.Background" Value="#E0EFFE" />
+                </MultiTrigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="chipBorder" Property="UIElement.Opacity" Value="0.5" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <ControlTemplate x:Key="FluentJoinedComboBoxToggleButton" TargetType="{x:Type ToggleButton}">
+        <Border Name="templateRoot" Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="6,0,0,6" SnapsToDevicePixels="True">
+          <Border Width="22" HorizontalAlignment="Right" Background="#00FFFFFF">
+            <Path Name="arrow" HorizontalAlignment="Center" VerticalAlignment="Center" Width="7" Height="4.5" Stretch="Uniform" Fill="#64748B" Data="M0,0 L5,5 L10,0" />
+          </Border>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="UIElement.IsMouseOver" Value="True">
+            <Setter TargetName="templateRoot" Property="Border.BorderBrush" Value="#94A3B8" />
+            <Setter TargetName="arrow" Property="Shape.Fill" Value="#1E293B" />
+          </Trigger>
+          <Trigger Property="ToggleButton.IsChecked" Value="True">
+            <Setter TargetName="templateRoot" Property="Border.BorderBrush" Value="#AE1C3F" />
+            <Setter TargetName="arrow" Property="Shape.Fill" Value="#AE1C3F" />
+            <Setter TargetName="arrow" Property="Path.Data" Value="M0,5 L5,0 L10,5" />
+          </Trigger>
+          <Trigger Property="UIElement.IsEnabled" Value="False">
+            <Setter TargetName="templateRoot" Property="Border.Background" Value="#F8FAFC" />
+            <Setter TargetName="templateRoot" Property="Border.BorderBrush" Value="#E2E8F0" />
+            <Setter TargetName="arrow" Property="Shape.Fill" Value="#CBD5E1" />
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+      <Style x:Key="FluentJoinedComboBox" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource FluentComboBox}">
+        <Setter Property="Padding" Value="8,4,22,4" />
+        <Setter Property="BorderThickness" Value="1,1,0,1" />
+        <Setter Property="BorderBrush" Value="#CBD5E1" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type ComboBox}">
+              <Grid Name="templateRoot" SnapsToDevicePixels="True">
+                <Popup Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" PopupAnimation="Fade" Margin="1" IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                  <Border Name="dropDownBorder" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" MaxHeight="{TemplateBinding ComboBox.MaxDropDownHeight}" MinHeight="20" Padding="2,3" Margin="0,2,0,4" SnapsToDevicePixels="True" MinWidth="{Binding ActualWidth, ElementName=templateRoot}">
+                    <UIElement.Effect>
+                      <DropShadowEffect Color="#0F172A" Opacity="0.10" BlurRadius="10" ShadowDepth="2" Direction="270" />
+                    </UIElement.Effect>
+                    <ScrollViewer Name="DropDownScrollViewer">
+                      <Grid Name="grid" RenderOptions.ClearTypeHint="Enabled">
+                        <Canvas Name="canvas" HorizontalAlignment="Left" Height="0" VerticalAlignment="Top" Width="0">
+                          <Rectangle Name="opaqueRect" Fill="{Binding Background, ElementName=dropDownBorder}" Height="{Binding ActualHeight, ElementName=dropDownBorder}" Width="{Binding ActualWidth, ElementName=dropDownBorder}" />
+                        </Canvas>
+                        <ItemsPresenter Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained" SnapsToDevicePixels="{TemplateBinding UIElement.SnapsToDevicePixels}" />
+                      </Grid>
+                    </ScrollViewer>
+                  </Border>
+                </Popup>
+                <ToggleButton Name="toggleButton" Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" Focusable="False" Template="{StaticResource FluentJoinedComboBoxToggleButton}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+                <ContentPresenter Name="contentPresenter" ContentTemplate="{TemplateBinding ItemsControl.ItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemsControl.ItemTemplateSelector}" Content="{TemplateBinding ComboBox.SelectionBoxItem}" ContentStringFormat="{TemplateBinding ComboBox.SelectionBoxItemStringFormat}" HorizontalAlignment="{TemplateBinding Control.HorizontalContentAlignment}" IsHitTestVisible="False" Margin="{TemplateBinding Control.Padding}" SnapsToDevicePixels="{TemplateBinding UIElement.SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding Control.VerticalContentAlignment}" />
+                <TextBox Name="PART_EditableTextBox" HorizontalAlignment="{TemplateBinding Control.HorizontalContentAlignment}" Margin="{TemplateBinding Control.Padding}" SnapsToDevicePixels="{TemplateBinding UIElement.SnapsToDevicePixels}" VerticalContentAlignment="{TemplateBinding Control.VerticalContentAlignment}" Visibility="Hidden" Style="{StaticResource FluentTextBox}" IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource TemplatedParent}}" />
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="FluentAttachedButton" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="#F8FAFC" />
+        <Setter Property="BorderBrush" Value="#CBD5E1" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#AE1C3F" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Padding" Value="9,0" />
+        <Setter Property="FrameworkElement.Cursor" Value="Hand" />
+        <Setter Property="UIElement.SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type Button}">
+              <Border Name="btnBorder" Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="0,6,6,0" SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Control.Padding}" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="UIElement.IsMouseOver" Value="True">
+                  <Setter TargetName="btnBorder" Property="Border.Background" Value="#FBECEF" />
+                  <Setter TargetName="btnBorder" Property="Border.BorderBrush" Value="#AE1C3F" />
+                  <Setter Property="Foreground" Value="#AE1C3F" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="btnBorder" Property="Border.Background" Value="#F3CFD8" />
+                  <Setter TargetName="btnBorder" Property="Border.BorderBrush" Value="#AE1C3F" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="btnBorder" Property="Border.Background" Value="#F1F5F9" />
+                  <Setter TargetName="btnBorder" Property="Border.BorderBrush" Value="#E2E8F0" />
+                  <Setter Property="Foreground" Value="#94A3B8" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="Fluent2PrimaryHeroButton" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="#AE1C3F" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="FontFamily" Value="{DynamicResource FontFluentDisplay}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FrameworkElement.Cursor" Value="Hand" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="UIElement.SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type Button}">
+              <Border Name="heroBorder" Background="{TemplateBinding Control.Background}" CornerRadius="6" SnapsToDevicePixels="True" Effect="{StaticResource Fluent2HeroShadow}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Control.Padding}" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="UIElement.IsMouseOver" Value="True">
+                  <Setter TargetName="heroBorder" Property="Border.Background" Value="#115EA3" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="heroBorder" Property="Border.Background" Value="#0C3B5E" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="heroBorder" Property="Border.Background" Value="#CBD5E1" />
+                  <Setter TargetName="heroBorder" Property="UIElement.Effect" Value="{x:Null}" />
+                  <Setter Property="Foreground" Value="#94A3B8" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Background="{StaticResource Fluent2CanvasBg}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="12,9">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+          <Border Width="3.5" Height="16" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,7,0" VerticalAlignment="Center" />
+          <TextBlock Text="HNA Văn bản" FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="13.5" Foreground="#0F172A" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Cursor="Hand" Height="25" Padding="7,0" Margin="0,0,5,0" VerticalAlignment="Center" ToolTip="Xem hướng dẫn nhanh" Command="{Binding OpenQuickGuideCommand}">
+            <FrameworkElement.Style>
+              <Style TargetType="{x:Type Button}">
+                <Setter Property="Background" Value="#FBECEF" />
+                <Setter Property="BorderBrush" Value="#EFC3CE" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                      <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Control.Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="UIElement.IsMouseOver" Value="True">
+                          <Setter Property="Background" Value="#F7DDE3" />
+                          <Setter Property="BorderBrush" Value="#AE1C3F" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </FrameworkElement.Style>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconQuestion}" Width="10" Height="10" Fill="#AE1C3F" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+              <TextBlock Text="Hướng dẫn" FontSize="9" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Cursor="Hand" Height="25" Padding="8,0" MaxWidth="150" VerticalAlignment="Center" ToolTip="Xem thông tin chi tiết về phần mềm" Command="{Binding OpenLicenseCommand}">
+            <FrameworkElement.Style>
+              <Style TargetType="{x:Type Button}">
+                <Setter Property="Background" Value="#F8FAFC" />
+                <Setter Property="BorderBrush" Value="#E2E8F0" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                      <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Control.Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="UIElement.IsMouseOver" Value="True">
+                          <Setter Property="Background" Value="#FBECEF" />
+                          <Setter Property="BorderBrush" Value="#AE1C3F" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </FrameworkElement.Style>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,5,0" VerticalAlignment="Center" />
+              <TextBlock FontSize="9" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding LicenseStatusBadge}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" Margin="12,6,12,6" CornerRadius="8" Padding="2.5" SnapsToDevicePixels="True" UseLayoutRounding="True">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Button Grid.Column="0" Height="30" Cursor="Hand" ToolTip="Cài đặt quy chuẩn, tùy chọn định dạng lề, font, bảng biểu và thực hiện chuẩn hóa" Command="{Binding SwitchToFormatTabCommand}" FocusVisualStyle="{x:Null}">
+          <FrameworkElement.Style>
+            <Style TargetType="{x:Type Button}">
+              <Setter Property="Background" Value="#00FFFFFF" />
+              <Setter Property="BorderThickness" Value="0" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type Button}">
+                    <Border Name="TabBg" Background="{TemplateBinding Control.Background}" CornerRadius="6" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <DataTrigger Value="True" Binding="{Binding IsFormatTab}">
+                        <Setter TargetName="TabBg" Property="Border.Background" Value="#AE1C3F" />
+                      </DataTrigger>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Value="False" Binding="{Binding IsFormatTab}" />
+                          <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="TabBg" Property="Border.Background" Value="#E2E8F0" />
+                      </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </FrameworkElement.Style>
+          <TextBlock Text="Chuẩn Hóa &amp; Mẫu" FontFamily="Segoe UI, Aptos, Arial" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.ClearTypeHint="Enabled" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+            <FrameworkElement.Style>
+              <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="#475569" />
+                <Style.Triggers>
+                  <DataTrigger Value="True" Binding="{Binding IsFormatTab}">
+                    <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                  </DataTrigger>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Value="False" Binding="{Binding IsFormatTab}" />
+                      <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Foreground" Value="#0F172A" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </FrameworkElement.Style>
+          </TextBlock>
+        </Button>
+        <Button Grid.Column="1" Height="30" Cursor="Hand" ToolTip="Chuyển sang giao diện kiểm tra lỗi chính tả bằng AI kết hợp từ điển" Command="{Binding SwitchToSpellCheckTabCommand}" FocusVisualStyle="{x:Null}">
+          <FrameworkElement.Style>
+            <Style TargetType="{x:Type Button}">
+              <Setter Property="Background" Value="#00FFFFFF" />
+              <Setter Property="BorderThickness" Value="0" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type Button}">
+                    <Border Name="TabBg1" Background="{TemplateBinding Control.Background}" CornerRadius="6" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <DataTrigger Value="True" Binding="{Binding IsSpellCheckTab}">
+                        <Setter TargetName="TabBg1" Property="Border.Background" Value="#AE1C3F" />
+                      </DataTrigger>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Value="False" Binding="{Binding IsSpellCheckTab}" />
+                          <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="TabBg1" Property="Border.Background" Value="#E2E8F0" />
+                      </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </FrameworkElement.Style>
+          <TextBlock Text="Chính Tả AI" FontFamily="Segoe UI, Aptos, Arial" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.ClearTypeHint="Enabled" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+            <FrameworkElement.Style>
+              <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="#475569" />
+                <Style.Triggers>
+                  <DataTrigger Value="True" Binding="{Binding IsSpellCheckTab}">
+                    <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                  </DataTrigger>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Value="False" Binding="{Binding IsSpellCheckTab}" />
+                      <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Foreground" Value="#0F172A" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </FrameworkElement.Style>
+          </TextBlock>
+        </Button>
+      </Grid>
+    </Border>
+    <Grid Row="2" Visibility="{Binding IsFormatTab, Converter={StaticResource BoolToVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,2,12,8">
+        <StackPanel>
+          <Border Background="#FBECEF" BorderBrush="#AE1C3F" BorderThickness="1.5" CornerRadius="8" Padding="11,9" Margin="0,0,0,9" Visibility="{Binding IsFirstRunBannerVisible, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+              <Grid Margin="0,0,0,6">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconInfo}" Width="13" Height="13" Fill="#AE1C3F" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="HƯỚNG DẪN LẦN ĐẦU SỬ DỤNG" FontFamily="Segoe UI, Aptos, Arial" FontSize="11" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" ToolTip="Đóng thông báo hướng dẫn này" Command="{Binding DismissFirstRunBannerCommand}">
+                  <Path Data="{StaticResource IconClose}" Width="8" Height="8" Fill="#64748B" Stretch="Uniform" />
+                </Button>
+              </Grid>
+              <TextBlock Text="Chào mừng bạn đến với Bảng điều khiển HNA Văn bản. Hãy thiết lập cấu hình thể thức và quản lý mẫu cơ quan để tự động chuẩn hóa chính xác." FontSize="10.5" Foreground="#334155" TextWrapping="Wrap" Margin="0,0,0,8" LineHeight="15" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="6" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Height="26" Cursor="Hand" Background="#FFFFFF" BorderBrush="#EFC3CE" BorderThickness="1" ToolTip="Xem cách cấu hình thể thức và quy chuẩn" Command="{Binding OpenFormatConfigGuideCommand}">
+                  <Control.Template>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                      <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="5">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Path Data="{StaticResource IconSettings}" Width="9.5" Height="9.5" Fill="#AE1C3F" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+                          <TextBlock Text="Cấu hình thể thức" FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Border>
+                    </ControlTemplate>
+                  </Control.Template>
+                </Button>
+                <Button Grid.Column="2" Height="26" Cursor="Hand" Background="#FFFFFF" BorderBrush="#EFC3CE" BorderThickness="1" ToolTip="Xem cách quản lý mẫu cơ quan và chữ ký" Command="{Binding OpenTemplateManageGuideCommand}">
+                  <Control.Template>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                      <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="5">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Path Data="{StaticResource IconGovBuilding}" Width="9.5" Height="9.5" Fill="#AE1C3F" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+                          <TextBlock Text="Quản lý mẫu cơ quan" FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Border>
+                    </ControlTemplate>
+                  </Control.Template>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Fluent2Card}">
+            <StackPanel>
+              <Grid Margin="0,0,0,9">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="QUY CHUẨN VÀ BỐ CỤC" Style="{StaticResource FluentSectionTitle}" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" ToolTip="Mở giao diện Cài đặt hệ thống: Quản lý quy chuẩn, cỡ chữ, khoảng cách đoạn, mẫu thể thức..." Command="{Binding OpenPersonalizationCommand}">
+                  <TextBlock Text="Cài đặt..." FontSize="10.5" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                </Button>
+              </Grid>
+              <Border Background="#FBECEF" BorderBrush="#AE1C3F" BorderThickness="1.5" CornerRadius="7" Padding="9,8" Margin="0,0,0,9">
+                <StackPanel>
+                  <Grid Margin="0,0,0,5">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="Quy chuẩn này điều khiển toàn bộ lề, phông, số trang và thể thức văn bản">
+                      <Border Width="6" Height="6" CornerRadius="3" Background="#AE1C3F" Margin="0,0,5,0" VerticalAlignment="Center" />
+                      <TextBlock Text="Mục tiêu thể thức" FontFamily="Segoe UI, Aptos, Arial" FontSize="10" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button HorizontalAlignment="Right" VerticalAlignment="Center" Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" ToolTip="Tự động quét và nhận diện lại loại văn bản đang mở (Hành chính / Đảng)" Command="{Binding AutoDetectRulePackCommand}">
+                      <TextBlock Text="⚡ Tự nhận diện" FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                    </Button>
+                  </Grid>
+                  <ComboBox SelectedValuePath="Id" DisplayMemberPath="Title" Height="32" FontSize="12" FontWeight="SemiBold" ToolTip="Chọn bộ quy chuẩn thể thức (bao gồm các cấu hình tùy biến hợp chuẩn của bạn):&#xA;• Nghị định 30/2020/NĐ-CP: Văn bản hành chính nhà nước, đơn vị, doanh nghiệp.&#xA;• Hướng dẫn 05-HD/VPTW: Văn bản Đảng và tổ chức chính trị - xã hội.&#xA;• CAND (TT 26), Quân đội (TT 68), Đoàn (HD 29), Công đoàn (QĐ 933)." ItemsSource="{Binding RulePackOptions}" SelectedValue="{Binding SelectedRulePackId}">
+                    <FrameworkElement.Style>
+                      <Style BasedOn="{StaticResource FluentComboBox}" TargetType="{x:Type ComboBox}">
+                        <Setter Property="Background" Value="#FFFFFF" />
+                        <Setter Property="BorderBrush" Value="#AE1C3F" />
+                        <Setter Property="BorderThickness" Value="1.5" />
+                        <Setter Property="Foreground" Value="#0F172A" />
+                      </Style>
+                    </FrameworkElement.Style>
+                  </ComboBox>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="BỐ CỤC XUẤT BẢN (IN ẤN):" FontSize="9.5" Foreground="#475569" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <ComboBox SelectedValuePath="Type" DisplayMemberPath="Title" Style="{StaticResource FluentComboBox}" Height="30" FontSize="11.5" Margin="0,0,0,8" ToolTip="Chọn bố cục xuất bản:&#xA;• Gửi file (1 mặt - Lề đơn): Giữ lề trái 30mm cố định cho mọi trang.&#xA;• In 2 mặt (Đối xứng): So le lề gáy (Mirror Margins) mặt trước và mặt sau để đóng tập." ItemsSource="{Binding PrintLayoutOptions}" SelectedValue="{Binding SelectedPrintLayout}" />
+              <Grid Margin="0,2,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="TÍCH CHỌN CHỨC NĂNG CHUẨN HÓA:" FontSize="9.5" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" Padding="2,0" ToolTip="Tích chọn tất cả 14 chức năng chuẩn hóa" Command="{Binding SelectAllOptionsCommand}">
+                    <TextBlock Text="Tất cả" FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" />
+                  </Button>
+                  <TextBlock Text=" · " FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+                  <Button Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" Padding="2,0" ToolTip="Chọn bộ chức năng chuẩn hóa thể thức mặc định" Command="{Binding SelectStandardOptionsCommand}">
+                    <TextBlock Text="Mặc định" FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" />
+                  </Button>
+                  <TextBlock Text=" · " FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+                  <Button Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" Padding="2,0" ToolTip="Bỏ tích tất cả để tự chọn từng chức năng riêng lẻ" Command="{Binding UnselectAllOptionsCommand}">
+                    <TextBlock Text="Bỏ chọn" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="5" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="4" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <CheckBox Grid.Row="0" Grid.Column="0" Content="1. Lề &amp; khổ giấy" Style="{StaticResource FluentFilterChip}" ToolTip="Căn lề trang in (trên, dưới, trái, phải) và khổ giấy A4 theo quy chuẩn" IsChecked="{Binding OptPageSetup}" />
+                <CheckBox Grid.Row="0" Grid.Column="2" Content="2. Phông &amp; cỡ chữ" Style="{StaticResource FluentFilterChip}" ToolTip="Chuẩn hóa phông chữ (Times New Roman) và cỡ chữ nội dung, đề mục" IsChecked="{Binding OptFontAndSize}" />
+                <CheckBox Grid.Row="2" Grid.Column="0" Content="3. Giãn dòng &amp; lề đoạn" Style="{StaticResource FluentFilterChip}" ToolTip="Chuẩn hóa giãn dòng (1.15 / Exactly 18pt–20pt / Single), khoảng cách đoạn (6pt) và thụt đầu dòng (1cm)" IsChecked="{Binding OptParagraphSpacing}" />
+                <CheckBox Grid.Row="2" Grid.Column="2" Content="4. Quốc hiệu &amp; Cơ quan" Style="{StaticResource FluentFilterChip}" ToolTip="Chuẩn hóa bảng tiêu đề đầu trang: Quốc hiệu, Tiêu ngữ, Đơn vị ban hành, Số ký hiệu, Ngày tháng" IsChecked="{Binding OptHeaderBlock}" />
+                <CheckBox Grid.Row="4" Grid.Column="0" Content="5. Tên loại &amp; Trích yếu" Style="{StaticResource FluentFilterChip}" ToolTip="Chuẩn hóa dòng Tên loại văn bản, Trích yếu nội dung và đường kẻ / dấu * bên dưới" IsChecked="{Binding OptTitleAndSubject}" />
+                <CheckBox Grid.Row="4" Grid.Column="2" Content="6. Chữ ký &amp; Nơi nhận" Style="{StaticResource FluentFilterChip}" ToolTip="Chuẩn hóa bảng Nơi nhận (cỡ chữ, dấu ; / ,) và Quyền hạn, Chức vụ, Họ tên người ký" IsChecked="{Binding OptSignatureBlock}" />
+                <CheckBox Grid.Row="6" Grid.Column="0" Content="7. Bảng biểu nội dung" Style="{StaticResource FluentFilterChip}" ToolTip="Tối ưu các bảng dữ liệu trong thân bài: căn giữa trang, lặp tiêu đề bảng" IsChecked="{Binding OptTables}" />
+                <CheckBox Grid.Row="6" Grid.Column="2" Content="8. Đánh số trang" Style="{StaticResource FluentFilterChip}" ToolTip="Đánh số trang tự động theo vị trí, căn lề của quy chuẩn" IsChecked="{Binding OptPageNumbers}" />
+                <CheckBox Grid.Row="8" Grid.Column="0" Content="9. Dấu câu &amp; dấu cách" Style="{StaticResource FluentFilterChip}" ToolTip="Xóa khoảng trắng thừa, chuẩn hóa dấu cách trước/sau dấu câu (.,;:())" IsChecked="{Binding OptPunctuationAndSpaces}" />
+                <CheckBox Grid.Row="8" Grid.Column="2" Content="10. Nghiêng trong ngoặc" Style="{StaticResource FluentFilterChip}" ToolTip="Tự động in nghiêng văn bản nằm trong dấu ngoặc đơn (...) và ngoặc kép (&quot;...&quot;)" IsChecked="{Binding OptItalicQuotes}" />
+                <CheckBox Grid.Row="10" Grid.Column="0" Content="11. Chống rớt chữ lẻ" Style="{StaticResource FluentFilterChip}" ToolTip="Tự động gom 1-2 chữ bị rớt đơn độc ở dòng cuối đoạn văn" IsChecked="{Binding OptAntiRunt}" />
+                <CheckBox Grid.Row="10" Grid.Column="2" Content="12. Xóa trang trống" Style="{StaticResource FluentFilterChip}" ToolTip="Thu gọn các dòng trống và xóa trang trắng thừa ở cuối văn bản" IsChecked="{Binding OptRemoveBlankPages}" />
+                <CheckBox Grid.Row="12" Grid.Column="0" Content="13. Công thức Toán/AI" Style="{StaticResource FluentFilterChip}" ToolTip="Chuyển đổi công thức LaTeX ($...$, \frac, \sqrt...) sang Equation chuẩn của Word" IsChecked="{Binding OptFormulas}" />
+                <CheckBox Grid.Row="12" Grid.Column="2" Content="14. Làm sạch Markdown AI" Style="{StaticResource FluentFilterChip}" ToolTip="Xóa ký hiệu Markdown (**, ##, bullet lạ) từ ChatGPT/Gemini/Copilot" IsChecked="{Binding OptCleanAIText}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Fluent2Card}">
+            <StackPanel>
+              <Grid Margin="0,0,0,9">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="CHÈN THỂ THỨC" Style="{StaticResource FluentSectionTitle}" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right" Background="#00FFFFFF" BorderThickness="0" Cursor="Hand" ToolTip="Mở trình quản lý và cấu hình thông tin cơ quan, tên loại, người ký và các mẫu thể thức" Command="{Binding OpenPersonalizationCommand}">
+                  <TextBlock Text="Quản lý mẫu..." FontSize="10.5" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                </Button>
+              </Grid>
+              <TextBlock Text="Cơ quan ban hành:" FontSize="10" Foreground="#334155" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Grid.Column="0" Style="{StaticResource FluentJoinedComboBox}" Height="30" FontSize="11" DisplayMemberPath="Alias" ToolTip="Chọn mẫu cơ quan ban hành đã lưu trong Quản lý mẫu thể thức" ItemsSource="{Binding SavedAgencies}" SelectedItem="{Binding SelectedAgency}" />
+                <Button Grid.Column="1" Style="{StaticResource FluentAttachedButton}" Height="30" Margin="-1,0,0,0" Content="Chèn" ToolTip="Chèn khối Quốc hiệu, Tiêu ngữ và Tên cơ quan ban hành này vào đầu tài liệu" Command="{Binding InsertHeaderCommand}" />
+              </Grid>
+              <TextBlock Text="Ký hiệu mật &amp; khẩn cấp:" FontSize="10" Foreground="#334155" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Grid.Column="0" Style="{StaticResource FluentJoinedComboBox}" Height="30" FontSize="11" DisplayMemberPath="Alias" ToolTip="Chọn mức độ chỉ dẫn Mật (Tối mật, Tuyệt mật...) hoặc Khẩn (Hỏa tốc, Thượng khẩn...)" ItemsSource="{Binding SavedSpecialMarks}" SelectedItem="{Binding SelectedSpecialMark}" />
+                <Button Grid.Column="1" Style="{StaticResource FluentAttachedButton}" Height="30" Margin="-1,0,0,0" Content="Chèn" ToolTip="Chèn khung ký hiệu Mật / Khẩn cấp vào vị trí con trỏ trong tài liệu" Command="{Binding InsertSpecialMarkCommand}" />
+              </Grid>
+              <TextBlock Text="Tên loại văn bản &amp; Trích yếu:" FontSize="10" Foreground="#334155" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Grid.Column="0" Style="{StaticResource FluentJoinedComboBox}" Height="30" FontSize="11" DisplayMemberPath="Alias" ToolTip="Chọn mẫu tên loại văn bản và trích yếu nội dung đã lưu" ItemsSource="{Binding SavedDocTitles}" SelectedItem="{Binding SelectedDocTitle}" />
+                <Button Grid.Column="1" Style="{StaticResource FluentAttachedButton}" Height="30" Margin="-1,0,0,0" Content="Chèn" ToolTip="Chèn khối Tên loại văn bản &amp; Trích yếu đã chọn vào vị trí con trỏ trong Word" Command="{Binding InsertDocTitleCommand}" />
+              </Grid>
+              <TextBlock Text="Chữ ký &amp; Nơi nhận:" FontSize="10" Foreground="#334155" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <Grid Margin="0,0,0,2">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Grid.Column="0" Style="{StaticResource FluentJoinedComboBox}" Height="30" FontSize="11" DisplayMemberPath="Alias" ToolTip="Chọn mẫu chức vụ, người ký và nơi nhận đã lưu trong Quản lý mẫu thể thức" ItemsSource="{Binding SavedSigners}" SelectedItem="{Binding SelectedSigner}" />
+                <Button Grid.Column="1" Style="{StaticResource FluentAttachedButton}" Height="30" Margin="-1,0,0,0" Content="Chèn" ToolTip="Chèn khối Chức vụ, Họ tên người ký và Nơi nhận chuẩn thể thức vào cuối tài liệu" Command="{Binding InsertSignerCommand}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="0,1,0,0" Padding="12,10,12,8">
+        <UIElement.Effect>
+          <DropShadowEffect Color="#0F172A" Direction="90" BlurRadius="8" ShadowDepth="2" Opacity="0.05" />
+        </UIElement.Effect>
+        <StackPanel>
+          <Grid Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Text="CHUẨN HOÁ VĂN BẢN" Style="{StaticResource FluentSectionTitle}" />
+            </StackPanel>
+          </Grid>
+          <Border Background="#F0FDF4" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,0,8" Visibility="{Binding IsProcessing, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+              <Grid Margin="0,0,0,4">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <TextBlock Text="ĐANG CHUẨN HÓA VĂN BẢN..." FontWeight="Bold" FontSize="10" Foreground="#15803D" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock HorizontalAlignment="Right" FontWeight="Bold" FontSize="11" Foreground="#15803D" VerticalAlignment="Center" Text="{Binding ProgressValue, StringFormat={}{0}%}" />
+              </Grid>
+              <Border Height="6" Background="#DCFCE7" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="3" ClipToBounds="True" Margin="0,0,0,3">
+                <ProgressBar Height="6" Maximum="100" Foreground="#AE1C3F" Background="#00FFFFFF" BorderThickness="0" Value="{Binding ProgressValue}" />
+              </Border>
+              <TextBlock FontSize="9.5" Foreground="#166534" TextTrimming="CharacterEllipsis" FontStyle="Italic" Text="{Binding StatusMessage}" />
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Fluent2PrimaryHeroButton}" Height="38" Margin="0,0,0,6" ToolTip="Chuẩn hóa toàn bộ văn bản từ đầu đến cuối theo các mục cài đặt đã chọn" IsEnabled="{Binding CanExecuteActions}" Command="{Binding StandardizeAllCommand}">
+            <TextBlock Text="Chuẩn hoá toàn văn bản" FontFamily="Segoe UI, Aptos, Arial" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="6" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="6" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Style="{StaticResource FluentSecondaryButton}" Height="30" Padding="2,0" ToolTip="Chỉ chuẩn hóa các đoạn văn bản đang được bôi đen chọn trong Word" IsEnabled="{Binding CanExecuteActions}" Command="{Binding StandardizeSelectionCommand}">
+              <TextBlock Text="Vùng chọn" FontSize="10.5" FontWeight="SemiBold" Foreground="#334155" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+            <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="30" Padding="2,0" ToolTip="Kiểm tra chi tiết thể thức văn bản theo quy chuẩn đang chọn, phân tích từng lỗi và hướng dẫn khắc phục" IsEnabled="{Binding CanExecuteActions}" Command="{Binding CheckFormatCommand}">
+              <TextBlock Text="Soát thể thức" FontSize="10.5" FontWeight="SemiBold" Foreground="#AE1C3F" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+            <Button Grid.Column="4" Style="{StaticResource FluentSecondaryButton}" Height="30" Padding="2,0" ToolTip="Chuẩn hóa văn bản do AI tạo: đổi phông Times New Roman (giữ nguyên cỡ chữ), căn đều 2 bên, dọn dòng trống thừa..." IsEnabled="{Binding CanExecuteActions}" Command="{Binding StandardizeAITextCommand}">
+              <TextBlock Text="Văn bản AI" FontSize="10.5" FontWeight="SemiBold" Foreground="#334155" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+          </Grid>
+          <Grid Margin="0,2,0,0">
+            <TextBlock FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" />
+            <TextBlock Text="Ctrl + Z: Hoàn tác" FontSize="9" FontWeight="Medium" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Nhấn phím tắt Ctrl + Z trong Word để hoàn tác lại trạng thái trước khi chuẩn hóa" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <Grid Row="2" Visibility="{Binding IsSpellCheckTab, Converter={StaticResource BoolToVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="12,8">
+        <StackPanel>
+          <Grid Margin="0,0,0,7">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Width="3.5" Height="14" CornerRadius="1.75" Background="#AE1C3F" Margin="0,0,7,0" VerticalAlignment="Center" />
+              <TextBlock Text="KIỂM TRA CHÍNH TẢ AI" Style="{StaticResource FluentSectionTitle}" />
+            </StackPanel>
+            <Border HorizontalAlignment="Right" Background="#F0FDF4" BorderBrush="#DCFCE7" BorderThickness="1" CornerRadius="9" Padding="6,2" VerticalAlignment="Center" ToolTip="Chạy hoàn toàn trên máy, không gửi dữ liệu ra ngoài">
+              <TextBlock Text="● Offline 100%" FontSize="8.5" FontWeight="Bold" Foreground="#15803D" />
+            </Border>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="6" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="6" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Style="{StaticResource FluentSecondaryButton}" Height="26" Padding="2,0" ToolTip="Xóa toàn bộ các vệt màu xanh đánh dấu lỗi chính tả trên tài liệu Word" Command="{Binding ChinhtaClearHighlightsCommand}">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Path Data="{StaticResource IconCheckCircle}" Fill="#AE1C3F" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+                <TextBlock Text="Xóa dấu xanh" FontSize="10" FontWeight="SemiBold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Style="{StaticResource FluentSecondaryButton}" Height="26" Padding="2,0" ToolTip="Thêm từ mới vào từ điển người dùng (tudung.txt) để không báo sai" Command="{Binding ChinhtaAddWordCommand}">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Path Data="{StaticResource IconPlus}" Fill="#475569" Width="8" Height="8" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+                <TextBlock Text="Từ đúng" FontSize="10" FontWeight="Medium" Foreground="#475569" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="4" Style="{StaticResource FluentSecondaryButton}" Height="26" Padding="2,0" ToolTip="Mở trình quản lý từ điển chính tả" Command="{Binding ChinhtaOpenDictionaryCommand}">
+              <TextBlock Text="Từ điển..." FontSize="10" FontWeight="Medium" Foreground="#475569" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Button>
+          </Grid>
+          <Border Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,7,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button Grid.Column="0" Height="25" Cursor="Hand" ToolTip="Cân bằng: chỉ báo những chỗ chắc chắn sai, ít báo nhầm." Command="{Binding SetChinhtaHybridModeCommand}" FocusVisualStyle="{x:Null}">
+                <FrameworkElement.Style>
+                  <Style TargetType="{x:Type Button}">
+                    <Setter Property="Background" Value="#00FFFFFF" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Button}">
+                          <Border Name="ModeHybridBg" Background="{TemplateBinding Control.Background}" CornerRadius="5" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <DataTrigger Value="True" Binding="{Binding IsChinhtaHybridMode}">
+                              <Setter TargetName="ModeHybridBg" Property="Border.Background" Value="#AE1C3F" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                              <MultiDataTrigger.Conditions>
+                                <Condition Value="False" Binding="{Binding IsChinhtaHybridMode}" />
+                                <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" />
+                              </MultiDataTrigger.Conditions>
+                              <Setter TargetName="ModeHybridBg" Property="Border.Background" Value="#E2E8F0" />
+                            </MultiDataTrigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </FrameworkElement.Style>
+                <TextBlock Text="Cân bằng" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <FrameworkElement.Style>
+                    <Style TargetType="{x:Type TextBlock}">
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                      <Setter Property="Foreground" Value="#475569" />
+                      <Style.Triggers>
+                        <DataTrigger Value="True" Binding="{Binding IsChinhtaHybridMode}">
+                          <Setter Property="FontWeight" Value="Bold" />
+                          <Setter Property="Foreground" Value="#FFFFFF" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </FrameworkElement.Style>
+                </TextBlock>
+              </Button>
+              <Button Grid.Column="1" Height="25" Cursor="Hand" ToolTip="Toàn diện: báo cả những chỗ nghi ngờ (từ lạ, từ có thể sai ngữ cảnh) để bạn tự xem lại." Command="{Binding SetChinhtaUltraModeCommand}" FocusVisualStyle="{x:Null}">
+                <FrameworkElement.Style>
+                  <Style TargetType="{x:Type Button}">
+                    <Setter Property="Background" Value="#00FFFFFF" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Button}">
+                          <Border Name="ModeUltraBg" Background="{TemplateBinding Control.Background}" CornerRadius="5" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <DataTrigger Value="True" Binding="{Binding IsChinhtaUltraMode}">
+                              <Setter TargetName="ModeUltraBg" Property="Border.Background" Value="#AE1C3F" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                              <MultiDataTrigger.Conditions>
+                                <Condition Value="False" Binding="{Binding IsChinhtaUltraMode}" />
+                                <Condition Value="True" Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" />
+                              </MultiDataTrigger.Conditions>
+                              <Setter TargetName="ModeUltraBg" Property="Border.Background" Value="#FBECEF" />
+                            </MultiDataTrigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </FrameworkElement.Style>
+                <TextBlock Text="Toàn diện" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <FrameworkElement.Style>
+                    <Style TargetType="{x:Type TextBlock}">
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                      <Setter Property="Foreground" Value="#AE1C3F" />
+                      <Style.Triggers>
+                        <DataTrigger Value="True" Binding="{Binding IsChinhtaUltraMode}">
+                          <Setter Property="FontWeight" Value="Bold" />
+                          <Setter Property="Foreground" Value="#FFFFFF" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </FrameworkElement.Style>
+                </TextBlock>
+              </Button>
+            </Grid>
+          </Border>
+          <TextBlock FontSize="9.2" Margin="2,4,2,0" TextTrimming="CharacterEllipsis" Text="{Binding ChinhtaModeHintText}" ToolTip="{Binding ChinhtaModeHintText}">
+            <FrameworkElement.Style>
+              <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="Foreground" Value="#64748B" />
+                <Style.Triggers>
+                  <DataTrigger Value="True" Binding="{Binding IsChinhtaUltraMode}">
+                    <Setter Property="Foreground" Value="#AE1C3F" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </FrameworkElement.Style>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+      <Grid Row="1">
+        <ContentControl HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,0" Visibility="{Binding IsChinhtaScanning, Converter={StaticResource BoolToVis}}">
+          <Control.Template>
+            <ControlTemplate TargetType="{x:Type ContentControl}">
+              <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Grid Width="160" Height="130" HorizontalAlignment="Center" Margin="0,0,0,12">
+                    <Ellipse Name="PulseWave1" Width="76" Height="76" Stroke="#AE1C3F" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                      <UIElement.RenderTransform>
+                        <ScaleTransform x:Name="PulseScale1" ScaleX="0.8" ScaleY="0.8" />
+                      </UIElement.RenderTransform>
+                    </Ellipse>
+                    <Ellipse Name="PulseWave2" Width="76" Height="76" Stroke="#38BDF8" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                      <UIElement.RenderTransform>
+                        <ScaleTransform x:Name="PulseScale2" ScaleX="0.8" ScaleY="0.8" />
+                      </UIElement.RenderTransform>
+                    </Ellipse>
+                    <Ellipse Name="OrbitHalo" Width="92" Height="92" Stroke="#0284C7" StrokeThickness="1.5" StrokeDashArray="3 5" Opacity="0.6" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                      <UIElement.RenderTransform>
+                        <RotateTransform x:Name="OrbitRotate" Angle="0" />
+                      </UIElement.RenderTransform>
+                    </Ellipse>
+                    <Border Width="116" Height="76" CornerRadius="8" Background="#FFFFFF" BorderBrush="#F3CFD8" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Effect="{StaticResource Fluent2Elevation}">
+                      <Grid ClipToBounds="True">
+                        <StackPanel VerticalAlignment="Center" Margin="14,0">
+                          <Border Height="4.5" CornerRadius="2.25" Background="#94A3B8" Width="72" HorizontalAlignment="Left" Margin="0,0,0,6" Opacity="0.65" />
+                          <Border Height="4.5" CornerRadius="2.25" Background="#CBD5E1" Width="86" HorizontalAlignment="Left" Margin="0,0,0,6" Opacity="0.65" />
+                          <Border Height="4.5" CornerRadius="2.25" Background="#94A3B8" Width="58" HorizontalAlignment="Left" Margin="0,0,0,6" Opacity="0.65" />
+                          <Border Height="4.5" CornerRadius="2.25" Background="#CBD5E1" Width="76" HorizontalAlignment="Left" Opacity="0.65" />
+                        </StackPanel>
+                        <Border Name="LaserBeam" Height="14" VerticalAlignment="Top" RenderTransformOrigin="0.5,0.5">
+                          <UIElement.RenderTransform>
+                            <TranslateTransform x:Name="LaserTranslate" Y="4" />
+                          </UIElement.RenderTransform>
+                          <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                              <GradientStop Color="#0038BDF8" Offset="0.0" />
+                              <GradientStop Color="#500F6CBD" Offset="0.5" />
+                              <GradientStop Color="#0038BDF8" Offset="1.0" />
+                            </LinearGradientBrush>
+                          </Border.Background>
+                          <Border Height="2" VerticalAlignment="Center" Background="#AE1C3F">
+                            <UIElement.Effect>
+                              <DropShadowEffect Color="#38BDF8" BlurRadius="6" ShadowDepth="0" Opacity="0.9" />
+                            </UIElement.Effect>
+                          </Border>
+                        </Border>
+                      </Grid>
+                    </Border>
+                    <Border Name="AiCoreBadge" Width="34" Height="34" CornerRadius="17" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,12,0" RenderTransformOrigin="0.5,0.5">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                          <GradientStop Color="#AE1C3F" Offset="0.0" />
+                          <GradientStop Color="#0284C7" Offset="0.5" />
+                          <GradientStop Color="#38BDF8" Offset="1.0" />
+                        </LinearGradientBrush>
+                      </Border.Background>
+                      <UIElement.Effect>
+                        <DropShadowEffect Color="#AE1C3F" BlurRadius="10" ShadowDepth="1" Opacity="0.45" />
+                      </UIElement.Effect>
+                      <UIElement.RenderTransform>
+                        <ScaleTransform x:Name="AiCoreScale" ScaleX="1" ScaleY="1" />
+                      </UIElement.RenderTransform>
+                      <Path Data="{StaticResource IconSparkle}" Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                  </Grid>
+                  <TextBlock FontFamily="Segoe UI, Aptos, Arial" FontWeight="Bold" FontSize="12" Foreground="#0F172A" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,4" Text="{Binding ChinhtaScanningHeaderText}" />
+                  <TextBlock FontSize="10.5" FontWeight="Normal" Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="270" TextWrapping="Wrap" Margin="0,0,0,10" Text="{Binding ChinhtaStatusMessage}" />
+                  <ProgressBar Height="4" Width="210" Style="{StaticResource FluentProgressBar}" Margin="0,0,0,5" Value="{Binding ChinhtaProgressValue}" />
+                  <TextBlock FontSize="9.5" FontWeight="SemiBold" Foreground="#AE1C3F" HorizontalAlignment="Center" Margin="0,0,0,12" Text="{Binding ChinhtaProgressValue, StringFormat=Tiến độ: {0}%}" />
+                </StackPanel>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <DataTrigger Value="True" Binding="{Binding IsChinhtaScanning}">
+                  <TriggerBase.EnterActions>
+                    <BeginStoryboard Name="ChinhtaScanStoryboard">
+                      <Storyboard RepeatBehavior="Forever">
+                        <DoubleAnimation Storyboard.TargetName="LaserTranslate" Storyboard.TargetProperty="Y" From="4" To="58" Duration="0:0:1.3" AutoReverse="True">
+                          <DoubleAnimation.EasingFunction>
+                            <SineEase EasingMode="EaseInOut" />
+                          </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="OrbitRotate" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:3.5" />
+                        <DoubleAnimation Storyboard.TargetName="PulseScale1" Storyboard.TargetProperty="ScaleX" From="0.8" To="1.65" Duration="0:0:2.0" />
+                        <DoubleAnimation Storyboard.TargetName="PulseScale1" Storyboard.TargetProperty="ScaleY" From="0.8" To="1.65" Duration="0:0:2.0" />
+                        <DoubleAnimation Storyboard.TargetName="PulseWave1" Storyboard.TargetProperty="Opacity" From="0.65" To="0.0" Duration="0:0:2.0" />
+                        <DoubleAnimation Storyboard.TargetName="PulseScale2" Storyboard.TargetProperty="ScaleX" From="0.8" To="1.65" Duration="0:0:2.0" BeginTime="0:0:1.0" />
+                        <DoubleAnimation Storyboard.TargetName="PulseScale2" Storyboard.TargetProperty="ScaleY" From="0.8" To="1.65" Duration="0:0:2.0" BeginTime="0:0:1.0" />
+                        <DoubleAnimation Storyboard.TargetName="PulseWave2" Storyboard.TargetProperty="Opacity" From="0.65" To="0.0" Duration="0:0:2.0" BeginTime="0:0:1.0" />
+                        <DoubleAnimation Storyboard.TargetName="AiCoreScale" Storyboard.TargetProperty="ScaleX" From="1.0" To="1.12" Duration="0:0:0.9" AutoReverse="True">
+                          <DoubleAnimation.EasingFunction>
+                            <SineEase EasingMode="EaseInOut" />
+                          </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="AiCoreScale" Storyboard.TargetProperty="ScaleY" From="1.0" To="1.12" Duration="0:0:0.9" AutoReverse="True">
+                          <DoubleAnimation.EasingFunction>
+                            <SineEase EasingMode="EaseInOut" />
+                          </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                      </Storyboard>
+                    </BeginStoryboard>
+                  </TriggerBase.EnterActions>
+                  <TriggerBase.ExitActions>
+                    <StopStoryboard BeginStoryboardName="ChinhtaScanStoryboard" />
+                  </TriggerBase.ExitActions>
+                </DataTrigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Control.Template>
+        </ContentControl>
+        <Border Background="#00FFFFFF" BorderThickness="0" Padding="16,24" Margin="14,0" VerticalAlignment="Center" Visibility="{Binding IsChinhtaEmptyState, Converter={StaticResource BoolToVis}}">
+          <StackPanel HorizontalAlignment="Center">
+            <Border Width="48" Height="48" CornerRadius="24" BorderThickness="1.5" HorizontalAlignment="Center" Margin="0,0,0,12" Background="{Binding ChinhtaModelBadgeBackground}" BorderBrush="{Binding ChinhtaModelBadgeBorder}">
+              <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconSparkle}" Width="20" Height="20" Stretch="Uniform" Fill="{Binding ChinhtaModelIconFill}" Visibility="{Binding IsChinhtaModelNormalOrLoading, Converter={StaticResource BoolToVis}}" />
+                <Path Data="{StaticResource IconWarning}" Fill="#DC2626" Width="20" Height="20" Stretch="Uniform" Visibility="{Binding IsChinhtaModelError, Converter={StaticResource BoolToVis}}" />
+              </Grid>
+            </Border>
+            <TextBlock FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" Text="{Binding ChinhtaModelStatusTitle}" Foreground="{Binding ChinhtaModelStatusForeground}" />
+            <TextBlock FontSize="10.5" Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="280" Margin="0,6,0,0" Text="{Binding ChinhtaModelStatusSubtitle}" Visibility="{Binding HasChinhtaModelSubtitle, Converter={StaticResource BoolToVis}}" />
+            <ProgressBar Height="3.5" Width="140" Style="{StaticResource FluentProgressBar}" Margin="0,10,0,0" HorizontalAlignment="Center" IsIndeterminate="{Binding IsChinhtaModelLoading}" Visibility="{Binding IsChinhtaModelLoading, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </Border>
+        <Border Background="#00FFFFFF" BorderThickness="0" Padding="16,22" Margin="14,0" VerticalAlignment="Center" Visibility="{Binding IsChinhtaSuccessState, Converter={StaticResource BoolToVis}}">
+          <StackPanel HorizontalAlignment="Center">
+            <Border Width="48" Height="48" CornerRadius="24" Background="#F0FDF4" BorderBrush="#86EFAC" BorderThickness="1.5" HorizontalAlignment="Center" Margin="0,0,0,12">
+              <Path Data="{StaticResource IconCheckCircle}" Fill="#15803D" Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="Văn Bản Chuẩn Xác!" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="13.5" Foreground="#15803D" HorizontalAlignment="Center" Margin="0,0,0,6" />
+            <TextBlock Text="Mô hình AI có thể mắc sai sót, người dùng nên rà soát lần cuối trước khi ban hành!" FontSize="10.5" Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="280" />
+          </StackPanel>
+        </Border>
+        <Grid Margin="12,4,12,6" Visibility="{Binding HasChinhtaMistakes, Converter={StaticResource BoolToVis}}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Grid Row="0" Margin="2,2,2,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource FluentSectionTitle}" Text="{Binding ChinhtaMistakesHeader}" />
+            </StackPanel>
+            <Button Grid.Column="1" Height="26" Padding="10,0" VerticalAlignment="Center" ToolTip="Áp dụng toàn bộ các từ gợi ý sửa vào văn bản Word" Command="{Binding ChinhtaApplyAllMistakesCommand}">
+              <FrameworkElement.Style>
+                <Style TargetType="{x:Type Button}">
+                  <Setter Property="Background" Value="#10B981" />
+                  <Setter Property="Foreground" Value="#FFFFFF" />
+                  <Setter Property="FrameworkElement.Cursor" Value="Hand" />
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="{x:Type Button}">
+                        <Border Background="{TemplateBinding Control.Background}" CornerRadius="6" Padding="{TemplateBinding Control.Padding}">
+                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="UIElement.IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="#059669" />
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </FrameworkElement.Style>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconCheckCircle}" Fill="#FFFFFF" Width="9.5" Height="9.5" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center" />
+                <TextBlock Text="Áp dụng tất cả" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding ChinhtaMistakes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="7,5" Margin="0,0,0,5" Effect="{StaticResource Fluent2Elevation}" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                    <Grid VerticalAlignment="Center">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Button Grid.Column="0" Cursor="Hand" Command="{Binding NavigateCommand}" ToolTip="{Binding FullTooltip}">
+                        <FrameworkElement.Style>
+                          <Style TargetType="{x:Type Button}">
+                            <Setter Property="Background" Value="#FEF2F2" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="BorderBrush" Value="#FCA5A5" />
+                            <Setter Property="Padding" Value="6,2" />
+                            <Setter Property="Template">
+                              <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type Button}">
+                                  <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Control.Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  </Border>
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="UIElement.IsMouseOver" Value="True">
+                                      <Setter Property="Background" Value="#FEE2E2" />
+                                      <Setter Property="BorderBrush" Value="#EF4444" />
+                                    </Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Setter.Value>
+                            </Setter>
+                          </Style>
+                        </FrameworkElement.Style>
+                        <TextBlock FontFamily="{DynamicResource FontFluentDefault}" FontWeight="Bold" FontSize="13" Foreground="#B91C1C" MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Wrong}" />
+                      </Button>
+                      <TextBlock Grid.Column="1" Text="➔" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="3.5,0" VerticalAlignment="Center" />
+                      <Button Grid.Column="2" Cursor="Hand" ToolTip="Bấm để sửa từ sai thành từ này trên Word" Command="{Binding ApplyCommand}">
+                        <FrameworkElement.Style>
+                          <Style TargetType="{x:Type Button}">
+                            <Setter Property="Background" Value="#DCFCE7" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="BorderBrush" Value="#86EFAC" />
+                            <Setter Property="Padding" Value="6,2" />
+                            <Setter Property="Template">
+                              <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type Button}">
+                                  <Border Background="{TemplateBinding Control.Background}" BorderBrush="{TemplateBinding Control.BorderBrush}" BorderThickness="{TemplateBinding Control.BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Control.Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  </Border>
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="UIElement.IsMouseOver" Value="True">
+                                      <Setter Property="Background" Value="#BBF7D0" />
+                                      <Setter Property="BorderBrush" Value="#22C55E" />
+                                    </Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Setter.Value>
+                            </Setter>
+                          </Style>
+                        </FrameworkElement.Style>
+                        <TextBlock FontFamily="{DynamicResource FontFluentDefault}" FontWeight="Bold" FontSize="13" Foreground="#15803D" MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Right}" />
+                      </Button>
+                      <Border Grid.Column="3" Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="3" Padding="3,1" BorderThickness="1" BorderBrush="#E2E8F0" Cursor="Help" Background="{Binding BadgeBackground}" ToolTip="{Binding FullTooltip}">
+                        <TextBlock FontSize="8" FontWeight="Bold" VerticalAlignment="Center" Text="{Binding CategoryBadge}" Foreground="{Binding BadgeForeground}" />
+                      </Border>
+                      <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0">
+                        <Button Style="{StaticResource FluentActionButton}" Padding="2,1" Height="20" ToolTip="Thêm từ này vào từ điển đúng (không báo lỗi lại)" Command="{Binding AcceptCommand}">
+                          <TextBlock Text="+ Đúng" FontSize="9" FontWeight="Bold" Foreground="#AE1C3F" VerticalAlignment="Center" />
+                        </Button>
+                        <TextBlock Text="•" FontSize="8.5" Foreground="#CBD5E1" Margin="1.5,0" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource FluentActionButton}" Padding="2,1" Height="20" ToolTip="Bỏ qua từ này, không sửa" Command="{Binding IgnoreCommand}">
+                          <TextBlock Text="Bỏ qua" FontSize="9" FontWeight="Medium" Foreground="#64748B" VerticalAlignment="Center" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+      <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="12,8" Effect="{StaticResource Fluent2DockShadow}">
+        <StackPanel>
+          <Grid Margin="0,0,0,6">
+            <Button Height="38" ToolTip="Quét tài liệu Word theo chế độ đã chọn (Cân bằng hoặc Toàn diện)" Command="{Binding ChinhtaScanCommand}">
+              <FrameworkElement.Style>
+                <Style BasedOn="{StaticResource Fluent2PrimaryHeroButton}" TargetType="{x:Type Button}">
+                  <Style.Triggers>
+                    <DataTrigger Value="True" Binding="{Binding IsChinhtaUltraMode}">
+                      <Setter Property="Background" Value="#AE1C3F" />
+                    </DataTrigger>
+                    <DataTrigger Value="True" Binding="{Binding IsChinhtaScanning}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </FrameworkElement.Style>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Path Data="{StaticResource IconSearch}" Fill="#FFFFFF" Width="13" Height="13" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Text="{Binding ChinhtaScanButtonText}" />
+              </StackPanel>
+            </Button>
+            <Button Height="38" ToolTip="Dừng ngay phiên quét Chính tả AI đang chạy" Command="{Binding ChinhtaCancelCommand}" Visibility="{Binding IsChinhtaScanning, Converter={StaticResource BoolToVis}}">
+              <FrameworkElement.Style>
+                <Style BasedOn="{StaticResource Fluent2PrimaryHeroButton}" TargetType="{x:Type Button}">
+                  <Setter Property="Background" Value="#DC2626" />
+                </Style>
+              </FrameworkElement.Style>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Path Data="{StaticResource IconClose}" Fill="#FFFFFF" Width="11" Height="11" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="DỪNG QUÉT CHÍNH TẢ" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <Grid Margin="0,2,0,0">
+            <TextBlock FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="{Binding ChinhtaStatusMessage}" ToolTip="{Binding ChinhtaStatusMessage}" />
+            <TextBlock Text="AI Offline • Bảo mật" FontSize="9" FontWeight="Medium" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

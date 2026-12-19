@@ -1,0 +1,256 @@
+<Window x:Class="HnaVB.UI.Common.PageMarginDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Chuẩn hoá VB - THIẾT LẬP CĂN LỀ &amp; KHỔ GIẤY" Width="640" Height="540" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ResizeMode="NoResize" FontFamily="{DynamicResource FontFluentDefault}" xmlns:common="clr-namespace:HnaVB.UI.Common;assembly=HnaVB.UI">
+  <FrameworkElement.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentColors.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/FluentControls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/HnaVB.UI;component/Styles/VectorIcons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </ResourceDictionary>
+  </FrameworkElement.Resources>
+  <Grid Margin="12">
+    <Border Background="{DynamicResource BrushGlassWindow}" BorderBrush="{DynamicResource BrushGlassBorder}" BorderThickness="1.2" CornerRadius="16" SnapsToDevicePixels="True">
+      <UIElement.Effect>
+        <DropShadowEffect BlurRadius="24" Direction="270" ShadowDepth="5" Opacity="0.22" Color="#0F172A" />
+      </UIElement.Effect>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,0,0,1" CornerRadius="16,16,0,0" Padding="16,11" Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource BrushPrimaryGradient}" Margin="0,0,10,0" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconMarginsRuler}" Width="13" Height="13" Fill="#FFFFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="THIẾT LẬP CĂN LỀ &amp; KHỔ GIẤY" FontFamily="{DynamicResource FontFluentDisplay}" FontWeight="Bold" FontSize="13.5" Foreground="{DynamicResource BrushPrimary}" />
+                <TextBlock Text="Chuẩn hoá VB • Quy chuẩn thể thức Quốc gia &amp; Đảng" FontSize="10.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,1,0,0" />
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource FluentCloseButton}" VerticalAlignment="Center" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+        <Grid Row="1" Margin="16,12,16,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.38*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
+            <StackPanel>
+              <Border Style="{StaticResource FluentCard}" Padding="11,9" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="KHỔ GIẤY &amp; HƯỚNG IN" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" Margin="0,0,0,7" />
+                  <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="1.4*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="Khổ giấy:" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource BrushTextSecondary}" />
+                      <ComboBox Height="28" FontSize="11.5" Style="{DynamicResource FluentComboBox}" ItemsSource="{Binding PaperSizes}" SelectedIndex="{Binding SelectedPaperSizeIndex}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Hướng in:" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource BrushTextSecondary}" />
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <RadioButton Content="Đứng" FontSize="11" Margin="0,0,8,0" Style="{StaticResource FluentRadioButton}" IsChecked="{Binding IsPortrait}" />
+                        <RadioButton Content="Ngang" FontSize="11" Style="{StaticResource FluentRadioButton}" IsChecked="{Binding IsLandscape}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                  <Grid Margin="0,2,0,0" Visibility="{Binding IsCustomPaperSize, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="Rộng (mm):" FontSize="10.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,2" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="26" FontSize="11.5" Text="{Binding PaperWidthMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Cao (mm):" FontSize="10.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,2" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="26" FontSize="11.5" Text="{Binding PaperHeightMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource FluentCard}" Padding="11,9" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="4 THÔNG SỐ CĂN LỀ CHÍNH (MM)" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" Margin="0,0,0,7" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="6" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="Lề trên (Top mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách lề trên mép giấy (NĐ 30 quy định: 20 - 25 mm)" Text="{Binding TopMarginMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2">
+                      <TextBlock Text="Lề dưới (Bottom mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách lề dưới mép giấy (NĐ 30 quy định: 20 - 25 mm)" Text="{Binding BottomMarginMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="0">
+                      <TextBlock Text="Lề trái (Left mm - Gáy):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách lề trái đóng ghim/gáy (NĐ 30 quy định: 30 - 35 mm)" Text="{Binding LeftMarginMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="2">
+                      <TextBlock Text="Lề phải (Right mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách lề phải (NĐ 30 quy định: 15 - 20 mm)" Text="{Binding RightMarginMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource FluentCard}" Padding="11,9" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="LỀ GÁY (GUTTER) &amp; KHOẢNG CÁCH MÉP" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" Margin="0,0,0,7" />
+                  <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="1.2*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="Lề gáy (Gutter mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Phần lề chừa thêm để đóng gáy sách/tập tài liệu dày (mặc định 0 mm)" Text="{Binding GutterMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Vị trí lề gáy:" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextPrimary}" />
+                      <ComboBox Height="28" FontSize="11" Style="{DynamicResource FluentComboBox}" ItemsSource="{Binding GutterPositions}" SelectedIndex="{Binding GutterPosition}" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="Đầu trang (Header mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextSecondary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách từ mép trên đến tiêu đề đầu trang / số trang (chuẩn 10 mm)" Text="{Binding HeaderDistanceMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Chân trang (Footer mm):" FontSize="11" Margin="0,0,0,2" Foreground="{DynamicResource BrushTextSecondary}" />
+                      <TextBox Style="{StaticResource FluentTextBox}" Height="28" FontSize="11.5" ToolTip="Khoảng cách từ mép dưới đến tiêu đề chân trang (chuẩn 10 mm)" Text="{Binding FooterDistanceMm, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource FluentCard}" Padding="11,9">
+                <StackPanel>
+                  <TextBlock Text="BỐ CỤC XUẤT BẢN &amp; PHẠM VI ÁP DỤNG" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" Margin="0,0,0,7" />
+                  <CheckBox Content="In 2 mặt đối xứng (Mirror Margins gáy so le)" FontSize="11" Margin="0,0,0,6" Style="{StaticResource FluentCheckBox}" ToolTip="So le lề gáy mặt trước (trái 30mm) và mặt sau (phải 30mm) khi in hai mặt đóng tập" IsChecked="{Binding MirrorMargins}" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Áp dụng cho:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource BrushTextSecondary}" />
+                    <ComboBox Grid.Column="1" Height="28" FontSize="11" Style="{DynamicResource FluentComboBox}" ItemsSource="{Binding ApplyToScopes}" SelectedIndex="{Binding ApplyToScope}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Grid Column="2">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource FluentCard}" Padding="11,9" Margin="0,0,0,8">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                  <Path Data="{StaticResource IconDocument}" Fill="{DynamicResource BrushPrimary}" Width="11" Height="11" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center" />
+                  <TextBlock Text="TRỰC QUAN HÓA TRANG IN" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Grid.Row="1" Background="#F1F5F9" CornerRadius="8" Padding="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <Border Background="#FFFFFF" BorderBrush="#94A3B8" BorderThickness="1" CornerRadius="3" SnapsToDevicePixels="True" Width="{Binding PreviewPageWidth}" Height="{Binding PreviewPageHeight}">
+                    <UIElement.Effect>
+                      <DropShadowEffect BlurRadius="6" Direction="270" ShadowDepth="2" Opacity="0.16" Color="#0F172A" />
+                    </UIElement.Effect>
+                    <Grid>
+                      <Border BorderBrush="#C7D2FE" Background="#EEF2FF" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderThickness="{Binding PreviewGutterThickness}" />
+                      <Border BorderThickness="1" BorderBrush="#C43A5B" Background="#F8FAFC" CornerRadius="1" Margin="{Binding PreviewMarginThickness}">
+                        <StackPanel Margin="3" VerticalAlignment="Top">
+                          <Border Height="2" Background="#CBD5E1" CornerRadius="1" Margin="0,1,0,2" />
+                          <Border Height="2" Width="60" Background="#94A3B8" HorizontalAlignment="Left" CornerRadius="1" Margin="0,0,0,2" />
+                          <Border Height="2" Background="#E2E8F0" CornerRadius="1" Margin="0,0,0,2" />
+                          <Border Height="2" Background="#E2E8F0" CornerRadius="1" Margin="0,0,0,2" />
+                          <Border Height="2" Width="40" Background="#E2E8F0" HorizontalAlignment="Right" CornerRadius="1" Margin="0,0,0,2" />
+                          <Border Height="2" Background="#E2E8F0" CornerRadius="1" Margin="0,0,0,2" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+                </Border>
+                <TextBlock Grid.Row="2" FontSize="10" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0" Text="{Binding PreviewSummaryText}" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="1" Style="{StaticResource FluentCard}" Padding="11,9">
+              <StackPanel>
+                <TextBlock Text="MỨC CHUẨN QUY ĐỊNH" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource BrushPrimary}" Margin="0,0,0,6" />
+                <Button Style="{StaticResource FluentActionButton}" Height="26" Margin="0,0,0,4" ToolTip="Lề tối thiểu theo Nghị định 30/2020: Trên 20, Dưới 20, Trái 30, Phải 15 mm" Click="BtnPresetND30Min_Click">
+                  <TextBlock Text="⚡ NĐ 30 Chuẩn (20-20-30-15)" FontSize="10.5" FontWeight="SemiBold" />
+                </Button>
+                <Button Style="{StaticResource FluentActionButton}" Height="26" Margin="0,0,0,4" ToolTip="Lề cân đối theo Nghị định 30/2020: Trên 20, Dưới 20, Trái 30, Phải 20 mm" Click="BtnPresetND30Norm_Click">
+                  <TextBlock Text="⚡ NĐ 30 Đều (20-20-30-20)" FontSize="10.5" FontWeight="SemiBold" />
+                </Button>
+                <Button Style="{StaticResource FluentActionButton}" Height="26" Margin="0,0,0,4" ToolTip="Lề thoáng rộng theo Nghị định 30/2020: Trên 25, Dưới 25, Trái 35, Phải 20 mm" Click="BtnPresetND30Wide_Click">
+                  <TextBlock Text="⚡ NĐ 30 Rộng (25-25-35-20)" FontSize="10.5" FontWeight="SemiBold" />
+                </Button>
+                <Button Style="{StaticResource FluentActionButton}" Height="26" ToolTip="Lề văn bản Đảng theo Hướng dẫn 05-HD/VPTW: Trên 20, Dưới 20, Trái 30, Phải 15 mm" Click="BtnPresetHD05_Click">
+                  <TextBlock Text="⚡ Đảng HD 05 (20-20-30-15)" FontSize="10.5" FontWeight="SemiBold" />
+                </Button>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+        <Border Grid.Row="2" Background="{DynamicResource BrushGlassHeader}" BorderBrush="{DynamicResource BrushSeparator}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="16,10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Name="btnResetQC" Grid.Column="0" Style="{StaticResource FluentSecondaryButton}" Height="32" Padding="12,0" ToolTip="Khôi phục toàn bộ thông số về quy chuẩn mặc định" Click="BtnResetQC_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconUndo}" Width="11" Height="11" Fill="{DynamicResource BrushTextSecondary}" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center" />
+                <TextBlock Text="Mặc định QC" VerticalAlignment="Center" FontSize="11.5" />
+              </StackPanel>
+            </Button>
+            <Button Name="btnApply" Grid.Column="2" Style="{StaticResource FluentPrimaryButton}" Height="32" Padding="16,0" ToolTip="Áp dụng toàn bộ thông số căn lề và khổ giấy vào tài liệu Word" Click="BtnApply_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconCheckCircle}" Width="12" Height="12" Fill="#FFFFFFFF" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Text="Áp Dụng Căn Lề" VerticalAlignment="Center" FontSize="12" />
+              </StackPanel>
+            </Button>
+            <Button Name="btnClose" Grid.Column="4" Content="Đóng" Style="{StaticResource FluentSecondaryButton}" Height="32" Padding="14,0" FontSize="11.5" ToolTip="Đóng hộp thoại thiết lập căn lề" Click="BtnClose_Click" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
