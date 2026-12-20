@@ -79,6 +79,7 @@ namespace OcrTiengViet.App
                 var kind = KieuStore.Clean((Dictionary<string, object>)job["kieu"]);
                 string ra = Json.Str(job, "ra");
                 Nd30Docx.Build(pages, ra, h => kind);
+                if (job.ContainsKey("phang")) Nd30Docx.Build(pages, Json.Str(job, "phang"), h => kind, false);      // bảng con chung lưới, để thử xuất Excel
                 var fix = HopChuan.Check((Dictionary<string, object>)info["chuan"], schema, kind.Values);
                 File.WriteAllText(ra + ".json", Json.Serialize(new Dictionary<string, object> { { "kieu", kind.Values }, { "sua", fix } }), new UTF8Encoding(false));
             }

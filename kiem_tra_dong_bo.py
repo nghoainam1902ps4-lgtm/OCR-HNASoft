@@ -31,8 +31,10 @@ ROOT = Path(__file__).resolve().parent
 os.environ["KIEU_VAN_BAN_DIR"] = str(ROOT / "kieu_van_ban")          # không đụng cấu hình của người dùng
 
 from docx import Document  # noqa: E402
+from PIL import Image  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 
+import bang_bieu  # noqa: E402
 import docx_export  # noqa: E402
 import kieu_van_ban as kv  # noqa: E402
 import nd30_docx  # noqa: E402
@@ -124,7 +126,27 @@ def sample_pages() -> list[dict]:
             _line(1800, (120, "• Phòng Tổng hợp")), _line(1850, (120, "(để thực hiện);")), _line(1900, (120, "- Lưu: VT"), (1010, "Nguyễn Văn Mẫu"))]
     lines = head + title + [_line(450 + 60 * i, (120, t)) for i, t in enumerate(body)] + foot
     table = "| Nội dung | Số tiền |\n|----------|--------|\n| Khoản một | 1.000 |\n| Khoản hai | 2.000 |"
-    text = "\n".join([" ".join(w[2] for w in l["words"]) for l in head + title] + body + [table] + [" ".join(w[2] for w in l["words"]) for l in foot])
+    # ô có bảng con: chữ trên, giữa, dưới; hai bảng con khác cột; ô gộp; rồi bảng kéo sang trang sau (cùng khung ngoài, khác bảng con)
+    long = """| STT | Tiêu chí | Nội dung | << | << |
+|-----|----------|------|----------------|------------|
+| 1 | Không có bảng con | Một đoạn chữ | << | << |
+| 2 | Có bảng con | ▣ Chữ trên<br>- dòng hai ▣ | << | << |
+| ^^ | ^^ | TT | Nội dung bảng con | Ghi chú |
+| ^^ | ^^ | 1 | \ue002Dòng một\ue003 | Gộp hai hàng |
+| ^^ | ^^ | 2 | Dòng hai | ^^ |
+| ^^ | ^^ | Chữ giữa | << | << |
+| ^^ | ^^ | 1.000 | Bảng con thứ hai | << |
+| ^^ | ^^ | 2.000 | << | 5% |
+| ^^ | ^^ | **Chữ dưới** | << | << |
+| 3 | Bảng con chiếm cả ô | ▣ TT | Mã | Ghi chú ▣ |
+| ^^ | ^^ | 1 | A-1 | x |
+| 4 | ▣ dấu lẻ | ô sửa tay | << | ▣ |"""
+    sau = """|-----|----------|----------------|-----------------|
+| 5 | Trang sau | ▣ TT | Khác cột ▣ |
+| ^^ | ^^ | 1 | 2 |
+| 6 | ▣ Không hợp lệ ▣ | a | b |
+| ^^ | c | d | e |"""
+    text = "\n".join([" ".join(w[2] for w in l["words"]) for l in head + title] + body + [table, "Bảng có bảng con:", long] + [" ".join(w[2] for w in l["words"]) for l in foot])
     letter = [_line(100, (120, "CHI NHÁNH SỐ MỘT"), (900, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM")),
               _line(200, (150, "Số: 02/TN-TH"), (930, "Thử Nghiệm, ngày 20 tháng 12 năm 2026")), _line(250, (150, "V/v thử công văn"))]
     second = letter + [_line(350, (500, "Kính gửi: Phòng Thử Nghiệm")), _line(420, (120, "Đoạn văn của công văn thứ hai, sang phần mới."))]
@@ -140,7 +162,8 @@ def sample_pages() -> list[dict]:
               _line(560, (200, "Điều 1. Phạm vi áp dụng")), _line(620, (200, "1. Đối tượng áp dụng")), _line(680, (200, "2. Các phòng chịu trách nhiệm thực hiện đúng")), _line(710, (120, "quy định này trong toàn chi nhánh.")),
               _line(740, (200, "Điều 2. Các phòng chịu trách nhiệm thực hiện."))]
     page = lambda ls: {"text": "\n".join(" ".join(w[2] for w in l["words"]) for l in ls), "layout": {"width": 1654, "height": 2339, "lines": ls}}  # noqa: E731
-    return [{"text": text, "layout": {"width": 1654, "height": 2339, "lines": lines}}, page(second), page(third), page(fourth)]
+    tiep = [{"text": "Đoạn trước bảng.\n" + long, "layout": None}, {"text": sau + "\nĐoạn sau bảng.", "layout": None}]
+    return [{"text": text, "layout": {"width": 1654, "height": 2339, "lines": lines}}, page(second), *tiep, page(third), page(fourth)]
 
 
 # ----------------------------------------------------------------------------
@@ -301,7 +324,7 @@ def main() -> int:
         pages, todo = sample_pages(), cases()
         inputs = [nd30_docx.PageInput(p["text"], p["layout"]) for p in pages]
         shutil.copytree(ROOT / "kieu_van_ban", tmp / "kieu_van_ban", ignore=shutil.ignore_patterns("kieu_tu_tao*"))
-        jobs = [{"trang": pages, "kieu": k, "ra": str(tmp / f"cs_{i}.docx")} for i, (_, k) in enumerate(todo)]
+        jobs = [{"trang": pages, "kieu": k, "ra": str(tmp / f"cs_{i}.docx"), **({} if i % 12 else {"phang": str(tmp / f"phang_{i}.docx")})} for i, (_, k) in enumerate(todo)]
         (tmp / "viec.jsonl").write_text("\n".join(json.dumps(j, ensure_ascii=False) for j in jobs), encoding="utf-8")
         r = subprocess.run([str(EXE), "--dung-word", str(tmp / "viec.jsonl")], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env=dict(os.environ, KIEU_VAN_BAN_DIR=str(tmp / "kieu_van_ban")))
@@ -321,6 +344,9 @@ def main() -> int:
             a, b = describe(tmp / "py.docx"), describe(tmp / f"cs_{i}.docx")
             seen[name] = a
             d = differences(a, b)
+            if not i % 12:                                                          # bảng con chung lưới (để xuất Excel)
+                nd30_docx.build_docx_nd30(inputs, tmp / "py.docx", kind, nested=False)
+                d += differences(describe(tmp / "py.docx"), describe(tmp / f"phang_{i}.docx"))
             if d:
                 bad_word.append(f"{name} {d[0]}")
         check(not bad_kind, f"Python và .NET đọc thông số như nhau ({len(todo)} bộ)", " ; ".join(bad_kind[:5]))
@@ -335,10 +361,10 @@ def main() -> int:
         xdir.mkdir()
         words = [xdir / f"kieu_{i}.docx" for i in range(0, len(todo), 12)]           # văn bản mẫu: bản .NET dựng và bản Python dựng
         for w in words:
-            shutil.copy2(tmp / f"cs_{w.stem[5:]}.docx", w)
+            shutil.copy2(tmp / f"phang_{w.stem[5:]}.docx", w)
         for kind in kv.info()["kieu"]:
             words.append(xdir / f"quy_chuan_{kind['id']}.docx")
-            nd30_docx.build_docx_nd30(inputs, words[-1], kind["id"])
+            nd30_docx.build_docx_nd30(inputs, words[-1], kind["id"], nested=False)
         for i, texts in enumerate(excel_samples()):
             words += [xdir / f"bang_{i}.docx", xdir / f"thuong_{i}.docx"]
             nd30_docx.build_docx_nd30([nd30_docx.PageInput(t) for t in texts], words[-2], "tu_dong")
@@ -354,6 +380,11 @@ def main() -> int:
             lost += [f"{w.stem}: {d}" for d in missing_text(w, a["xl/worksheets/sheet1.xml"])]
         check(not bad, f"Python và .NET xuất Excel giống hệt nhau ({len(words)} tệp)", " ; ".join(bad[:4]))
         check(not lost, "Excel đủ chữ của file Word, ô gộp không chồng nhau", " ; ".join(lost[:4]))
+
+        # Bảng lồng nhau trên ảnh mẫu (bản .NET: build_dotnet.py đọc cùng ảnh bằng dòng lệnh)
+        found = bang_bieu.detect(Image.open(ROOT / "samples" / "mau_bang_long.png"), 200)
+        rows = [docx_export._split_row(x) for t in found for x in bang_bieu.markdown(t, {}) if not docx_export._is_table_sep(x)]
+        check(len(found) == 1 and docx_export.nest_regions(rows) == [(2, 2, 8, 5)], "nhận ra bảng con trong ô của ảnh mẫu", str(rows))
 
         # 3: hợp chuẩn – JavaScript và C#
         node = shutil.which("node")

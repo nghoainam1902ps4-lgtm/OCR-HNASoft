@@ -111,21 +111,184 @@ namespace OcrTiengViet
             return o;
         }
 
-        /// <summary>Bảng markdown -> bảng Word (như _add_table): dòng phân cách sau hàng đầu = hàng tiêu đề in đậm, trước
-        /// hàng đầu = chỉ mang độ rộng cột (số gạch x 2 mm, bảng dựng từ ảnh); ô "&lt;&lt;" / "^^" gộp vào ô bên trái / trên.
-        /// center: bảng ở giữa trang; repeatHeader: hàng đầu (và các hàng tiêu đề gộp xuống) lặp lại ở mỗi trang.</summary>
-        public static void AddTable(DocxBuilder doc, List<string> lines, double? widthsMm = null, double? fontPt = null, bool center = false, bool repeatHeader = false)
+        public const string Nest = "▣";        // hai đầu hàng đầu của ô ngoài có bảng con; xem NestRegions
+        const char Hole = '\ue010';             // trong lưới đã thu gọn: chỗ của ô có bảng con, theo sau là số thứ tự
+        static readonly Regex Numbers = new Regex(@"^[\d\s.,%()/+\-–:]*$");
+
+        static bool Merged(string c) { return c == MergeLeft || c == MergeUp; }
+
+        /// <summary>Như _origins: {hàng, cột, số hàng, số cột} của từng ô gốc, theo thứ tự trên xuống, trái sang.</summary>
+        static List<int[]> Origins(List<List<string>> rows)
+        {
+            int n = rows[0].Count;
+            var taken = new bool[rows.Count, n];
+            var o = new List<int[]>();
+            for (int r = 0; r < rows.Count; r++)
+                for (int c = 0; c < n; c++)
+                {
+                    if (Merged(rows[r][c]) || taken[r, c]) continue;
+                    int cEnd = c, rEnd = r;
+                    while (cEnd + 1 < n && rows[r][cEnd + 1] == MergeLeft) cEnd++;
+                    while (rEnd + 1 < rows.Count && rows[rEnd + 1][c] == MergeUp) rEnd++;
+                    bool free = true;
+                    for (int rr = r; rr <= rEnd; rr++) for (int cc = c; cc <= cEnd; cc++) if (taken[rr, cc]) free = false;
+                    if (!free) { cEnd = c; rEnd = r; }
+                    for (int rr = r; rr <= rEnd; rr++) for (int cc = c; cc <= cEnd; cc++) taken[rr, cc] = true;
+                    o.Add(new[] { r, c, rEnd - r + 1, cEnd - c + 1 });
+                }
+            return o;
+        }
+
+        /// <summary>Như nest_regions: các ô ngoài có bảng con {hàng đầu, cột đầu, hàng cuối, cột cuối}.</summary>
+        internal static List<int[]> NestRegions(List<List<string>> rows)
+        {
+            var spans = Origins(rows);
+            var found = new List<int[]>();
+            for (int r = 0; r < rows.Count; r++)
+            {
+                int start = -1;
+                for (int c = 0; c < rows[r].Count; c++)
+                {
+                    string text = rows[r][c];
+                    if (start < 0 && text.StartsWith(Nest, StringComparison.Ordinal)) { start = c; text = text.Substring(Nest.Length); }
+                    if (start < 0 || !text.EndsWith(Nest, StringComparison.Ordinal)) continue;
+                    var a = spans.FirstOrDefault(s => s[0] == r && s[1] == start);
+                    var b = spans.FirstOrDefault(s => s[0] == r && s[1] == c);
+                    if (a == null || b == null) continue;
+                    var beside = spans.Where(s => s[0] == r && !(start <= s[1] && s[1] <= c)).Select(s => s[2]).ToList();
+                    if (beside.Count > 0) found.Add(new[] { r, start, r + beside.Min() - 1, c + b[3] - 1 });
+                    start = -1;
+                }
+            }
+            return found.Where(q =>
+            {
+                int r0 = q[0], c0 = q[1], r1 = q[2], c1 = q[3];
+                if (r1 <= r0) return false;
+                foreach (var s in spans)
+                {
+                    int r = s[0], c = s[1], rEnd = r + s[2] - 1, cEnd = c + s[3] - 1;
+                    bool hit = r <= r1 && rEnd >= r0 && c <= c1 && cEnd >= c0;
+                    if (hit && !(r0 <= r && rEnd <= r1 && c0 <= c && cEnd <= c1)) return false;         // vắt qua mép vùng
+                    if (!hit && ((r0 < r && r <= r1) || (r0 <= rEnd && rEnd < r1))                     // ô bên cạnh bắt đầu / hết giữa chừng
+                        && !found.Any(f => f[0] == r0 && f[2] == r1 && f[0] <= r && r <= f[2] && f[1] <= c && c <= f[3])) return false;
+                }
+                return true;
+            }).ToList();
+        }
+
+        /// <summary>Một bảng con: lưới chữ và độ rộng cột / 2 mm.</summary>
+        internal sealed class SubGrid { public List<List<string>> Rows; public List<int> Dashes; }
+
+        /// <summary>Bảng đọc từ markdown (như _read_table). Dashes: độ rộng cột / 2 mm, rỗng nếu bảng không dựng từ ảnh; Holes: các bảng con.</summary>
+        internal sealed class TableData
+        {
+            public List<List<string>> Rows;
+            public List<int> Dashes;
+            public List<SubGrid> Holes = new List<SubGrid>();
+            public bool Header;
+        }
+
+        /// <summary>Như _squeeze: bỏ các cột không có ô nào bắt đầu, độ rộng cộng vào cột bên trái.</summary>
+        static SubGrid Squeeze(List<List<string>> rows, List<int> dashes)
+        {
+            int n = rows[0].Count;
+            var starts = new HashSet<int>(Origins(rows).Select(s => s[1])) { 0 };
+            var keep = Enumerable.Range(0, n).Where(starts.Contains).ToList();
+            return new SubGrid
+            {
+                Rows = rows.Select(r => keep.Select(c => r[c]).ToList()).ToList(),
+                Dashes = dashes.Count == 0 ? dashes : keep.Select((c, i) => dashes.Skip(c).Take((i + 1 < keep.Count ? keep[i + 1] : n) - c).Sum()).ToList(),
+            };
+        }
+
+        /// <summary>Như _read_table: dòng phân cách sau hàng đầu = hàng tiêu đề in đậm, trước hàng đầu = chỉ mang độ rộng cột (số gạch x 2 mm);
+        /// nested: bảng con (giữa hai dấu "▣") tách ra để dựng thành bảng nằm trong ô, không thì chung lưới (Excel).</summary>
+        internal static TableData ReadTable(List<string> lines, bool nested = true)
         {
             bool hasHeader = lines.Count > 1 && IsTableSep(lines[1]);
-            var seps = lines.Take(2).Where(IsTableSep).ToList();
+            string sep = lines.Take(2).FirstOrDefault(IsTableSep);
             var rows = lines.Where(l => !IsTableSep(l)).Select(SplitRow)
                 .Select(r => r.Select(c => Regex.IsMatch(c, @"^[*_\s]*$") ? "" : c).ToList())
-                .Where(r => r.Any(c => c.Length > 0 && c != MergeLeft && c != MergeUp)).ToList();
-            if (rows.Count == 0) return;
+                .Where(r => r.Any(c => c.Length > 0 && !Merged(c))).ToList();
+            if (rows.Count == 0) return null;
             int nCols = rows.Max(r => r.Count);
             foreach (var r in rows) while (r.Count < nCols) r.Add("");
-            var dashes = seps.Count > 0 ? SplitRow(seps[0]).Select(c => c.Count(ch => ch == '-')).ToList() : new List<int>();
-            bool fromImage = dashes.Count == nCols && dashes.Max() >= 4;
+            var dashes = sep != null ? SplitRow(sep).Select(c => c.Count(ch => ch == '-')).ToList() : new List<int>();
+            if (dashes.Count != nCols || dashes.Max() < 4) dashes = new List<int>();
+            var t = new TableData { Header = hasHeader, Rows = rows, Dashes = dashes };
+            var regions = nested && dashes.Count > 0 ? NestRegions(rows) : new List<int[]>();
+            foreach (var r in rows)
+                for (int c = 0; c < nCols; c++)
+                    if (r[c].StartsWith(Nest, StringComparison.Ordinal) || r[c].EndsWith(Nest, StringComparison.Ordinal)) r[c] = r[c].Trim(Nest[0], ' ');
+            foreach (var q in regions)
+            {
+                int width = q[3] - q[1] + 1;
+                t.Holes.Add(new SubGrid { Rows = rows.Skip(q[0]).Take(q[2] - q[0] + 1).Select(r => r.Skip(q[1]).Take(width).ToList()).ToList(), Dashes = dashes.Skip(q[1]).Take(width).ToList() });
+                for (int r = q[0]; r <= q[2]; r++) for (int c = q[1]; c <= q[3]; c++) rows[r][c] = r > q[0] ? MergeUp : MergeLeft;
+                rows[q[0]][q[1]] = Hole + (t.Holes.Count - 1).ToString();
+            }
+            if (regions.Count > 0)
+            {
+                var g = Squeeze(rows.Where((r, i) => !regions.Any(q => q[0] < i && i <= q[2])).ToList(), dashes);
+                t.Rows = g.Rows;
+                t.Dashes = g.Dashes;
+            }
+            return t;
+        }
+
+        /// <summary>Như _join_table: nối b (đầu trang sau) vào a (cuối trang trước) nếu là một bảng: cùng số cột, độ rộng các cột gần giống.</summary>
+        internal static bool JoinTable(TableData a, TableData b)
+        {
+            if (a.Rows[0].Count != b.Rows[0].Count) return false;
+            if (a.Dashes.Count > 0 && b.Dashes.Count > 0 && a.Dashes.Zip(b.Dashes, (x, y) => Math.Abs(x - y)).Sum() * 100 > 12 * Math.Max(a.Dashes.Sum(), b.Dashes.Sum())) return false;
+            int n = a.Holes.Count;
+            a.Rows.AddRange(b.Rows.Select(r => r.Select(c => c.Length > 0 && c[0] == Hole ? Hole + (int.Parse(c.Substring(1)) + n).ToString() : c).ToList()));
+            a.Holes.AddRange(b.Holes);
+            return true;
+        }
+
+        /// <summary>Lưới chữ -> các hàng ô Word; fill ghi nội dung ô gốc (hàng, cột, số cột) vào ô.</summary>
+        static List<List<DocCell>> CellRows(List<List<string>> rows, Action<DocCell, int, int, int> fill)
+        {
+            int nCols = rows[0].Count;
+            var by = new int[rows.Count, nCols];
+            for (int r = 0; r < rows.Count; r++) for (int c = 0; c < nCols; c++) by[r, c] = -1;
+            var spans = Origins(rows);
+            for (int i = 0; i < spans.Count; i++)
+                for (int r = spans[i][0]; r < spans[i][0] + spans[i][2]; r++) for (int c = spans[i][1]; c < spans[i][1] + spans[i][3]; c++) by[r, c] = i;
+            var o = new List<List<DocCell>>();
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = new List<DocCell>();
+                for (int c = 0; c < nCols;)
+                {
+                    if (by[r, c] < 0) { row.Add(new DocCell { Blocks = { new DocPara { AfterPt = 0 } } }); c++; continue; }      // ô "<<" / "^^" lẻ (bảng sửa tay): ô trống
+                    var s = spans[by[r, c]];
+                    var cell = new DocCell { GridSpan = s[3], VMerge = s[2] > 1 ? (s[0] == r ? "restart" : "continue") : null };
+                    if (s[0] == r) fill(cell, r, c, s[3]);
+                    if (cell.Blocks.Count == 0) cell.Blocks.Add(new DocPara { AfterPt = 0 });
+                    row.Add(cell);
+                    c = s[1] + s[3];
+                }
+                o.Add(row);
+            }
+            return o;
+        }
+
+        static DocPara CellPara(string text, bool bold, double? sizePt)
+        {
+            var p = new DocPara { AfterPt = 0 };
+            AddInline(p, text, bold);
+            if (sizePt.HasValue) foreach (var run in p.Runs) run.SizePt = sizePt;
+            return p;
+        }
+
+        /// <summary>Như _draw_table: bảng đã đọc -> bảng Word. center: bảng ở giữa trang; repeatHeader: hàng đầu (và các hàng tiêu đề gộp xuống)
+        /// lặp lại ở mỗi trang.</summary>
+        internal static void DrawTable(DocxBuilder doc, TableData d, double? widthsMm = null, double? fontPt = null, bool center = false, bool repeatHeader = false)
+        {
+            var rows = d.Rows;
+            bool fromImage = d.Dashes.Count > 0;
             var t = new DocTable { Grid = true, Center = center };
             if (repeatHeader && rows.Count > 1)
             {
@@ -135,54 +298,54 @@ namespace OcrTiengViet
             if (fromImage)
             {
                 double limit = widthsMm ?? (doc.Section.PageWmm - doc.Section.LeftMm - doc.Section.RightMm);
-                t.WidthsMm = FitWidths(dashes.Select(d => d * 2.0), limit, LeastWidths(rows, fontPt ?? 12));
+                t.WidthsMm = FitWidths(d.Dashes.Select(x => x * 2.0), limit, LeastWidths(rows, fontPt ?? 12));
             }
-            // vùng gộp: từ ô gốc kéo sang phải qua "<<", xuống dưới qua "^^"
-            var spanOf = new Dictionary<int, int[]>();            // ô gốc (r * nCols + c) -> [số hàng, số cột]
-            var coveredBy = new int[rows.Count, nCols];
-            for (int r = 0; r < rows.Count; r++) for (int c = 0; c < nCols; c++) coveredBy[r, c] = -1;
-            for (int r = 0; r < rows.Count; r++)
-                for (int c = 0; c < nCols; c++)
-                {
-                    if (rows[r][c] == MergeLeft || rows[r][c] == MergeUp || coveredBy[r, c] >= 0) continue;
-                    int cEnd = c, rEnd = r;
-                    while (cEnd + 1 < nCols && rows[r][cEnd + 1] == MergeLeft) cEnd++;
-                    while (rEnd + 1 < rows.Count && rows[rEnd + 1][c] == MergeUp) rEnd++;
-                    bool free = true;
-                    for (int rr = r; rr <= rEnd && free; rr++) for (int cc = c; cc <= cEnd; cc++) if ((rr != r || cc != c) && coveredBy[rr, cc] >= 0) { free = false; break; }
-                    if (!free) { cEnd = c; rEnd = r; }
-                    spanOf[r * nCols + c] = new[] { rEnd - r + 1, cEnd - c + 1 };
-                    for (int rr = r; rr <= rEnd; rr++) for (int cc = c; cc <= cEnd; cc++) coveredBy[rr, cc] = r * nCols + c;
-                }
-            for (int ri = 0; ri < rows.Count; ri++)
+            double? size = fromImage || fontPt.HasValue ? fontPt ?? 12 : (double?)null;
+            t.Rows = CellRows(rows, (cell, r, c, span) =>
             {
-                var row = new List<DocCell>();
-                for (int c = 0; c < nCols;)
-                {
-                    int origin = coveredBy[ri, c];
-                    int[] span;
-                    if (origin < 0 || !spanOf.TryGetValue(origin, out span))     // ô "<<" / "^^" lẻ (bảng sửa tay): ô trống
-                    {
-                        row.Add(new DocCell { Blocks = { new DocPara { AfterPt = 0 } } });
-                        c++;
-                        continue;
-                    }
-                    int r0 = origin / nCols, c0 = origin % nCols;
-                    var cell = new DocCell { GridSpan = span[1], VMerge = span[0] > 1 ? (r0 == ri ? "restart" : "continue") : null };
-                    var par = new DocPara { AfterPt = 0 };
-                    if (r0 == ri && c0 == c)
-                    {
-                        AddInline(par, rows[ri][c], hasHeader && ri == 0);
-                        if (fromImage || fontPt.HasValue) foreach (var run in par.Runs) run.SizePt = fontPt ?? 12;
-                    }
-                    cell.Blocks.Add(par);
-                    row.Add(cell);
-                    c = c0 + span[1];
-                }
-                t.Rows.Add(row);
-            }
+                string text = rows[r][c];
+                if (text.Length > 0 && text[0] == Hole) AddNested(cell, d.Holes[int.Parse(text.Substring(1))], t.WidthsMm.Skip(c).Take(span).Sum(), fontPt ?? 12);
+                else cell.Blocks.Add(CellPara(text, d.Header && r == 0, size));
+            });
             doc.Blocks.Add(t);
             doc.AddParagraph();
+        }
+
+        /// <summary>Như _add_nested: hàng gộp hết bề ngang là đoạn chữ trên / giữa / dưới, các hàng liền nhau còn lại là một bảng con.</summary>
+        static void AddNested(DocCell cell, SubGrid hole, double widthMm, double fontPt)
+        {
+            var rows = hole.Rows;
+            var spans = Origins(rows);
+            var parts = new List<object>();                          // string = đoạn chữ, int[] {từ hàng, đến hàng} = bảng con
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var last = parts.Count > 0 ? parts[parts.Count - 1] as int[] : null;
+                if (spans.Any(s => s[0] == r && s[1] == 0 && s[2] == 1 && s[3] == rows[r].Count)) { if (rows[r][0].Length > 0) parts.Add(rows[r][0]); }
+                else if (last != null && last[1] == r) last[1] = r + 1;
+                else parts.Add(new[] { r, r + 1 });
+            }
+            Action thin = () => cell.Blocks.Add(new DocPara { AfterPt = 0, LineExactPt = 4 });      // khe giữa kẻ ô ngoài và kẻ bảng con
+            bool empty = true;                                       // chưa có đoạn nào ngay trước
+            foreach (object part in parts)
+            {
+                var text = part as string;
+                if (text != null) { cell.Blocks.Add(CellPara(text, false, fontPt)); empty = false; continue; }
+                if (empty) thin();
+                else ((DocPara)cell.Blocks[cell.Blocks.Count - 1]).AfterPt = 3;
+                var range = (int[])part;
+                var sub = Squeeze(rows.Skip(range[0]).Take(range[1] - range[0]).ToList(), hole.Dashes);
+                var first = sub.Rows[0].Where(x => !Merged(x)).ToList();
+                var filled = first.Where(x => x.Length > 0).ToList();
+                bool head = sub.Rows.Count > 1 && filled.Count * 2 >= first.Count && !filled.Any(x => Numbers.IsMatch(x));
+                cell.Blocks.Add(new DocTable
+                {
+                    Grid = true, Center = true, CellMarginTwips = 57,       // hở mỗi bên 2 mm như trên giấy, lề ô 1 mm
+                    WidthsMm = FitWidths(sub.Dashes.Select(x => x * 2.0), widthMm - 4, LeastWidths(sub.Rows, fontPt)),
+                    Rows = CellRows(sub.Rows, (c, r, k, span) => c.Blocks.Add(CellPara(sub.Rows[r][k], head && r == 0, fontPt))),
+                });
+                empty = true;
+            }
+            if (empty) thin();
         }
 
         public static void AddMarkdown(DocxBuilder doc, string text)
@@ -197,7 +360,8 @@ namespace OcrTiengViet
                 {
                     var block = new List<string>();
                     while (i < lines.Count && lines[i].Trim().Length > 0 && lines[i].Contains("|")) block.Add(lines[i++]);
-                    AddTable(doc, block);
+                    var t = ReadTable(block);
+                    if (t != null) DrawTable(doc, t);
                     continue;
                 }
                 var m = HeadingRe.Match(stripped);

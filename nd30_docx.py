@@ -31,7 +31,7 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 
 import kieu_van_ban
-from docx_export import _add_inline, _add_table, _clean, _is_table_line, _set_font, _split_row
+from docx_export import _add_inline, _clean, _draw_table, _is_table_line, _join_table, _read_table, _set_font, _split_row
 
 # ----------------------------------------------------------------------------
 # Khổ giấy (các thông số khác theo kiểu văn bản)
@@ -746,6 +746,7 @@ def is_heading_text(text: str) -> bool:
     return 0 < len(t) <= 160 and t[-1] not in ".;,:"
 
 
+TABLE_ROLES = ("table", "table_next")
 CLAUSE = re.compile(r"^[0-9]{1,2}\.\s+[^.;:!?]{2,80}$")
 
 
@@ -755,21 +756,28 @@ def is_clause_title(text: str, following: str) -> bool:
     return bool(CLAUSE.match(MARKS.sub("", text).strip())) and is_heading_text(text) and not (tail[:1].islower() and tail[1:2] != ")")
 
 
-def add_body(doc, items: list[tuple[str, str]], k: Kieu):
+def add_body(doc, items: list[tuple[str, str]], k: Kieu, nested: bool = True):
     rule_after = None
     titled = any(role == "article" and is_heading_text(text) for role, text in items)      # văn bản có Điều mang tiêu đề: khoản có tiêu đề cũng đậm
     for i, (role, text) in enumerate(items):
         if role == "page_number":
             continue
-        if role == "table":                           # các hàng bảng liền nhau, cùng số cột thành MỘT bảng
-            same = lambda a, b: items[a][0] == "table" and len(_split_row(items[a][1])) == len(_split_row(items[b][1]))  # noqa: E731
-            if i > 0 and same(i - 1, i):
+        if role in TABLE_ROLES:                       # các hàng bảng liền nhau, cùng số cột thành MỘT bảng; bảng kéo sang trang sau được nối
+            if i > 0 and items[i - 1][0] in TABLE_ROLES:
                 continue
-            j = i
-            while j < len(items) and same(j, i):
-                j += 1
-            _add_table(doc, [t for _, t in items[i:j]], widths_mm=k.text_w, font_pt=max(k.co_chu - 1, 11),
-                       center=k.bang_giua, repeat_header=k.bang_lap_tieu_de)
+            blocks: list[list[str]] = []
+            for j in range(i, len(items)):
+                if items[j][0] not in TABLE_ROLES:
+                    break
+                if not blocks or items[j][0] == "table_next" or len(_split_row(items[j][1])) != len(_split_row(blocks[-1][-1])):
+                    blocks.append([])
+                blocks[-1].append(items[j][1])
+            tables: list[dict] = []
+            for t in filter(None, (_read_table(lines, nested) for lines in blocks)):
+                if not (tables and _join_table(tables[-1], t)):
+                    tables.append(t)
+            for t in tables:
+                _draw_table(doc, t, widths_mm=k.text_w, font_pt=max(k.co_chu - 1, 11), center=k.bang_giua, repeat_header=k.bang_lap_tieu_de)
             continue
         par = doc.add_paragraph()
         if role == "title":
@@ -900,9 +908,10 @@ class PageInput:
     layout: Optional[dict] = None  # Page.layout
 
 
-def build_docx_nd30(pages: Iterable[PageInput], out_path: Path, kieu=kieu_van_ban.MAC_DINH) -> Path:
+def build_docx_nd30(pages: Iterable[PageInput], out_path: Path, kieu=kieu_van_ban.MAC_DINH, nested: bool = True) -> Path:
     """kieu: id kiểu văn bản, «tu_dong» (theo phần đầu từng văn bản) hoặc dict thông số. Mỗi văn bản (trang có
-    khối tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó."""
+    khối tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó. nested=False: bảng con
+    chung lưới với bảng ngoài (để xuất Excel)."""
     choose = kieu_van_ban.resolver(kieu)
     parsed = [split_page(page.text or "", page.layout) for page in pages]
     first = next((p.header for p in parsed if p.header), None)
@@ -925,7 +934,7 @@ def build_docx_nd30(pages: Iterable[PageInput], out_path: Path, kieu=kieu_van_ba
     pending: list[tuple[str, str]] = []
 
     def flush():
-        add_body(doc, pending, k)
+        add_body(doc, pending, k, nested)
         pending.clear()
 
     for parts in parsed:
@@ -948,6 +957,8 @@ def build_docx_nd30(pages: Iterable[PageInput], out_path: Path, kieu=kieu_van_ba
                         and MARKS.sub("", first_text)[:1].islower():
                     pending[-1] = (last_role, last_text.rstrip() + " " + first_text.lstrip())
                     items = items[1:]
+        if pending and items and pending[-1][0] in TABLE_ROLES and items[0][0] == "table":
+            items[0] = ("table_next", items[0][1])              # bảng ở đầu trang sau: có thể là phần tiếp của bảng cuối trang trước
         pending.extend(items)
         if parts.signature:
             flush()

@@ -29,7 +29,8 @@ Bản này có:
     kết quả để thêm chữ OCR gốc vào "Từ đúng". Có thể sửa thẳng các tệp .txt bằng Notepad (UTF-8).
     Khi chép bản mới đè lên, giữ lại tu_dien\tudung.txt và tu_dien\tusai.txt của bạn;
   - Bảng có kẻ khung ra thành bảng Word thật (kể cả ô gộp) – tuỳ chọn "Dựng lại bảng kẻ khung thành bảng Word".
-    Trong ô kết quả, bảng hiện dạng "| ô | ô |" (<< / ^^ = ô gộp vào ô bên trái / phía trên), sửa tay được;
+    Trong ô kết quả, bảng hiện dạng "| ô | ô |" (<< / ^^ = ô gộp vào ô bên trái / phía trên), sửa tay được.
+    Ô có bảng con bên trong nằm giữa hai dấu ▣ (đừng xoá): ra Word thành bảng nằm trong ô như trên giấy, ra Excel thì chung lưới;
   - Lưu Excel: cả văn bản trên một trang tính, chữ và bảng đúng thứ tự, căn chỉnh như "Word căn chỉnh". Trong bảng, số tiền,
     phần trăm, ngày thành giá trị tính được; mã số, số tài khoản, số mục (1.1) giữ là chữ. Chữ màu cam, ô tô vàng là chỗ
     cần xem lại với bản gốc;

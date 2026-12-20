@@ -598,7 +598,9 @@ namespace OcrTiengViet
             return Clause.IsMatch(Marks.Replace(text, "").Trim()) && IsHeadingText(text) && !(tail.Length > 0 && char.IsLower(tail[0]) && !(tail.Length > 1 && tail[1] == ')'));
         }
 
-        static void AddBody(DocxBuilder doc, List<KeyValuePair<string, string>> items, KieuVanBan k)
+        static bool IsTable(string role) { return role == "table" || role == "table_next"; }
+
+        static void AddBody(DocxBuilder doc, List<KeyValuePair<string, string>> items, KieuVanBan k, bool nested)
         {
             int ruleAfter = -1;
             bool titled = items.Any(it => it.Key == "article" && IsHeadingText(it.Value));     // văn bản có Điều mang tiêu đề: khoản có tiêu đề cũng đậm
@@ -606,13 +608,20 @@ namespace OcrTiengViet
             {
                 string role = items[i].Key, text = items[i].Value;
                 if (role == "page_number") continue;
-                if (role == "table")                             // các hàng bảng liền nhau, cùng số cột thành MỘT bảng
+                if (IsTable(role))            // các hàng bảng liền nhau, cùng số cột thành MỘT bảng; bảng kéo sang trang sau được nối
                 {
-                    Func<int, int, bool> same = (x, y) => items[x].Key == "table" && DocxExport.SplitRowCount(items[x].Value) == DocxExport.SplitRowCount(items[y].Value);
-                    if (i > 0 && same(i - 1, i)) continue;
-                    int j = i;
-                    while (j < items.Count && same(j, i)) j++;
-                    DocxExport.AddTable(doc, items.Skip(i).Take(j - i).Select(it => it.Value).ToList(), k.TextW, Math.Max(k.N("co_chu") - 1, 11), k.B("bang_giua"), k.B("bang_lap_tieu_de"));
+                    if (i > 0 && IsTable(items[i - 1].Key)) continue;
+                    var blocks = new List<List<string>>();
+                    for (int j = i; j < items.Count && IsTable(items[j].Key); j++)
+                    {
+                        var last = blocks.Count > 0 ? blocks[blocks.Count - 1] : null;
+                        if (last == null || items[j].Key == "table_next" || DocxExport.SplitRowCount(items[j].Value) != DocxExport.SplitRowCount(last[last.Count - 1])) blocks.Add(last = new List<string>());
+                        last.Add(items[j].Value);
+                    }
+                    var tables = new List<DocxExport.TableData>();
+                    foreach (var t in blocks.Select(b => DocxExport.ReadTable(b, nested)).Where(t => t != null))
+                        if (tables.Count == 0 || !DocxExport.JoinTable(tables[tables.Count - 1], t)) tables.Add(t);
+                    foreach (var t in tables) DocxExport.DrawTable(doc, t, k.TextW, Math.Max(k.N("co_chu") - 1, 11), k.B("bang_giua"), k.B("bang_lap_tieu_de"));
                     continue;
                 }
                 var p = doc.AddParagraph();
@@ -698,13 +707,14 @@ namespace OcrTiengViet
         }
 
         /// <summary>kieu: id kiểu văn bản hoặc «tu_dong» (theo phần đầu từng văn bản). Mỗi văn bản (trang có khối
-        /// tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó.</summary>
-        public static string Build(IEnumerable<PageInput> pages, string outPath, string kieu = KieuStore.MacDinh)
+        /// tiêu đề) sang phần (section) mới: đánh số trang lại từ 1, lề theo kiểu của văn bản đó. nested = false: bảng con
+        /// chung lưới với bảng ngoài (để xuất Excel).</summary>
+        public static string Build(IEnumerable<PageInput> pages, string outPath, string kieu = KieuStore.MacDinh, bool nested = true)
         {
-            return Build(pages, outPath, KieuStore.Resolver(kieu));
+            return Build(pages, outPath, KieuStore.Resolver(kieu), nested);
         }
 
-        public static string Build(IEnumerable<PageInput> pages, string outPath, Func<string, KieuVanBan> choose)
+        public static string Build(IEnumerable<PageInput> pages, string outPath, Func<string, KieuVanBan> choose, bool nested = true)
         {
             var parsed = pages.Select(pg => SplitPage(pg.Text ?? "", pg.Layout)).ToList();
             var first = parsed.Select(pp => pp.Header).FirstOrDefault(h => h != null);
@@ -712,7 +722,7 @@ namespace OcrTiengViet
             var doc = new DocxBuilder { NormalSizePt = k.N("co_chu"), NormalAfterPt = k.N("cach_sau"), FontName = k.S("phong_chu"), FootnoteSizePt = k.N("co_chu_thich"), MirrorMargins = k.B("in_doi_xung"), Section = PageSetup(k) };
             bool started = false, afterSignature = false;
             var pending = new List<KeyValuePair<string, string>>();
-            Action flush = () => { AddBody(doc, pending, k); pending.Clear(); };
+            Action flush = () => { AddBody(doc, pending, k, nested); pending.Clear(); };
             foreach (var parts in parsed)
             {
                 var items = Classify(parts.Body);
@@ -742,6 +752,8 @@ namespace OcrTiengViet
                         }
                     }
                 }
+                if (pending.Count > 0 && items.Count > 0 && IsTable(pending[pending.Count - 1].Key) && items[0].Key == "table")
+                    items[0] = new KeyValuePair<string, string>("table_next", items[0].Value);      // bảng ở đầu trang sau: có thể là phần tiếp của bảng cuối trang trước
                 pending.AddRange(items);
                 if (parts.Signature != null) { flush(); AddSignature(doc, parts.Signature, k); }
                 afterSignature = parts.Signature != null;

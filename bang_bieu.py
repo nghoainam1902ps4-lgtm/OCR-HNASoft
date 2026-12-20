@@ -21,6 +21,9 @@ Bảng ghi vào văn bản trang dạng markdown, mỗi hàng một dòng "| ô 
 - dòng phân cách "|---|------|" mang độ rộng cột (số gạch ~ độ rộng / 2 mm). Đứng SAU hàng đầu = hàng đầu là tiêu đề
   (in đậm, như markdown); đứng TRƯỚC hàng đầu = chỉ mang độ rộng cột.
 - ô bị gộp vào ô bên trái ghi "<<", gộp vào ô phía trên ghi "^^" (docx_export dựng lại ô gộp trong Word).
+- ô ngoài có bảng con (_inner_frames, _mark_nested): các hàng, cột của bảng con nằm ngay trong lưới, hàng đầu của ô ngoài
+  kẹp giữa hai dấu "▣"; ô ngoài kéo xuống bằng ô bên cạnh nó (docx_export.nest_regions). Word dựng thành bảng trong ô,
+  Excel không có bảng trong ô nên giữ lưới chung.
 Bảng không kẻ khung (chỉ thẳng hàng bằng khoảng trắng) không nhận ra – vẫn ra dòng chữ như trước.
 
 Chỉ dùng Pillow (bản cài đặt không kèm numpy).
@@ -34,7 +37,8 @@ from typing import Optional
 
 from PIL import Image, ImageChops, ImageFilter
 
-MERGE_LEFT, MERGE_UP = "<<", "^^"
+from docx_export import MERGE_LEFT, MERGE_UP, NEST, nest_regions
+
 LINE_DARK = 150                         # điểm ảnh tối hơn mức này mới tính là nét kẻ
 LINE_GRAY = 210                         # kẻ mảnh in xám / quét nhạt (tối 120-190): tính thêm, nhưng chỉ đoạn dài –
 FAINT = 230                             # vết mực mờ nhất còn tính ở chỗ kẻ dọc bị đứt
@@ -53,6 +57,7 @@ class Cell:
     rs: int
     cs: int
     box: tuple[int, int, int, int]          # vùng trong ô (điểm ảnh của trang): trái, trên, phải, dưới
+    nest: int = 0                           # > 0: thuộc ô ngoài có bảng con (bảng con và chữ trên, dưới nó), số thứ tự ô ngoài
 
 
 @dataclass
@@ -75,7 +80,7 @@ class Table:
         s = lambda v: int(round(v * f))  # noqa: E731
         sb = lambda b: tuple(s(v) for v in b)  # noqa: E731
         return Table(sb(self.box), [s(v) for v in self.cols], [s(v) for v in self.rows],
-                     [Cell(c.r, c.c, c.rs, c.cs, sb(c.box)) for c in self.cells], self.dpi * f)
+                     [Cell(c.r, c.c, c.rs, c.cs, sb(c.box), c.nest) for c in self.cells], self.dpi * f)
 
 
 # ----------------------------------------------------------------------------
@@ -322,14 +327,100 @@ def _drop_empty_lines(out: list[Cell], cols: list[int], rows: list[int]) -> tupl
     for k in range(len(cols) - 2, 0, -1):
         if not any(c.c == k for c in out):
             cols.pop(k)
-            out = [Cell(c.r, c.c if c.c < k else c.c - 1, c.rs, c.cs - (1 if c.c < k < c.c + c.cs else 0), c.box)
+            out = [Cell(c.r, c.c if c.c < k else c.c - 1, c.rs, c.cs - (1 if c.c < k < c.c + c.cs else 0), c.box, c.nest)
                    for c in out]
     for k in range(len(rows) - 2, 0, -1):
         if not any(c.r == k for c in out):
             rows.pop(k)
-            out = [Cell(c.r if c.r < k else c.r - 1, c.c, c.rs - (1 if c.r < k < c.r + c.rs else 0), c.cs, c.box)
+            out = [Cell(c.r if c.r < k else c.r - 1, c.c, c.rs - (1 if c.r < k < c.r + c.rs else 0), c.cs, c.box, c.nest)
                    for c in out]
     return out, cols, rows
+
+
+def _inner_frames(v: bytes, hb: bytes, w: int, h: int, u: float, ink) -> list[tuple]:
+    """Khung các bảng con nằm trong ô: hai kẻ dọc cùng đầu cùng cuối, mỗi kẻ cách kẻ dọc của bảng ngoài một khe hẹp (tới
+    10 mm) không có kẻ ngang nào đi qua, kẻ ngang trên và dưới nối hai kẻ. v: kẻ dọc theo ảnh xoay (chưa kéo cho chạm kẻ
+    ngang, nếu không kẻ bảng con dính vào bảng ngoài), hb: kẻ ngang; u: số điểm mỗi mm;
+    ink(x, y0, y1): số nét mực cột x của ảnh gốc đi qua.
+    Trả về (trái, trên, phải, dưới, kẻ ngoài bên trái, kẻ ngoài bên phải)."""
+    far = int(10 * u)
+    sides: dict = {-1: [], 1: []}
+    for (y0, x0, y1, x1, _n) in _components(v, h, (0, 0, h, w), on=True):
+        if y1 - y0 < 5 * u:
+            continue
+        for side in (-1, 1):
+            gaps = []
+            for i in range(1, 10):
+                y = y0 + (y1 - y0) * i // 10
+                own = [x for x in range(x0, x1) if v[x * h + y]]
+                if not own:
+                    continue
+                x = min(own) if side < 0 else max(own)
+                for d in range(1, far + 1):
+                    if not 0 <= x + side * d < w:
+                        break
+                    if v[(x + side * d) * h + y]:
+                        gaps.append((x + side * d, x))
+                        break
+            if len(gaps) < 5:                                                # kẻ ngoài có thể đứt quãng
+                continue
+            outer, own = sorted(g[0] for g in gaps)[len(gaps) // 2], sorted(g[1] for g in gaps)[len(gaps) // 2]
+            mid, trim = (outer + own) / 2, int(1.5 * u)                  # hai đầu có thể chạm kẻ ngang của ô ngoài
+            if ink(mid, y0, y1) <= 1 or ink(mid, y0 + trim, y1 - trim) == 0:
+                sides[side].append((own, y0, y1, outer))
+    out = []
+    for side in (-1, 1):                              # một kẻ liền, kẻ bên kia có thể đứt thành vài đoạn
+        for (x, y0, y1, o) in sides[side]:
+            near = [q for q in sides[-side] if (q[0] - x) * side < -25 * u and q[1] >= y0 - 6 * u and q[2] <= y1 + 6 * u]
+            if not near:
+                continue
+            base = max(near, key=lambda q: (q[2] - q[1], -q[1]))                # đoạn dài nhất và các đoạn thẳng hàng với nó
+            near = [q for q in near if abs(q[0] - base[0]) <= 4]
+            a, b = min(q[1] for q in near), max(q[2] for q in near)
+            if abs(a - y0) > 6 * u or abs(b - y1) > 6 * u or sum(q[2] - q[1] for q in near) < 0.5 * (y1 - y0):
+                continue
+            (xa, oa), (xb, ob) = ((x, o), (base[0], base[3])) if side < 0 else ((base[0], base[3]), (x, o))
+            ya, yb = min(y0, a), max(y1, b)
+            across = [sum(1 for x in range(xa, xb) if any(hb[y * w + x] for y in range(max(m - 5, 0), min(m + 5, h)))) for m in (ya, yb - 1)]
+            if min(across) >= 0.6 * (xb - xa) and (xa, ya, xb, yb, oa, ob) not in out:
+                out.append((xa, ya, xb, yb, oa, ob))
+    return out
+
+
+def _mark_nested(cells: list[tuple], frames: list[tuple], u: float) -> list[tuple]:
+    """Ô ngoài có bảng con: đánh số các ô bên trong nó, đưa mép bảng con ra sát mép ô ngoài để hai bảng chung lưới, bỏ các
+    khe trắng. Hàng của ô ngoài lấy theo ô bên cạnh. cells: (trái, trên, phải, dưới) -> thêm (vùng trong ô, số ô ngoài)."""
+    out = [(*c, c, 0) for c in cells]
+    regions: dict = {}
+    for fr in frames:
+        xa, ya, xb, yb, oa, ob = fr
+        mid = (ya + yb) / 2
+        beside = [c for c in cells if (c[2] <= oa + 3 or c[0] >= ob - 3) and c[1] <= mid <= c[3] and c[1] <= ya + 2.5 * u and c[3] >= yb - 2.5 * u]
+        if beside:
+            near = min(beside, key=lambda c: (c[3] - c[1], c[0]))
+            key = next((k for k in regions if k[:2] == (near[1], near[3]) and abs(k[2] - oa) <= 10), (near[1], near[3], oa))
+            regions.setdefault(key, []).append(fr)
+    for n, ((top, bottom, _), frs) in enumerate(regions.items(), 1):
+        left, right = min(fr[4] for fr in frs), max(fr[5] for fr in frs)
+        new, inner = [], 0
+        for c in out:
+            x0, y0, x1, y1 = c[4]
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            if not (left < cx < right and top <= cy <= bottom):
+                new.append(c)
+                continue
+            fr = next((fr for fr in frs if fr[0] <= cx <= fr[2] and fr[1] <= cy <= fr[3]), None)
+            if fr:
+                inner += 1
+                new.append((left + 2 if abs(x0 - fr[0]) <= 4 else x0, y0, right - 2 if abs(x1 - fr[2]) <= 4 else x1, y1, c[4], n))
+            elif x1 - x0 >= 0.5 * (right - left) and y1 - y0 >= 2.5 * u:
+                new.append((left + 2, y0, right - 2, y1, c[4], n))
+        if inner < 2:
+            continue
+        mine = [c for c in new if c[5] == n]
+        lo, hi = min(c[1] for c in mine), max(c[3] for c in mine)
+        out = [(c[0], top if c[5] == n and c[1] <= lo + 4 else c[1], c[2], bottom if c[5] == n and c[3] >= hi - 4 else c[3], c[4], c[5]) for c in new]
+    return out
 
 
 def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
@@ -392,6 +483,11 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
     v0 = Image.frombytes("L", (h, w), bytes(vmask))
     tv = _thicken(v0)
     vl = ImageChops.lighter(v0, ImageChops.subtract(_bridge(tv, bridge, max(int(dpi * 0.2 / f), 4), gap_ok), tv))
+
+    def ink(x, y0, y1):                            # số nét mực (đoạn tối liền) trên cột x của ảnh gốc
+        col = bytes(1 if gt[min(int((x + 0.5) * f), W - 1) * H + y] < LINE_DARK else 0 for y in range(y0 * f, min(y1 * f, H)))
+        return len(_ON.findall(col))
+    frames = _inner_frames(vl.tobytes(), hb, w, h, dpi / f / 25.4, ink)
     hl2 = _snap(hl, vl.transpose(T), snap, bridge, hfaint)
     vl = _snap(vl, hl.transpose(T), snap, bridge, faint)   # đầu kẻ dừng sát kẻ vuông góc: kéo cho chạm (ô khép kín)
     lines = ImageChops.lighter(hl2, vl.transpose(T))
@@ -429,6 +525,7 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
                 cells.append(c[:4])
         if len(cells) <= 2 and any((c[3] - c[1]) * f > 0.5 * H for c in cells):   # khung viền cả trang, không phải bảng
             continue                                       # (bảng thật cả trang có nhiều ô: ô «Nội dung» cao vẫn giữ)
+        cells = _mark_nested(cells, [fr for fr in frames if bx0 <= fr[0] and fr[2] <= bx1 and by0 <= fr[1] and fr[3] <= by1], dpi / f / 25.4)
         colg = _split_groups(_cluster([v for c in cells for v in (c[0], c[2])], tol),
                              [(c[0], c[2]) for c in cells if c[2] - c[0] > tol])       # khe hẹp cạnh bảng con: bỏ qua
         rowg = _split_groups(_cluster([v for c in cells for v in (c[1], c[3])], tol),
@@ -450,7 +547,7 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
         rows = [int(round(sum(g) / len(g) * f)) for g in rowg]
         taken = [[False] * ncols for _ in range(nrows)]
         out = []
-        for (cx0, cy0, cx1, cy1) in sorted(cells, key=lambda c: (c[1], c[0])):
+        for (cx0, cy0, cx1, cy1, inside, nest) in sorted(cells, key=lambda c: (c[1], c[0])):
             c0, c1 = _index(colg, cx0), _index(colg, cx1)
             r0, r1 = _index(rowg, cy0), _index(rowg, cy1)
             if c1 <= c0 or r1 <= r0 or any(taken[r][c] for r in range(r0, r1) for c in range(c0, c1)):
@@ -458,7 +555,7 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
             for r in range(r0, r1):
                 for c in range(c0, c1):
                     taken[r][c] = True
-            out.append(Cell(r0, c0, r1 - r0, c1 - c0, (cx0 * f, cy0 * f, cx1 * f, cy1 * f)))
+            out.append(Cell(r0, c0, r1 - r0, c1 - c0, tuple(v * f for v in inside), nest))
         if sum(map(sum, taken)) < 0.7 * nrows * ncols:  # lưới phần lớn không khớp ô thật: kẻ quá mờ / quá dày
             continue
         out, cols, rows = _drop_empty_lines(out, cols, rows)
@@ -473,11 +570,25 @@ def detect(image: Image.Image, dpi: Optional[float] = None) -> list[Table]:
                 if not taken[r][c]:
                     out.append(Cell(r, c, 1, 1, (cols[c], rows[r], cols[c + 1], rows[r + 1])))
         out.sort(key=lambda c: (c.r, c.c))
+        for n, (r0, k0, r1, k1) in _nest_boxes(out).items():       # ô trống nằm trong ô ngoài có bảng con
+            for c in out:
+                if r0 <= c.r <= r1 and k0 <= c.c <= k1:
+                    c.nest = n
         pad = 3
         box = (max(ux0 - pad, 0) * f, max(uy0 - pad, 0) * f, min((ux1 + pad) * f, W), min((uy1 + pad) * f, H))
         tables.append(Table(box, cols, rows, out, dpi))
     tables.sort(key=lambda t: (t.box[1], t.box[0]))
     return tables
+
+
+def _nest_boxes(cells: list[Cell]) -> dict:
+    """{số ô ngoài có bảng con: (hàng đầu, cột đầu, hàng cuối, cột cuối)}."""
+    out: dict = {}
+    for c in cells:
+        if c.nest:
+            b = out.get(c.nest, (c.r, c.c, c.r, c.c))
+            out[c.nest] = (min(b[0], c.r), min(b[1], c.c), max(b[2], c.r + c.rs - 1), max(b[3], c.c + c.cs - 1))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -564,6 +675,7 @@ def split_rows(t: Table, ti: int, words: list[tuple], owner: dict) -> None:
     nếu chữ hai bên là hai khối rời (cách nhau từ một chiều cao từ trở lên) và không từ nào vắt qua biên. Ô gộp thật
     (chữ ở giữa ô, hay nhiều dòng sát nhau) giữ nguyên."""
     new_cells = []
+    nests = _nest_boxes(t.cells).values()             # kẻ hàng của bảng con không chia các ô bên ngoài nó
     for c in t.cells:
         if c.rs < 2:
             new_cells.append(c)
@@ -574,6 +686,8 @@ def split_rows(t: Table, ti: int, words: list[tuple], owner: dict) -> None:
         if ws:
             hgt = sorted(w[3] - w[1] for w in ws)[len(ws) // 2]
             for r in range(c.r + 1, c.r + c.rs):
+                if not c.nest and any(b[0] < r <= b[2] for b in nests):
+                    continue
                 b = t.rows[r]
                 above = [w for w in ws if (w[1] + w[3]) / 2 < b]
                 below = [w for w in ws if (w[1] + w[3]) / 2 >= b]
@@ -589,7 +703,7 @@ def split_rows(t: Table, ti: int, words: list[tuple], owner: dict) -> None:
             r0, r1 = bounds[k], bounds[k + 1]
             y0 = c.box[1] if r0 == c.r else t.rows[r0]
             y1 = c.box[3] if r1 == c.r + c.rs else t.rows[r1]
-            pieces.append(Cell(r0, c.c, r1 - r0, c.cs, (c.box[0], y0, c.box[2], y1)))
+            pieces.append(Cell(r0, c.c, r1 - r0, c.cs, (c.box[0], y0, c.box[2], y1), c.nest))
         for i in ids:
             cy = (words[i][1] + words[i][3]) / 2
             owner[i] = (ti, next((p for p in pieces if cy < t.rows[p.r + p.rs] or p is pieces[-1]), pieces[-1]))
@@ -650,4 +764,17 @@ def markdown(t: Table, texts: dict) -> list[str]:
     first = [x for x in grid[0] if x not in (MERGE_LEFT, MERGE_UP)]
     filled = [x for x in first if x]
     header = t.nrows >= 2 and len(filled) * 2 >= len(first) and not any(_NUMERIC.match(x) for x in filled)
+    marked = False
+    for (r0, k0, r1, k1) in _nest_boxes(t.cells).values():          # ô có bảng con: đánh dấu hai đầu hàng đầu của nó
+        last = max(k for k in range(k0, k1 + 1) if k == k0 or grid[r0][k] not in (MERGE_LEFT, MERGE_UP))
+        save = grid[r0][k0], grid[r0][last]
+        grid[r0][k0] = f"{NEST} {grid[r0][k0]}".rstrip()
+        grid[r0][last] = f"{grid[r0][last]} {NEST}".lstrip()
+        if (r0, k0, r1, k1) in nest_regions(grid):
+            marked = True
+        else:
+            grid[r0][last] = save[1]
+            grid[r0][k0] = save[0]
+    if marked:
+        rows = ["| " + " | ".join(row) + " |" for row in grid]
     return [rows[0], sep] + rows[1:] if header else [sep] + rows

@@ -159,6 +159,9 @@ Tuỳ chọn **Dựng lại bảng kẻ khung thành bảng Word** (Tesseract, b
 2. Vùng trắng được kẻ bao kín là một ô – ô gộp cột, gộp hàng ra đúng. Đường biên hàng / cột gom từ mép các ô.
    Bảng con nằm trong ô «Nội dung» (bảng mức giảm lãi suất, bảng mã sản phẩm) được ghép vào bảng ngoài: cột bảng con
    thành cột gộp, đoạn chữ trên / giữa / dưới bảng con là ô gộp ngang; khe hẹp giữa bảng con và kẻ ô ngoài bị bỏ.
+   Ô ngoài được đánh dấu bằng hai dấu `▣` ở hai đầu hàng đầu của nó. Bảng con nhận ra nhờ khung riêng: hai kẻ dọc cùng đầu
+   cùng cuối, cách kẻ ô ngoài một khe không có kẻ ngang đi qua. File Word dựng lại thành bảng thật nằm trong ô, có khe hở quanh
+   viền như trên giấy; Excel không có bảng trong ô nên giữ lưới chung. Bảng kéo sang trang sau nối theo khung bảng ngoài.
 3. Tesseract đọc cả trang như khi không dựng bảng (chữ không đổi), rồi từng từ được xếp vào ô theo vị trí. Chữ rác do
    kẻ sinh ra («|», «1», «]» nằm trên đường kẻ) bị bỏ; ô trống (số thứ tự đứng một mình hay bị bỏ) được đọc lại riêng.
 4. Ô gộp nhiều hàng nhưng chữ là hai khối rời (kẻ hàng in mất) được tách lại theo hàng.

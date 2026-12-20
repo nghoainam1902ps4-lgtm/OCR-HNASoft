@@ -853,9 +853,9 @@ def download_xlsx(job_id: str, kieu: str = kieu_van_ban.TU_DONG):
     tmp = path.with_name(f"{path.stem}_{uuid.uuid4().hex[:8]}.tmp.docx")
     try:
         if any(p.layout for p in pages):
-            build_docx_nd30(pages, tmp, kieu or kieu_van_ban.TU_DONG)
+            build_docx_nd30(pages, tmp, kieu or kieu_van_ban.TU_DONG, nested=False)
         else:
-            build_docx([p.text for p in pages], tmp)
+            build_docx([p.text for p in pages], tmp, nested=False)
         build_xlsx(tmp, path)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Không tạo được file Excel: {exc}") from exc

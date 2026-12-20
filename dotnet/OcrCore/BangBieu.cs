@@ -17,6 +17,7 @@ namespace OcrTiengViet
     {
         public int R, C, Rs, Cs;
         public int X0, Y0, X1, Y1;              // vùng trong ô (điểm ảnh của trang)
+        public int Nest;                        // > 0: thuộc ô ngoài có bảng con, số thứ tự ô ngoài
     }
 
     public class BangTable
@@ -34,7 +35,7 @@ namespace OcrTiengViet
             return new BangTable
             {
                 X0 = s(X0), Y0 = s(Y0), X1 = s(X1), Y1 = s(Y1), Cols = Cols.Select(s).ToList(), Rows = Rows.Select(s).ToList(),
-                Cells = Cells.Select(c => new BangCell { R = c.R, C = c.C, Rs = c.Rs, Cs = c.Cs, X0 = s(c.X0), Y0 = s(c.Y0), X1 = s(c.X1), Y1 = s(c.Y1) }).ToList(),
+                Cells = Cells.Select(c => new BangCell { R = c.R, C = c.C, Rs = c.Rs, Cs = c.Cs, X0 = s(c.X0), Y0 = s(c.Y0), X1 = s(c.X1), Y1 = s(c.Y1), Nest = c.Nest }).ToList(),
                 Dpi = Dpi * f,
             };
         }
@@ -423,6 +424,121 @@ namespace OcrTiengViet
             return o;
         }
 
+        /// <summary>Như _inner_frames: khung các bảng con nằm trong ô (hai kẻ dọc cùng đầu cùng cuối, mỗi kẻ cách kẻ dọc của bảng ngoài
+        /// một khe hẹp không có kẻ ngang đi qua): trái, trên, phải, dưới, kẻ ngoài trái, kẻ ngoài phải.</summary>
+        static List<int[]> InnerFrames(byte[] v, byte[] hb, int w, int h, double u, Func<double, int, int, int> ink)
+        {
+            int far = (int)(10 * u);
+            var sides = new[] { new List<int[]>(), new List<int[]>() };
+            foreach (var c in Components(v, h, 0, 0, h, w, true))
+            {
+                int y0 = c[0], x0 = c[1], y1 = c[2], x1 = c[3];
+                if (y1 - y0 < 5 * u) continue;
+                for (int s = 0; s < 2; s++)
+                {
+                    int side = s == 0 ? -1 : 1;
+                    var outers = new List<int>();
+                    var owns = new List<int>();
+                    for (int i = 1; i < 10; i++)
+                    {
+                        int y = y0 + (y1 - y0) * i / 10, x = -1;
+                        for (int k = x0; k < x1; k++) if (v[k * h + y] != 0) { x = k; if (side < 0) break; }
+                        if (x < 0) continue;
+                        for (int d = 1; d <= far; d++)
+                        {
+                            int q = x + side * d;
+                            if (q < 0 || q >= w) break;
+                            if (v[q * h + y] != 0) { outers.Add(q); owns.Add(x); break; }
+                        }
+                    }
+                    if (outers.Count < 5) continue;                        // kẻ ngoài có thể đứt quãng
+                    outers.Sort();
+                    owns.Sort();
+                    int outer = outers[outers.Count / 2], own = owns[owns.Count / 2], trim = (int)(1.5 * u);      // hai đầu có thể chạm kẻ ngang của ô ngoài
+                    double mid = (outer + own) / 2.0;
+                    if (ink(mid, y0, y1) <= 1 || ink(mid, y0 + trim, y1 - trim) == 0) sides[s].Add(new[] { own, y0, y1, outer });
+                }
+            }
+            var o = new List<int[]>();
+            for (int s = 0; s < 2; s++)                      // một kẻ liền, kẻ bên kia có thể đứt thành vài đoạn
+                foreach (var m0 in sides[s])
+                {
+                    int side = s == 0 ? -1 : 1, y0 = m0[1], y1 = m0[2];
+                    var near = sides[1 - s].Where(q => (q[0] - m0[0]) * side < -25 * u && q[1] >= y0 - 6 * u && q[2] <= y1 + 6 * u).ToList();
+                    if (near.Count == 0) continue;
+                    var main = near.OrderByDescending(q => q[2] - q[1]).ThenBy(q => q[1]).First();      // đoạn dài nhất và các đoạn thẳng hàng với nó
+                    near = near.Where(q => Math.Abs(q[0] - main[0]) <= 4).ToList();
+                    int top = near.Min(q => q[1]), bottom = near.Max(q => q[2]);
+                    if (Math.Abs(top - y0) > 6 * u || Math.Abs(bottom - y1) > 6 * u || near.Sum(q => q[2] - q[1]) < 0.5 * (y1 - y0)) continue;
+                    var a = s == 0 ? m0 : main;
+                    var b = s == 0 ? main : m0;
+                    int ya = Math.Min(y0, top), yb = Math.Max(y1, bottom), least = int.MaxValue;
+                    foreach (int m in new[] { ya, yb - 1 })
+                    {
+                        int across = 0;
+                        for (int x = a[0]; x < b[0]; x++)
+                            for (int y = Math.Max(m - 5, 0); y < Math.Min(m + 5, h); y++) if (hb[y * w + x] != 0) { across++; break; }
+                        least = Math.Min(least, across);
+                    }
+                    var fr = new[] { a[0], ya, b[0], yb, a[3], b[3] };
+                    if (least >= 0.6 * (b[0] - a[0]) && !o.Any(q => q.SequenceEqual(fr))) o.Add(fr);
+                }
+            return o;
+        }
+
+        sealed class RawCell { public int X0, Y0, X1, Y1, Nest; public int[] In; }       // toạ độ để dựng lưới; In: vùng trong ô
+
+        /// <summary>Như _mark_nested: đánh số các ô bên trong ô ngoài có bảng con, đưa mép bảng con ra sát mép ô ngoài, bỏ các khe trắng.</summary>
+        static List<RawCell> MarkNested(List<int[]> cells, List<int[]> frames, double u)
+        {
+            var o = cells.Select(c => new RawCell { X0 = c[0], Y0 = c[1], X1 = c[2], Y1 = c[3], In = c }).ToList();
+            var regions = new List<KeyValuePair<int[], List<int[]>>>();                  // {trên, dưới, kẻ ngoài trái} -> các khung
+            foreach (var fr in frames)
+            {
+                double mid = (fr[1] + fr[3]) / 2.0;
+                var near = cells.Where(c => (c[2] <= fr[4] + 3 || c[0] >= fr[5] - 3) && c[1] <= mid && mid <= c[3] && c[1] <= fr[1] + 2.5 * u && c[3] >= fr[3] - 2.5 * u)
+                    .OrderBy(c => c[3] - c[1]).ThenBy(c => c[0]).FirstOrDefault();
+                if (near == null) continue;
+                int at = regions.FindIndex(x => x.Key[0] == near[1] && x.Key[1] == near[3] && Math.Abs(x.Key[2] - fr[4]) <= 10);
+                if (at < 0) { at = regions.Count; regions.Add(new KeyValuePair<int[], List<int[]>>(new[] { near[1], near[3], fr[4] }, new List<int[]>())); }
+                regions[at].Value.Add(fr);
+            }
+            for (int n = 1; n <= regions.Count; n++)
+            {
+                int top = regions[n - 1].Key[0], bottom = regions[n - 1].Key[1], inner = 0;
+                var frs = regions[n - 1].Value;
+                int left = frs.Min(fr => fr[4]), right = frs.Max(fr => fr[5]);
+                var fresh = new List<RawCell>();
+                foreach (var c in o)
+                {
+                    int x0 = c.In[0], y0 = c.In[1], x1 = c.In[2], y1 = c.In[3];
+                    double cx = (x0 + x1) / 2.0, cy = (y0 + y1) / 2.0;
+                    if (!(left < cx && cx < right && top <= cy && cy <= bottom)) { fresh.Add(c); continue; }
+                    var fr = frs.FirstOrDefault(q => q[0] <= cx && cx <= q[2] && q[1] <= cy && cy <= q[3]);
+                    if (fr != null)
+                    {
+                        inner++;
+                        fresh.Add(new RawCell { X0 = Math.Abs(x0 - fr[0]) <= 4 ? left + 2 : x0, Y0 = y0, X1 = Math.Abs(x1 - fr[2]) <= 4 ? right - 2 : x1, Y1 = y1, In = c.In, Nest = n });
+                    }
+                    else if (x1 - x0 >= 0.5 * (right - left) && y1 - y0 >= 2.5 * u)
+                        fresh.Add(new RawCell { X0 = left + 2, Y0 = y0, X1 = right - 2, Y1 = y1, In = c.In, Nest = n });
+                }
+                if (inner < 2) continue;
+                var mine = fresh.Where(c => c.Nest == n).ToList();
+                int lo = mine.Min(c => c.Y0), hi = mine.Max(c => c.Y1);
+                foreach (var c in mine) { if (c.Y0 <= lo + 4) c.Y0 = top; if (c.Y1 >= hi - 4) c.Y1 = bottom; }
+                o = fresh;
+            }
+            return o;
+        }
+
+        /// <summary>{số ô ngoài có bảng con: {hàng đầu, cột đầu, hàng cuối, cột cuối}}, theo thứ tự gặp.</summary>
+        static List<KeyValuePair<int, int[]>> NestBoxes(List<BangCell> cells)
+        {
+            return cells.Where(c => c.Nest > 0).GroupBy(c => c.Nest)
+                .Select(g => new KeyValuePair<int, int[]>(g.Key, new[] { g.Min(c => c.R), g.Min(c => c.C), g.Max(c => c.R + c.Rs - 1), g.Max(c => c.C + c.Cs - 1) })).ToList();
+        }
+
         // ------------------------------------------------------------------------------------------------
         // Tìm bảng
         // ------------------------------------------------------------------------------------------------
@@ -489,6 +605,20 @@ namespace OcrTiengViet
             var bv = Bridge(tv, h, w, bridge, Math.Max((int)(dpi * 0.2 / f), 4), gapOk);
             var vl = (byte[])vmask.Clone();
             for (int i = 0; i < vl.Length; i++) if (bv[i] > tv[i] && bv[i] - tv[i] > vl[i]) vl[i] = (byte)(bv[i] - tv[i]);
+            Func<double, int, int, int> ink = (x, y0, y1) =>           // số nét mực (đoạn tối liền) trên cột x của ảnh gốc
+            {
+                int col = Math.Min((int)((x + 0.5) * f), W - 1), n = 0;
+                bool on = false;
+                for (int y = y0 * f; y < Math.Min(y1 * f, H); y++)
+                {
+                    bool dark = gray.Data[y * W + col] < LineDark;
+                    if (dark && !on) n++;
+                    on = dark;
+                }
+                return n;
+            };
+            double mmPx = dpi / f / 25.4;
+            var frames = InnerFrames(vl, hl, w, h, mmPx, ink);
             var hl2 = Snap(hl, Transpose(vl, h, w), w, h, snap, bridge, hfaint);
             vl = Snap(vl, Transpose(hl, w, h), h, w, snap, bridge, faint);
             var vlN = Transpose(vl, h, w);
@@ -538,7 +668,7 @@ namespace OcrTiengViet
             {
                 var raw = groups[gi].Item2;
                 if (nested.Contains(gi) || raw.Count < 2) continue;
-                var cells = new List<int[]>();
+                var flat = new List<int[]>();
                 for (int a = 0; a < raw.Count; a++)            // ô bao quanh bảng con: tách dải
                 {
                     var c = raw[a];
@@ -548,33 +678,35 @@ namespace OcrTiengViet
                         var d = raw[b];
                         wraps = b != a && c[0] <= d[0] && d[2] <= c[2] && c[1] <= d[1] && d[3] <= c[3];
                     }
-                    if (wraps) cells.AddRange(Bands(c, groups[gi].Item3[a]));
-                    else cells.Add(new[] { c[0], c[1], c[2], c[3] });
+                    if (wraps) flat.AddRange(Bands(c, groups[gi].Item3[a]));
+                    else flat.Add(new[] { c[0], c[1], c[2], c[3] });
                 }
-                if (cells.Count <= 2 && cells.Any(c => (c[3] - c[1]) * f > 0.5 * H)) continue;
-                var colg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c[0], c[2] }), tol),
-                    cells.Where(c => c[2] - c[0] > tol).Select(c => new double[] { c[0], c[2] }).ToList());
-                var rowg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c[1], c[3] }), tol),
-                    cells.Where(c => c[3] - c[1] > tol).Select(c => new double[] { c[1], c[3] }).ToList());
+                if (flat.Count <= 2 && flat.Any(c => (c[3] - c[1]) * f > 0.5 * H)) continue;
+                var gb = groups[gi].Item1;
+                var cells = MarkNested(flat, frames.Where(fr => gb[0] <= fr[0] && fr[2] <= gb[2] && gb[1] <= fr[1] && fr[3] <= gb[3]).ToList(), mmPx);
+                var colg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c.X0, c.X1 }), tol),
+                    cells.Where(c => c.X1 - c.X0 > tol).Select(c => new double[] { c.X0, c.X1 }).ToList());
+                var rowg = SplitGroups(Cluster(cells.SelectMany(c => new double[] { c.Y0, c.Y1 }), tol),
+                    cells.Where(c => c.Y1 - c.Y0 > tol).Select(c => new double[] { c.Y0, c.Y1 }).ToList());
                 if (colg.Count < 2 || rowg.Count < 2) continue;
                 int ncols = colg.Count - 1, nrows = rowg.Count - 1;
                 if (ncols < 2) continue;
-                int ux0 = cells.Min(c => c[0]), uy0 = cells.Min(c => c[1]), ux1 = cells.Max(c => c[2]), uy1 = cells.Max(c => c[3]);
-                long area = cells.Sum(c => (long)(c[2] - c[0]) * (c[3] - c[1]));
+                int ux0 = cells.Min(c => c.X0), uy0 = cells.Min(c => c.Y0), ux1 = cells.Max(c => c.X1), uy1 = cells.Max(c => c.Y1);
+                long area = cells.Sum(c => (long)(c.X1 - c.X0) * (c.Y1 - c.Y0));
                 if (area < 0.6 * (ux1 - ux0) * (uy1 - uy0)) continue;
                 if ((ux1 - ux0) * f < 2.5 * dpi && nrows <= 3) continue;
                 var cols = colg.Select(g => (int)Math.Round(g.Sum() / g.Count * f)).ToList();
                 var rows = rowg.Select(g => (int)Math.Round(g.Sum() / g.Count * f)).ToList();
                 var taken = new bool[nrows, ncols];
                 var outCells = new List<BangCell>();
-                foreach (var c in cells.OrderBy(c => c[1]).ThenBy(c => c[0]))
+                foreach (var c in cells.OrderBy(c => c.Y0).ThenBy(c => c.X0))
                 {
-                    int c0 = Index(colg, c[0]), c1 = Index(colg, c[2]), r0 = Index(rowg, c[1]), r1 = Index(rowg, c[3]);
+                    int c0 = Index(colg, c.X0), c1 = Index(colg, c.X1), r0 = Index(rowg, c.Y0), r1 = Index(rowg, c.Y1);
                     bool clash = c1 <= c0 || r1 <= r0;
                     for (int r = r0; !clash && r < r1; r++) for (int k = c0; k < c1; k++) if (taken[r, k]) { clash = true; break; }
                     if (clash) continue;
                     for (int r = r0; r < r1; r++) for (int k = c0; k < c1; k++) taken[r, k] = true;
-                    outCells.Add(new BangCell { R = r0, C = c0, Rs = r1 - r0, Cs = c1 - c0, X0 = c[0] * f, Y0 = c[1] * f, X1 = c[2] * f, Y1 = c[3] * f });
+                    outCells.Add(new BangCell { R = r0, C = c0, Rs = r1 - r0, Cs = c1 - c0, X0 = c.In[0] * f, Y0 = c.In[1] * f, X1 = c.In[2] * f, Y1 = c.In[3] * f, Nest = c.Nest });
                 }
                 int covered = 0;
                 foreach (bool t in taken) if (t) covered++;
@@ -588,6 +720,8 @@ namespace OcrTiengViet
                     for (int k = 0; k < ncols; k++)
                         if (!taken[r, k]) outCells.Add(new BangCell { R = r, C = k, Rs = 1, Cs = 1, X0 = cols[k], Y0 = rows[r], X1 = cols[k + 1], Y1 = rows[r + 1] });
                 outCells = outCells.OrderBy(c => c.R).ThenBy(c => c.C).ToList();
+                foreach (var b in NestBoxes(outCells))                // ô trống nằm trong ô ngoài có bảng con
+                    foreach (var c in outCells) if (b.Value[0] <= c.R && c.R <= b.Value[2] && b.Value[1] <= c.C && c.C <= b.Value[3]) c.Nest = b.Key;
                 const int pad = 3;
                 var tb = new BangTable
                 {
@@ -663,6 +797,7 @@ namespace OcrTiengViet
         static void SplitRows(BangTable t, int ti, List<TsvWord> words, Dictionary<int, KeyValuePair<int, BangCell>> owner, List<int> ownerOrder)
         {
             var newCells = new List<BangCell>();
+            var nests = NestBoxes(t.Cells);                             // kẻ hàng của bảng con không chia các ô bên ngoài nó
             foreach (var c in t.Cells)
             {
                 if (c.Rs < 2) { newCells.Add(c); continue; }
@@ -674,6 +809,7 @@ namespace OcrTiengViet
                     int hgt = ws.Select(w => w.Bottom - w.Top).OrderBy(x => x).ElementAt(ws.Count / 2);
                     for (int r = c.R + 1; r < c.R + c.Rs; r++)
                     {
+                        if (c.Nest == 0 && nests.Any(x => x.Value[0] < r && r <= x.Value[2])) continue;
                         int b = t.Rows[r];
                         var above = ws.Where(w => (w.Top + w.Bottom) / 2.0 < b).ToList();
                         var below = ws.Where(w => (w.Top + w.Bottom) / 2.0 >= b).ToList();
@@ -692,7 +828,7 @@ namespace OcrTiengViet
                     int r0 = bounds[k], r1 = bounds[k + 1];
                     pieces.Add(new BangCell
                     {
-                        R = r0, C = c.C, Rs = r1 - r0, Cs = c.Cs, X0 = c.X0, X1 = c.X1,
+                        R = r0, C = c.C, Rs = r1 - r0, Cs = c.Cs, X0 = c.X0, X1 = c.X1, Nest = c.Nest,
                         Y0 = r0 == c.R ? c.Y0 : t.Rows[r0], Y1 = r1 == c.R + c.Rs ? c.Y1 : t.Rows[r1],
                     });
                 }
@@ -815,22 +951,31 @@ namespace OcrTiengViet
 
         static List<string> Markdown(BangTable t, Dictionary<BangCell, string> texts)
         {
-            var grid = new string[t.NRows, t.NCols];
-            for (int r = 0; r < t.NRows; r++) for (int k = 0; k < t.NCols; k++) grid[r, k] = "";
+            var grid = Enumerable.Range(0, t.NRows).Select(_ => Enumerable.Repeat("", t.NCols).ToList()).ToList();
             foreach (var c in t.Cells)
             {
                 for (int r = c.R; r < c.R + c.Rs; r++)
                     for (int k = c.C; k < c.C + c.Cs; k++)
-                        grid[r, k] = r > c.R ? MergeUp : k > c.C ? MergeLeft : "";
+                        grid[r][k] = r > c.R ? MergeUp : k > c.C ? MergeLeft : "";
                 string s;
-                grid[c.R, c.C] = texts.TryGetValue(c, out s) ? s : "";
+                grid[c.R][c.C] = texts.TryGetValue(c, out s) ? s : "";
             }
             var dashes = Enumerable.Range(0, t.NCols).Select(k => new string('-', Math.Max(3, (int)Math.Round((t.Cols[k + 1] - t.Cols[k]) / t.Dpi * 25.4 / 2))));
             string sep = "|" + string.Join("|", dashes.ToArray()) + "|";
-            var rows = Enumerable.Range(0, t.NRows).Select(r => "| " + string.Join(" | ", Enumerable.Range(0, t.NCols).Select(k => grid[r, k]).ToArray()) + " |").ToList();
-            var first = Enumerable.Range(0, t.NCols).Select(k => grid[0, k]).Where(x => x != MergeLeft && x != MergeUp).ToList();
+            var first = grid[0].Where(x => x != MergeLeft && x != MergeUp).ToList();
             var filled = first.Where(x => x.Length > 0).ToList();
             bool header = t.NRows >= 2 && filled.Count * 2 >= first.Count && !filled.Any(x => Numeric.IsMatch(x));
+            foreach (var box in NestBoxes(t.Cells).Select(b => b.Value))          // ô có bảng con: đánh dấu hai đầu hàng đầu của nó
+            {
+                var row = grid[box[0]];
+                int k0 = box[1], last = k0;
+                for (int k = k0; k <= box[3]; k++) if (row[k] != MergeLeft && row[k] != MergeUp) last = k;
+                string s0 = row[k0], s1 = row[last];
+                row[k0] = (DocxExport.Nest + " " + row[k0]).TrimEnd();
+                row[last] = (row[last] + " " + DocxExport.Nest).TrimStart();
+                if (!DocxExport.NestRegions(grid).Any(q => q.SequenceEqual(box))) { row[last] = s1; row[k0] = s0; }
+            }
+            var rows = grid.Select(r => "| " + string.Join(" | ", r) + " |").ToList();
             var res = new List<string>();
             if (header) { res.Add(rows[0]); res.Add(sep); res.AddRange(rows.Skip(1)); }
             else { res.Add(sep); res.AddRange(rows); }

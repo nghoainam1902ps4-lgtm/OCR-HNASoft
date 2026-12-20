@@ -582,7 +582,7 @@ namespace OcrTiengViet
             string docx = Path.Combine(Path.GetTempPath(), "ocr_excel_" + Guid.NewGuid().ToString("N") + ".docx");
             try
             {
-                OcrPipeline.BuildNd30(job, docx, kieu);
+                OcrPipeline.BuildNd30(job, docx, kieu, false);
                 return FromDocx(docx, outPath);
             }
             finally { try { File.Delete(docx); } catch (IOException) { } }

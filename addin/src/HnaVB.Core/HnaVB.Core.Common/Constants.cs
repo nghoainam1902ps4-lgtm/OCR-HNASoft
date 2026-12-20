@@ -5,13 +5,13 @@ namespace HnaVB.Core.Common
 {
 	public static class Constants
 	{
-		public const string CurrentVersion = "1.0.4";
+		public const string CurrentVersion = "1.0.5";
 
 		public const string AppDisplayName = "HNA Văn bản";
 
 		public const string AppDisplayNameUpper = "HNA Văn bản";
 
-		public const string VersionBadge = "v1.0.4";
+		public const string VersionBadge = "v1.0.5";
 
 		public const float A4WidthMm = 210f;
 

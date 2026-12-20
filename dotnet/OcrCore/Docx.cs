@@ -54,6 +54,7 @@ namespace OcrTiengViet
         public double IndentMm;
         public bool CantSplit;
         public bool ZeroCellMargins;
+        public int? CellMarginTwips;                 // lề trái, phải trong ô; null = theo kiểu bảng
         public bool Center;                          // bảng ở giữa trang
         public int HeaderRows;                       // số hàng đầu lặp lại ở mỗi trang
     }
@@ -186,6 +187,7 @@ namespace OcrTiengViet
                 sb.Append("<w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/><w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>");
             if (t.WidthsMm != null) sb.Append("<w:tblLayout w:type=\"fixed\"/>");
             if (t.ZeroCellMargins) sb.Append("<w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"0\" w:type=\"dxa\"/></w:tblCellMar>");
+            if (t.CellMarginTwips.HasValue) sb.AppendFormat("<w:tblCellMar><w:left w:w=\"{0}\" w:type=\"dxa\"/><w:right w:w=\"{0}\" w:type=\"dxa\"/></w:tblCellMar>", t.CellMarginTwips.Value);
             sb.Append("<w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"1\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>");
             sb.Append("</w:tblPr><w:tblGrid>");
             for (int c = 0; c < cols; c++)

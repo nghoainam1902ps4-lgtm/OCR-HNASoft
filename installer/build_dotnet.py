@@ -207,6 +207,14 @@ def smoke_test() -> None:
     ok = ok and xls
     log(f"  [{'OK' if ok else 'LOI'}] bang ke khung mau_bang_ke.jpg: {len(rows)} hang, Word co bang: {tbl}, Excel co so tien: {xls}" + ("" if ok else " - " + ascii(text[:300]) + p.stderr[-200:]))
     failed += not ok
+    # Bảng lồng nhau: bảng con phải là bảng nằm trong ô của bảng ngoài trong file Word
+    p = subprocess.run([str(exe), "--ocr", str(ROOT / "samples" / "mau_bang_long.png"), "--nd30", str(tmp / "long.docx"), "--kieu", "agribank"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(tmp))
+    doc = zipfile.ZipFile(tmp / "long.docx").read("word/document.xml") if (tmp / "long.docx").is_file() else b""
+    ok = doc.count(b"<w:tbl>") == 2 and b"</w:tbl></w:tc>" not in doc and doc.index(b"</w:tbl>") < doc.rindex(b"</w:tbl>") and b"THU-04" in doc
+    ok = ok and re.search(rb"<w:tc>(?:(?!</w:tc>).)*<w:tbl>", doc, re.S) is not None
+    log(f"  [{'OK' if ok else 'LOI'}] bang long nhau mau_bang_long.png: Word co {doc.count(b'<w:tbl>')} bang" + ("" if ok else " - " + p.stderr[-300:]))
+    failed += not ok
     # Từ điển: "tổ chưc => tổ chức" trong tusai.txt phải được tự sửa (chạy trên bản sao, không đụng tu_dien của gói).
     dict_dir = tmp / "tu_dien"
     shutil.copytree(STAGE / "tu_dien", dict_dir)

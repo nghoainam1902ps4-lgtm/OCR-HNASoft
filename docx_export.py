@@ -7,7 +7,7 @@ from typing import Iterable, Optional
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_BREAK, WD_COLOR_INDEX
+from docx.enum.text import WD_BREAK, WD_COLOR_INDEX, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Mm, Pt, RGBColor
@@ -123,6 +123,84 @@ def _is_table_sep(line: str) -> bool:
 
 
 MERGE_LEFT, MERGE_UP = "<<", "^^"   # ô gộp vào ô bên trái / phía trên (bảng kẻ khung dựng lại từ ảnh, bang_bieu.py)
+NEST = "▣"                          # hai đầu hàng đầu của ô ngoài có bảng con; xem nest_regions
+_HOLE = "\ue010"                    # trong lưới đã thu gọn: chỗ của ô có bảng con, theo sau là số thứ tự
+_NUMBERS = re.compile(r"^[\d\s.,%()/+\-–:]*$")
+
+
+def _origins(rows: list[list[str]]) -> dict:
+    """{(hàng, cột) của ô gốc: (số hàng, số cột)} theo các dấu "<<", "^^"."""
+    n_cols, taken, out = len(rows[0]), set(), {}
+    for r, row in enumerate(rows):
+        for c in range(n_cols):
+            if row[c] in (MERGE_LEFT, MERGE_UP) or (r, c) in taken:
+                continue
+            c_end, r_end = c, r
+            while c_end + 1 < n_cols and row[c_end + 1] == MERGE_LEFT:
+                c_end += 1
+            while r_end + 1 < len(rows) and rows[r_end + 1][c] == MERGE_UP:
+                r_end += 1
+            area = {(rr, cc) for rr in range(r, r_end + 1) for cc in range(c, c_end + 1)}
+            if area & taken:
+                c_end, r_end, area = c, r, {(r, c)}
+            taken |= area
+            out[r, c] = (r_end - r + 1, c_end - c + 1)
+    return out
+
+
+def nest_regions(rows: list[list[str]]) -> list[tuple]:
+    """Các ô ngoài có bảng con: (hàng đầu, cột đầu, hàng cuối, cột cuối). Cột: giữa hai dấu "▣" của một hàng; hàng: bằng ô thấp
+    nhất bên ngoài hai dấu bắt đầu cùng hàng đó. Vùng không hợp lệ (bảng sửa tay: ô vắt qua mép vùng, ô bên cạnh bị chia)
+    thì bỏ qua, bảng con nằm thẳng trong lưới như trước."""
+    spans = _origins(rows)
+    found = []
+    for r, row in enumerate(rows):
+        start = None
+        for c, text in enumerate(row):
+            if start is None and text.startswith(NEST):
+                start, text = c, text[len(NEST):]
+            if start is not None and text.endswith(NEST) and (r, start) in spans and (r, c) in spans:
+                beside = [n for (rr, cc), (n, _) in spans.items() if rr == r and not start <= cc <= c]
+                if beside:
+                    found.append((r, start, r + min(beside) - 1, c + spans[r, c][1] - 1))
+                start = None
+    ok = []
+    for (r0, c0, r1, c1) in found:
+        inside = lambda r, c: any(a <= r <= e and b <= c <= f for (a, b, e, f) in found if (a, e) == (r0, r1))  # noqa: E731, B023
+        good = r1 > r0
+        for (r, c), (n, m) in spans.items():
+            hit = r <= r1 and r + n > r0 and c <= c1 and c + m > c0
+            good = good and not (hit and not (r0 <= r and r + n - 1 <= r1 and c0 <= c and c + m - 1 <= c1))      # vắt qua mép vùng
+            good = good and not (not hit and not inside(r, c) and (r0 < r <= r1 or r0 <= r + n - 1 < r1))          # ô bên cạnh bắt đầu / hết giữa chừng
+        if good:
+            ok.append((r0, c0, r1, c1))
+    return ok
+
+
+def _squeeze(rows: list[list[str]], dashes: list[int]) -> tuple[list[list[str]], list[int]]:
+    """Bỏ các cột không có ô nào bắt đầu (chỉ có ở bảng con, hay ở phần khác của bảng), độ rộng cộng vào cột bên trái."""
+    starts = {c for _, c in _origins(rows)} | {0}
+    keep = [c for c in range(len(rows[0])) if c in starts]
+    wide = [sum(dashes[c:n]) for c, n in zip(keep, keep[1:] + [len(dashes)])] if dashes else []
+    return [[r[c] for c in keep] for r in rows], wide
+
+
+def _take_nested(rows: list[list[str]], dashes: list[int], nested: bool) -> tuple:
+    """Tách bảng con ra khỏi lưới -> (lưới ngoài, độ rộng cột, [(lưới con, độ rộng cột)]); bỏ dấu "▣". nested=False: để
+    nguyên lưới chung, chỉ bỏ dấu."""
+    regions = nest_regions(rows) if nested else []
+    rows = [[c if not c.startswith(NEST) and not c.endswith(NEST) else c.strip(NEST + " ") for c in r] for r in rows]
+    holes = []
+    for (r0, c0, r1, c1) in regions:
+        holes.append(([r[c0:c1 + 1] for r in rows[r0:r1 + 1]], dashes[c0:c1 + 1]))
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1):
+                rows[r][c] = MERGE_UP if r > r0 else MERGE_LEFT
+        rows[r0][c0] = f"{_HOLE}{len(holes) - 1}"
+    if holes:
+        gone = {r for (r0, _, r1, _) in regions for r in range(r0 + 1, r1 + 1)}
+        rows, dashes = _squeeze([r for i, r in enumerate(rows) if i not in gone], dashes)
+    return rows, dashes, holes
 
 
 def _table_text_width_mm(doc) -> float:
@@ -171,23 +249,52 @@ def _header_rows(rows: list[list[str]]) -> int:
     return n
 
 
-def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt: Optional[float] = None,
-               center: bool = False, repeat_header: bool = False):
-    """Bảng markdown -> bảng Word. Dòng phân cách sau hàng đầu: hàng đầu là tiêu đề (in đậm); dòng phân cách đứng
-    TRƯỚC hàng đầu: chỉ mang độ rộng cột. Số gạch của dòng phân cách = độ rộng cột / 2 mm khi có từ 4 gạch trở
-    lên ở cột nào đó (bảng dựng từ ảnh; mỗi cột ít nhất 10-15 mm theo từ dài nhất rồi co cả bảng cho vừa khổ giấy, chữ trong bảng cỡ 12
-    hoặc font_pt); ô "<<" / "^^" gộp vào ô bên trái / phía trên. center: bảng ở giữa trang; repeat_header: hàng đầu lặp
-    lại ở mỗi trang."""
-    has_header = len(lines) > 1 and _is_table_sep(lines[1])
+def _read_table(lines: list[str], nested: bool = True) -> Optional[dict]:
+    """Bảng markdown -> {rows, dashes, holes (bảng con), header}. Dòng phân cách sau hàng đầu: hàng đầu là tiêu đề (in đậm); dòng
+    phân cách đứng TRƯỚC hàng đầu: chỉ mang độ rộng cột. Số gạch của dòng phân cách = độ rộng cột / 2 mm khi có từ 4 gạch trở
+    lên ở cột nào đó (bảng dựng từ ảnh), không thì dashes rỗng. nested: bảng con (giữa hai dấu "▣") tách ra để dựng thành bảng
+    nằm trong ô, không thì chung lưới (Excel)."""
+    header = len(lines) > 1 and _is_table_sep(lines[1])
     seps = [l for l in lines[:2] if _is_table_sep(l)]
     rows = [_split_row(l) for l in lines if not _is_table_sep(l)]
     # ô chỉ toàn dấu * hoặc _ là lỗi sinh chữ của model -> để trống
     rows = [["" if re.fullmatch(r"[*_\s]*", c) else c for c in r] for r in rows]
     rows = [r for r in rows if any(c and c not in (MERGE_LEFT, MERGE_UP) for c in r)]
     if not rows:
-        return
+        return None
     n_cols = max(len(r) for r in rows)
     rows = [r + [""] * (n_cols - len(r)) for r in rows]
+    dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
+    if len(dashes) != n_cols or max(dashes) < 4:
+        dashes = []
+    rows, dashes, holes = _take_nested(rows, dashes, nested and bool(dashes))
+    return {"rows": rows, "dashes": dashes, "holes": holes, "header": header}
+
+
+def _join_table(a: dict, b: dict) -> bool:
+    """Nối b (đầu trang sau) vào a (cuối trang trước) nếu là một bảng: cùng số cột, độ rộng các cột gần giống."""
+    x, y = a["dashes"], b["dashes"]
+    if len(a["rows"][0]) != len(b["rows"][0]) or (x and y and sum(abs(p - q) for p, q in zip(x, y)) * 100 > 12 * max(sum(x), sum(y))):
+        return False
+    n = len(a["holes"])
+    a["rows"] += [[f"{_HOLE}{int(c[1:]) + n}" if c.startswith(_HOLE) else c for c in r] for r in b["rows"]]
+    a["holes"] += b["holes"]
+    return True
+
+
+def _add_table(doc, lines: list[str], nested: bool = True):
+    t = _read_table(lines, nested)
+    if t:
+        _draw_table(doc, t)
+
+
+def _draw_table(doc, t: dict, widths_mm: Optional[float] = None, font_pt: Optional[float] = None,
+                center: bool = False, repeat_header: bool = False):
+    """Bảng đã đọc (_read_table) -> bảng Word. Bảng dựng từ ảnh: mỗi cột ít nhất 10-15 mm theo từ dài nhất rồi co cả bảng cho
+    vừa khổ giấy, chữ trong bảng cỡ 12 hoặc font_pt; ô "<<" / "^^" gộp vào ô bên trái / phía trên. center: bảng ở giữa
+    trang; repeat_header: hàng đầu lặp lại ở mỗi trang."""
+    rows, dashes, holes, has_header = t["rows"], t["dashes"], t["holes"], t["header"]
+    from_image, n_cols = bool(dashes), len(rows[0])
     table = doc.add_table(rows=len(rows), cols=n_cols)
     table.style = "Table Grid"
     if center:
@@ -195,8 +302,6 @@ def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt
     if repeat_header and len(rows) > 1:                # tiêu đề gộp xuống hàng dưới thì lặp cả các hàng đó
         for i in range(_header_rows(rows)):
             table.rows[i]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
-    dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
-    from_image = len(dashes) == n_cols and max(dashes) >= 4
     if from_image:
         mm = _fit_widths([d * 2.0 for d in dashes], widths_mm or _table_text_width_mm(doc),
                          _least_widths(rows, font_pt or 12))
@@ -212,6 +317,10 @@ def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt
             if text in (MERGE_LEFT, MERGE_UP):
                 continue
             cell = table.cell(r_idx, c_idx)
+            if text.startswith(_HOLE):
+                c_end = next((c for c in range(c_idx + 1, n_cols) if row[c] != MERGE_LEFT), n_cols)
+                _add_nested(cell, *holes[int(text[1:])], sum(mm[c_idx:c_end]), font_pt or 12)
+                continue
             par = cell.paragraphs[0]
             par.paragraph_format.space_after = Pt(0)
             _add_inline(par, text, bold=has_header and r_idx == 0)
@@ -237,6 +346,78 @@ def _add_table(doc, lines: list[str], widths_mm: Optional[float] = None, font_pt
     doc.add_paragraph()
 
 
+def _thin(par, pt: float = 4):
+    """Đoạn rỗng thấp: khe giữa kẻ ô ngoài và kẻ bảng con."""
+    par.paragraph_format.space_after = Pt(0)
+    par.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    par.paragraph_format.line_spacing = Pt(pt)
+
+
+def _add_nested(cell, rows: list[list[str]], dashes: list[int], width_mm: float, font_pt: float):
+    """Nội dung ô ngoài: hàng gộp hết bề ngang là đoạn chữ trên / giữa / dưới, các hàng liền nhau còn lại là một bảng con."""
+    spans, parts = _origins(rows), []
+    for r, row in enumerate(rows):
+        if spans.get((r, 0)) == (1, len(row)):
+            if row[0]:
+                parts.append(row[0])
+        elif parts and isinstance(parts[-1], list) and parts[-1][1] == r:
+            parts[-1][1] = r + 1
+        else:
+            parts.append([r, r + 1])
+    par = cell.paragraphs[0]                                  # đoạn đang chờ nội dung
+    for k, part in enumerate(parts):
+        if isinstance(part, str):
+            if par is None:
+                par = cell.add_paragraph()
+            par.paragraph_format.space_after = Pt(0)
+            _add_inline(par, part)
+            for run in par.runs:
+                run.font.size = Pt(font_pt)
+            par = None
+            continue
+        if par is not None:                                   # ngay dưới kẻ ô ngoài hay ngay sau bảng con khác
+            _thin(par)
+        elif k:
+            cell.paragraphs[-1].paragraph_format.space_after = Pt(3)
+        sub, wide = _squeeze(rows[part[0]:part[1]], dashes)
+        limit = width_mm - 4                                  # hở mỗi bên 2 mm như trên giấy
+        mm = _fit_widths([d * 2.0 for d in wide], limit, _least_widths(sub, font_pt))
+        table = cell.add_table(rows=len(sub), cols=len(wide))     # kèm một đoạn rỗng sau bảng
+        table.style, table.alignment, table.autofit = "Table Grid", WD_TABLE_ALIGNMENT.CENTER, False
+        margins = OxmlElement("w:tblCellMar")                 # lề ô 1 mm: bảng con hẹp, chữ đỡ phải xuống dòng
+        for side in ("left", "right"):
+            el = OxmlElement(f"w:{side}")
+            el.set(qn("w:w"), "57")
+            el.set(qn("w:type"), "dxa")
+            margins.append(el)
+        look = table._tbl.tblPr.find(qn("w:tblLook"))
+        table._tbl.tblPr.append(margins) if look is None else look.addprevious(margins)
+        for col, w in zip(table.columns, mm):
+            col.width = Mm(w)
+        for line in table.rows:
+            for c, w in zip(line.cells, mm):
+                c.width = Mm(w)
+        first = [x for x in sub[0] if x not in (MERGE_LEFT, MERGE_UP)]
+        filled = [x for x in first if x]
+        head = len(sub) > 1 and len(filled) * 2 >= len(first) and not any(_NUMBERS.match(x) for x in filled)
+        where = _origins(sub)
+        for (r, c), (n, m) in where.items():
+            p = table.cell(r, c).paragraphs[0]
+            p.paragraph_format.space_after = Pt(0)
+            _add_inline(p, sub[r][c], bold=head and r == 0)
+            for run in p.runs:
+                run.font.size = Pt(font_pt)
+        for line in table.rows:
+            for c in line.cells:
+                c.paragraphs[0].paragraph_format.space_after = Pt(0)
+        for (r, c), (n, m) in where.items():
+            if n > 1 or m > 1:
+                table.cell(r, c).merge(table.cell(r + n - 1, c + m - 1))
+        par = cell.paragraphs[-1]
+    if par is not None:
+        _thin(par)
+
+
 def _is_table_line(line: str) -> bool:
     s = line.strip()
     return s.startswith("|") and s.count("|") >= 2
@@ -249,7 +430,7 @@ def _starts_table(lines: list[str], i: int) -> bool:
     return "|" in lines[i] and i + 1 < len(lines) and _is_table_sep(lines[i + 1])
 
 
-def add_markdown(doc, text: str):
+def add_markdown(doc, text: str, nested: bool = True):
     lines = _clean(text).split("\n")
     i = 0
     while i < len(lines):
@@ -263,7 +444,7 @@ def add_markdown(doc, text: str):
             while i < len(lines) and lines[i].strip() and "|" in lines[i]:
                 block.append(lines[i])
                 i += 1
-            _add_table(doc, block)
+            _add_table(doc, block, nested)
             continue
         m = _HEADING_RE.match(stripped)
         if m:
@@ -286,14 +467,14 @@ def add_markdown(doc, text: str):
         i += 1
 
 
-def build_docx(pages: Iterable[str], out_path: Path, page_break: bool = True) -> Path:
-    """pages: danh sách văn bản của từng trang (theo thứ tự)."""
+def build_docx(pages: Iterable[str], out_path: Path, page_break: bool = True, nested: bool = True) -> Path:
+    """pages: danh sách văn bản của từng trang (theo thứ tự). nested=False: bảng con chung lưới với bảng ngoài (để xuất Excel)."""
     doc = _new_document()
     first = True
     for text in pages:
         if not first and page_break:
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-        add_markdown(doc, text or "")
+        add_markdown(doc, text or "", nested)
         first = False
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

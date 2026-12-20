@@ -198,11 +198,11 @@ namespace OcrTiengViet
         }
 
         /// <summary>Word căn chỉnh theo kiểu văn bản kieu (id kiểu hoặc «tu_dong»).</summary>
-        public static string BuildNd30(OcrJob job, string path, string kieu = KieuStore.MacDinh)
+        public static string BuildNd30(OcrJob job, string path, string kieu = KieuStore.MacDinh, bool nested = true)
         {
             var pages = job.Pages.Where(p => (p.Status == "done" || p.Status == "cancelled") && p.Text.Trim().Length > 0)
                 .Select(p => new PageInput(MarkedText(p), p.Layout));
-            return Nd30Docx.Build(pages, path, kieu);
+            return Nd30Docx.Build(pages, path, kieu, nested);
         }
     }
 }

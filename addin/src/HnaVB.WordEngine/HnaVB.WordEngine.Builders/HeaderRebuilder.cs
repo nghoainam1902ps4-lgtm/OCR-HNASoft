@@ -878,6 +878,11 @@ namespace HnaVB.WordEngine.Builders
 							return table;
 						}
 						string text = ConvertToUnsigned(table.Range.Text).ToUpperInvariant();
+						// Bảng số liệu ở đầu phụ lục cũng hay có chữ «số», «ngày»: có kẻ khung mà không có quốc hiệu, tiêu ngữ thì không phải khối tiêu đề.
+						if (IsFramed(table) && !text.Contains("CONG HOA XA HOI") && !ContainsOrganizationTitle(text) && !IsMottoLine(text))
+						{
+							continue;
+						}
 						if (text.Contains("CONG HOA XA HOI") || ContainsOrganizationTitle(text) || IsMottoLine(text) || (text.Contains("SO ") && text.Contains("NGAY ")) || (text.Contains("UBND") && (text.Contains("SO:") || text.Contains("SO "))))
 						{
 							return table;
@@ -891,6 +896,18 @@ namespace HnaVB.WordEngine.Builders
 				}
 			}
 			return null;
+		}
+
+		private static bool IsFramed(Table table)
+		{
+			try
+			{
+				return table.Borders.InsideLineStyle != WdLineStyle.wdLineStyleNone;
+			}
+			catch
+			{
+				return false;
+			}
 		}
 
 		public static bool NeedsRebuild(Table tbl, RulePackType rulePack)
