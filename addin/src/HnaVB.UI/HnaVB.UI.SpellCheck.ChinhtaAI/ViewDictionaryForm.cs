@@ -153,8 +153,7 @@ public class ViewDictionaryForm : Form
 		if (sender is ListBox { SelectedItem: not null } listBox)
 		{
 			string text = listBox.SelectedItem.ToString();
-			Clipboard.SetText(text);
-			MessageBox.Show("Đã copy \"" + text + "\" vào clipboard!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+			MessageBox.Show(OcrTiengViet.KieuUI.BoNhoTam.Chep(text) ?? ("Đã sao chép \"" + text + "\"."), "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
 		}
 	}
 

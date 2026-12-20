@@ -177,9 +177,16 @@ public partial class QrCodeDialog : Window, IComponentConnector
 
 	private void BtnPasteClipboard_Click(object sender, RoutedEventArgs e)
 	{
-		if (Clipboard.ContainsText())
+		try
 		{
-			txtQrContent.Text = Clipboard.GetText();
+			if (Clipboard.ContainsText())
+			{
+				txtQrContent.Text = Clipboard.GetText();
+			}
+		}
+		catch (Exception)
+		{
+			ShowFooterToast("Chưa dán được: bộ nhớ tạm đang bận, bấm lại sau vài giây");
 		}
 	}
 
@@ -482,7 +489,8 @@ public partial class QrCodeDialog : Window, IComponentConnector
 		}
 		try
 		{
-			Clipboard.SetImage(ConvertBitmapToSource(_currentBitmap));
+			// không «chốt» vào bộ nhớ tạm (copy: false): bước đó hay báo lỗi dù ảnh đã chép được; ảnh còn dán được khi Word đang mở
+			Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, ConvertBitmapToSource(_currentBitmap)), copy: false);
 			ShowFooterToast("Đã sao chép ảnh mã QR vào Clipboard (Ctrl+V để dán)");
 		}
 		catch (Exception ex)

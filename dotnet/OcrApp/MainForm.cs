@@ -325,7 +325,7 @@ namespace OcrTiengViet.App
             tips.SetToolTip(saveExcelBtn, "Cả văn bản trên một trang tính, chữ và bảng đúng thứ tự, căn chỉnh như file Word; số tiền, phần trăm, ngày trong bảng tính được");
             var gText = new ToolGroup("Văn bản", Theme.IcoEdit);
             gText.Add(copyBtn);
-            copyBtn.Click += (s, e) => { if (textBox.TextLength > 0) Clipboard.SetText(textBox.Text); };
+            copyBtn.Click += (s, e) => CopyPage();
             var gFile = new ToolGroup("Tệp đã lưu", Theme.IcoFolder);
             gFile.Add(openFileBtn); gFile.Add(openDirBtn);
             openFileBtn.Click += (s, e) => OpenPath(lastSaved);
@@ -861,8 +861,16 @@ namespace OcrTiengViet.App
             }
             menu.Items.Add("Sao chép", null, (s, a) => textBox.Copy()).Enabled = textBox.SelectionLength > 0;
             menu.Items.Add("Chọn hết", null, (s, a) => textBox.SelectAll());
-            menu.Items.Add("Sao chép cả trang", null, (s, a) => { if (textBox.TextLength > 0) Clipboard.SetText(textBox.Text); });
+            menu.Items.Add("Sao chép cả trang", null, (s, a) => CopyPage());
             menu.Show(textBox, e.Location);
+        }
+
+        void CopyPage()
+        {
+            if (textBox.TextLength == 0) return;
+            string error = KieuUI.BoNhoTam.Chep(textBox.Text);
+            if (error == null) statusLabel.Text = "Đã sao chép chữ của trang đang xem.";
+            else MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         /// <summary>Đổi chỗ tô màu sang gợi ý (useRight) hoặc trả lại chữ OCR; dời vị trí các chỗ phía sau.</summary>

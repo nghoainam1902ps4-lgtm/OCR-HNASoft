@@ -10,7 +10,7 @@
     <RootNamespace>OcrTiengViet.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <Product>OCR tiếng Việt (.NET)</Product>
   </PropertyGroup>
   <ItemGroup>
@@ -25,6 +25,7 @@
   <ItemGroup>
     <!-- màn hình cài đặt thể thức: dùng chung với add-in Word -->
     <Compile Include="..\KieuUI\KieuEditor.cs" Link="KieuEditor.cs" />
+    <Compile Include="..\KieuUI\BoNhoTam.cs" Link="BoNhoTam.cs" />
     <EmbeddedResource Include="..\KieuUI\KieuStyles.xaml" Link="KieuStyles.xaml" LogicalName="KieuStyles.xaml" />
   </ItemGroup>
   <ItemGroup>

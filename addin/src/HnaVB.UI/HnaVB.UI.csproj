@@ -18,6 +18,7 @@
     <Resource Include="assets\*.png" />
     <!-- màn hình cấu hình quy chuẩn: dùng chung với app OCR -->
     <Compile Include="..\..\..\dotnet\KieuUI\KieuEditor.cs" Link="Shared\KieuEditor.cs" />
+    <Compile Include="..\..\..\dotnet\KieuUI\BoNhoTam.cs" Link="Shared\BoNhoTam.cs" />
     <EmbeddedResource Include="..\..\..\dotnet\KieuUI\KieuStyles.xaml" Link="Shared\KieuStyles.xaml" LogicalName="KieuStyles.xaml" />
   </ItemGroup>
 

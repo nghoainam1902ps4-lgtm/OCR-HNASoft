@@ -50,7 +50,7 @@ namespace OcrTiengViet.App
             var close = new UiButton("Đóng", UiKind.Primary, Theme.IcoClose) { DialogResult = DialogResult.OK, Margin = new Padding(0) };
             var copy = new UiButton("Sao chép số điện thoại", UiKind.Secondary, Theme.IcoCopy);
             copy.Margin = new Padding(0, 0, Theme.S(8), 0);
-            copy.Click += (s, e) => { try { Clipboard.SetText(Phone.Replace(".", "")); copy.Text = "Đã sao chép"; } catch { } };
+            copy.Click += (s, e) => { if (KieuUI.BoNhoTam.Chep(Phone.Replace(".", "")) == null) copy.Text = "Đã sao chép"; };
             bottom.Controls.Add(close);
             bottom.Controls.Add(copy);
             AcceptButton = close;

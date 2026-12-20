@@ -29,15 +29,7 @@ public partial class AuditReportDialog : Window, IComponentConnector
 
 	private void BtnCopy_Click(object sender, RoutedEventArgs e)
 	{
-		try
-		{
-			Clipboard.SetText(txtReportContent.Text);
-			txtCopyFeedback.Text = "✓ Đã sao chép nội dung báo cáo vào bộ nhớ tạm!";
-		}
-		catch (Exception ex)
-		{
-			txtCopyFeedback.Text = "Không thể sao chép: " + ex.Message;
-		}
+		txtCopyFeedback.Text = OcrTiengViet.KieuUI.BoNhoTam.Chep(txtReportContent.Text) ?? "✓ Đã sao chép nội dung báo cáo vào bộ nhớ tạm!";
 	}
 
 	private void BtnClose_Click(object sender, RoutedEventArgs e)

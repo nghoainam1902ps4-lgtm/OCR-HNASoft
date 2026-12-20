@@ -157,14 +157,7 @@ public partial class DictionaryManagerDialog : Window, IComponentConnector
 	{
 		if (lstWords.SelectedItem is string text && !string.IsNullOrWhiteSpace(text))
 		{
-			try
-			{
-				Clipboard.SetText(text);
-				lblStats.Text = "Đã sao chép vào bộ nhớ tạm: \"" + text + "\"";
-			}
-			catch
-			{
-			}
+			lblStats.Text = OcrTiengViet.KieuUI.BoNhoTam.Chep(text) ?? ("Đã sao chép vào bộ nhớ tạm: \"" + text + "\"");
 		}
 	}
 

@@ -50,15 +50,7 @@ public partial class AboutAppDialog : Window
 
 	private void CopyPhone_Click(object sender, RoutedEventArgs e)
 	{
-		try
-		{
-			Clipboard.SetText(Phone);
-			Note("Đã chép số điện thoại.");
-		}
-		catch (Exception)
-		{
-			Note("Không chép được. Số điện thoại: " + Phone);
-		}
+		Note((OcrTiengViet.KieuUI.BoNhoTam.Chep(Phone) == null) ? "Đã chép số điện thoại." : ("Không chép được. Số điện thoại: " + Phone));
 	}
 
 	private void Note(string text)
