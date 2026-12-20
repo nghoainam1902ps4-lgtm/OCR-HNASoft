@@ -5,6 +5,7 @@ lon mnuStandardizeText
 lon btnSpellCheck
 lon btnGenerateQrCode
 lon btnNumberToVnd
+lon btnCalcMain
 lon btnPageNum
 lon btnDeleteAuditCommentsMain
 lon mnuSystemOps
@@ -29,6 +30,12 @@ nho btnSpellCheckRunUltra
 nho btnSpellAddWord
 nho btnSpellAddWrongWord
 nho btnSpellViewDict
+nho btnCalcExpression
+nho btnCalcSumColumn
+nho btnCalcSumRow
+nho btnCalcProduct
+nho btnCalcCheck
+nho btnCalcQuick
 nho btnDeleteAuditComments
 nho btnDeleteAllComments
 nho btnFormatBlockManager

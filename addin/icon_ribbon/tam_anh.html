@@ -12,5 +12,5 @@ svg{--w:#fff}
 const q = new URLSearchParams(location.search), s = q.get("s") / 100;
 if (q.get("toi")) document.body.className = "toi";
 const ve = (d, o, box, cot, y0) => Object.values(d).map(([c, h], i) => `<svg class="${c}" style="left:${i % cot * o}px;top:${y0 + Math.floor(i / cot) * o}px" width="${o}" height="${o}" viewBox="0 0 ${box} ${box}">${h}</svg>`).join("");
-document.body.innerHTML = ve(LON, 32 * s, 32, 11, 0) + ve(NHO, 16 * s, 24, 22, 32 * s);
+document.body.innerHTML = ve(LON, 32 * s, 32, Object.keys(LON).length, 0) + ve(NHO, 16 * s, 24, 22, 32 * s);
 </script></body></html>

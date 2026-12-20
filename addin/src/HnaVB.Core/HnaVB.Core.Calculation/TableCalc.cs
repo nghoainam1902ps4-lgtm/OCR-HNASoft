@@ -1,0 +1,615 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace HnaVB.Core.Calculation
+{
+	/// <summary>Một ô của bảng Word. Row, WordColumn: số thứ tự để gọi Table.Cell; Column, Span: vị trí trên lưới cột chung của bảng (từ 0).</summary>
+	public sealed class CalcCell
+	{
+		public int Row, WordColumn, Column, Span = 1, RowSpan = 1;
+
+		public string Text = "";
+	}
+
+	public enum CellKind { Empty, Number, Text, Unreadable }
+
+	/// <summary>Một ô sẽ được ghi kết quả.</summary>
+	public sealed class CalcWrite
+	{
+		public CalcCell Cell;
+
+		/// <summary>Cách tính, để hiện cho người dùng: «Dòng 1: 2 × 3.500.000».</summary>
+		public string How;
+
+		public decimal Exact;
+
+		/// <summary>Số chữ số lẻ đã làm tròn tới (xem VnNumber.Round).</summary>
+		public int? Places;
+
+		/// <summary>Kết quả đã làm tròn, viết kiểu Việt Nam.</summary>
+		public string Result;
+
+		public decimal Value;
+
+		/// <summary>Ô đang có số khác (hoặc chữ): không tự ghi đè.</summary>
+		public bool Conflict;
+
+		public bool AlreadyRight;
+
+		/// <summary>Kết quả viết thành phần trăm («95,5%»).</summary>
+		public bool Percent;
+
+		/// <summary>Dòng tổng cộng phải thêm mới vào cuối bảng.</summary>
+		public bool NewRow;
+	}
+
+	/// <summary>Kết quả tính của cả bảng: các ô sẽ ghi, lỗi làm dừng tính, lời nhắc.</summary>
+	public sealed class CalcPlan
+	{
+		public readonly List<CalcWrite> Writes = new List<CalcWrite>();
+
+		public readonly List<string> Errors = new List<string>(), Notes = new List<string>();
+
+		/// <summary>Tổng cuối cùng, để ghi «Bằng chữ».</summary>
+		public CalcWrite Total;
+	}
+
+	/// <summary>Cộng cột, cộng hàng, nhân cột trên bảng đã đọc ra. Không đụng tới Word nên kiểm thử riêng được.</summary>
+	public sealed class TableCalc
+	{
+		private static readonly Regex TotalText = new Regex(@"^(tổng(?! công ty| cục| giám| kho| đài| liên| bí| thầu)\b|cộng\s*(:|$|\(|\d|[IVX]+\b|tổng\b|dồn\b|trang\b|nhóm\b|phần\b|mục\b|chương\b|cả\b|chung\b))", RegexOptions.IgnoreCase);
+
+		private static readonly Regex IndexCell = new Regex(@"^\(?\s*(\d{1,2}|[A-Za-z]{1,2})\s*\)?$|^\(?\s*\d{1,2}\s*\)?\s*=.*$");
+
+		private static readonly Regex Roman = new Regex(@"^(?=.)[IVX]+\.?$");
+
+		private static readonly Regex Currency = new Regex(@"\s*(vnđ|vnd|đồng|đ|₫)\.?$", RegexOptions.IgnoreCase);
+
+		private readonly Dictionary<long, CalcCell> at = new Dictionary<long, CalcCell>();
+
+		public readonly List<CalcCell> Cells;
+
+		public readonly int RowCount, ColumnCount;
+
+		/// <summary>Số dòng tiêu đề ở đầu bảng (kể cả dòng đánh số cột (1) (2) (3)).</summary>
+		public readonly int HeaderRows;
+
+		public readonly string[] Headers;
+
+		/// <summary>Cách hiểu số viết mập mờ «1,234» trong bảng này: true = hàng nghìn.</summary>
+		public bool CommaIsThousand { get; set; }
+
+		/// <summary>Ô đầu tiên viết mập mờ mà cả bảng không có số nào cho biết kiểu viết; null = không có.</summary>
+		public CalcCell Unclear { get; private set; }
+
+		public TableCalc(IEnumerable<CalcCell> cells)
+		{
+			Cells = cells.ToList();
+			RowCount = Cells.Count == 0 ? 0 : Cells.Max(c => c.Row + c.RowSpan - 1);
+			ColumnCount = Cells.Count == 0 ? 0 : Cells.Max(c => c.Column + c.Span);
+			foreach (CalcCell c in Cells)
+			{
+				for (int row = c.Row; row < c.Row + c.RowSpan; row++)
+				{
+					for (int k = c.Column; k < c.Column + c.Span; k++)
+					{
+						at[Key(row, k)] = c;                          // ô gộp nhiều hàng: hàng nào cũng thấy ô đó
+					}
+				}
+			}
+			LearnStyle();
+			HeaderRows = CountHeaderRows();
+			Headers = Enumerable.Range(0, ColumnCount).Select(HeaderOf).ToArray();
+		}
+
+		private static long Key(int row, int column) => ((long)row << 20) + column;
+
+		public CalcCell At(int row, int column) => at.TryGetValue(Key(row, column), out CalcCell c) ? c : null;
+
+		// ------------------------------------------------------------------ đọc ô
+
+		private static string Clean(string text) => Regex.Replace((text ?? "").Normalize(NormalizationForm.FormC).Replace('\u00a0', ' ').Replace('\u202f', ' '), @"\s+", " ").Trim();
+
+		public CellKind Read(CalcCell cell, out ReadNumber number)
+		{
+			number = default;
+			string s = Clean(cell?.Text);
+			if (s.Length == 0 || Regex.IsMatch(s, @"^[-–—.…/]+$"))
+			{
+				return CellKind.Empty;
+			}
+			string bare = Currency.Replace(s, "").Trim();
+			bool negative = false;
+			Match inside = Regex.Match(bare, @"^\(\s*([\d.,  ]+)\s*\)$");
+			if (inside.Success)
+			{
+				bare = inside.Groups[1].Value;                          // (1.200.000): số âm như cách ghi kế toán
+				negative = true;
+			}
+			else if (Regex.IsMatch(bare, @"^[-−–]\s*\d"))
+			{
+				bare = bare.Substring(1).Trim();
+				negative = true;
+			}
+			decimal scale = 1m;
+			if (bare.EndsWith("%", StringComparison.Ordinal))
+			{
+				bare = bare.Substring(0, bare.Length - 1).Trim();
+				scale = 100m;
+			}
+			if (!VnNumber.TryRead(bare, out number))
+			{
+				return s.Any(char.IsDigit) ? CellKind.Unreadable : CellKind.Text;
+			}
+			if (number.Other != null && CommaIsThousand)
+			{
+				number.Value = number.Other.Value;
+				number.Places = 0;
+			}
+			number.Value = (negative ? -number.Value : number.Value) / scale;
+			number.Places += scale == 100m ? 2 : 0;
+			return CellKind.Number;
+		}
+
+		private bool IsNumber(CalcCell cell) => Read(cell, out _) == CellKind.Number;
+
+		private void LearnStyle()
+		{
+			int style = 0;
+			CalcCell unclear = null;
+			foreach (CalcCell c in Cells)
+			{
+				if (Read(c, out ReadNumber n) != CellKind.Number)
+				{
+					continue;
+				}
+				if (n.Other != null)
+				{
+					unclear = unclear ?? c;
+				}
+				else if (style == 0)
+				{
+					style = n.Style;
+				}
+			}
+			CommaIsThousand = style < 0;
+			Unclear = style == 0 ? unclear : null;
+		}
+
+		// ------------------------------------------------------------------ cấu trúc bảng
+
+		private IEnumerable<CalcCell> Row(int row) => Cells.Where(c => c.Row == row).OrderBy(c => c.Column);
+
+		/// <summary>Dòng đánh số cột dưới tiêu đề: «(1) (2) (3)», «A B 1 2 3=1x2».</summary>
+		private static bool IsIndexRow(List<CalcCell> filled)
+		{
+			var texts = filled.Select(c => Clean(c.Text)).ToList();
+			if (texts.Count < 2 || !texts.All(t => IndexCell.IsMatch(t)))
+			{
+				return false;
+			}
+			var numbers = texts.Select(t => Regex.Match(t, @"\d+").Value).Where(t => t.Length > 0).ToList();
+			bool inOrder = numbers.SequenceEqual(Enumerable.Range(1, numbers.Count).Select(i => i.ToString()));
+			return texts.Any(t => t[0] == '(' || t.Contains("=")) || (inOrder && texts.Count > 2);
+		}
+
+		/// <summary>Dòng tiêu đề theo năm: «Chỉ tiêu | 2025 | 2026».</summary>
+		private bool IsYearRow(List<CalcCell> filled)
+		{
+			var numbers = filled.Where(IsNumber).ToList();
+			return numbers.Count < filled.Count && numbers.All(c => Regex.IsMatch(Clean(c.Text), "^(19|20)\\d\\d$"));
+		}
+
+		private int CountHeaderRows()
+		{
+			int row = 1;
+			for (; row <= RowCount; row++)
+			{
+				List<CalcCell> filled = Row(row).Where(c => Clean(c.Text).Length > 0).ToList();
+				if (filled.Any(IsNumber) && !IsIndexRow(filled) && !(row <= 2 && IsYearRow(filled)))
+				{
+					break;
+				}
+			}
+			return row > RowCount ? Math.Min(1, RowCount) : row - 1;
+		}
+
+		private string HeaderOf(int column)
+		{
+			string label = "";
+			for (int row = 1; row <= HeaderRows; row++)
+			{
+				CalcCell c = At(row, column);
+				string text = Clean(c?.Text);
+				if (text.Length > 0 && !IsIndexRow(Row(row).Where(x => Clean(x.Text).Length > 0).ToList()))
+				{
+					label = text;
+				}
+			}
+			return label.Length > 0 ? label : "Cột " + (column + 1);
+		}
+
+		/// <summary>Dòng «Tổng cộng», «Cộng»…: ô chữ đầu tiên của dòng bắt đầu bằng các chữ đó.</summary>
+		public bool IsTotalRow(int row)
+		{
+			CalcCell first = Row(row).FirstOrDefault(c => Read(c, out _) is CellKind.Text or CellKind.Unreadable);       // «Cộng nhóm 1» có chữ số
+			return row > HeaderRows && first != null && TotalText.IsMatch(Clean(first.Text).TrimStart('*', '-', '+', ' '));
+		}
+
+		public IEnumerable<int> DataRows() => Enumerable.Range(HeaderRows + 1, Math.Max(RowCount - HeaderRows, 0)).Where(r => !IsTotalRow(r) && Row(r).Any(c => Clean(c.Text).Length > 0));
+
+		public int? LastTotalRow()
+		{
+			for (int row = RowCount; row > HeaderRows; row--)
+			{
+				if (IsTotalRow(row))
+				{
+					return row;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>Các cột có thể tính: phần lớn ô có chữ ở các dòng số liệu là số; bỏ cột số thứ tự.</summary>
+		public List<int> NumberColumns()
+		{
+			var rows = DataRows().ToList();
+			return Enumerable.Range(0, ColumnCount).Where(k =>
+			{
+				var cells = rows.Select(r => At(r, k)).Where(c => c != null && c.Span == 1).ToList();
+				var kinds = cells.Select(c => Read(c, out _)).Where(x => x != CellKind.Empty).ToList();
+				return kinds.Count > 0 && kinds.Count(x => x == CellKind.Number) * 2 > kinds.Count && !IsOrderColumn(k, cells);
+			}).ToList();
+		}
+
+		private bool IsOrderColumn(int column, List<CalcCell> cells)
+		{
+			if (Regex.IsMatch(Headers[column], @"^(stt|tt|số tt|số thứ tự)\b", RegexOptions.IgnoreCase))
+			{
+				return true;
+			}
+			var numbers = new List<decimal>();
+			foreach (CalcCell c in cells)
+			{
+				if (Read(c, out ReadNumber n) == CellKind.Number)
+				{
+					numbers.Add(n.Value);
+				}
+			}
+			return column == 0 && numbers.Count > 2 && numbers.Select((v, i) => v == numbers[0] + i).All(x => x);
+		}
+
+		/// <summary>Các cột có thể nhận kết quả: cột số, hoặc cột còn trống ở các dòng số liệu.</summary>
+		public List<int> TargetColumns()
+		{
+			var numbers = NumberColumns();
+			var rows = DataRows().ToList();
+			return Enumerable.Range(0, ColumnCount).Where(k => numbers.Contains(k)
+				|| (rows.Select(r => At(r, k)).Where(c => c != null).All(c => c.Span == 1 && Read(c, out _) == CellKind.Empty) && rows.Any(r => At(r, k) != null))).ToList();
+		}
+
+		/// <summary>Đoán phép nhân cột theo tên cột, không có thì theo số đang ghi: (cột kết quả, cột nhân, cột nhân), null nếu không đoán được.</summary>
+		public int[] GuessProduct()
+		{
+			var numbers = NumberColumns();
+			var targets = TargetColumns();
+			Func<string, IEnumerable<int>, int> find = (pattern, columns) => columns.Where(k => Regex.IsMatch(Headers[k], pattern, RegexOptions.IgnoreCase)).DefaultIfEmpty(-1).First();
+			int price = find(@"đơn giá|^giá\b|định mức|mức (chi|thu|phí)", numbers), count = find(@"số lượng|^sl\b|khối lượng|số (giờ|ngày|người|tháng|buổi|công)", numbers);
+			int amount = find(@"thành tiền|số tiền|giá trị", targets.Where(k => k != price && k != count));
+			if (price >= 0 && count >= 0 && amount >= 0)
+			{
+				return new[] { amount, count, price };
+			}
+			var rows = DataRows().ToList();
+			foreach (int c in numbers)
+			{
+				foreach (int a in numbers.Where(k => k != c))
+				{
+					foreach (int b in numbers.Where(k => k > a && k != c))
+					{
+						int right = 0, all = 0;
+						foreach (int r in rows)
+						{
+							if (Read(At(r, a), out ReadNumber x) == CellKind.Number && Read(At(r, b), out ReadNumber y) == CellKind.Number && Read(At(r, c), out ReadNumber z) == CellKind.Number)
+							{
+								all++;
+								right += Same(z, x.Value * y.Value) ? 1 : 0;
+							}
+						}
+						if (all > 1 && right * 2 > all)
+						{
+							return new[] { c, a, b };
+						}
+					}
+				}
+			}
+			return null;
+		}
+
+		// ------------------------------------------------------------------ tính
+
+		/// <summary>Số đang ghi đúng bằng kết quả, tính tới chữ số lẻ cuối đã viết.</summary>
+		private static bool Same(ReadNumber written, decimal exact) => written.Value == exact || VnNumber.Round(exact, written.Places) == written.Value;
+
+		private CalcWrite Put(CalcPlan plan, CalcCell cell, string how, decimal exact, int? places, bool automatic, bool product = false, bool percent = false)
+		{
+			var write = new CalcWrite { Cell = cell, How = how, Exact = exact, Places = automatic ? (percent ? 2 : VnNumber.DefaultPlaces(exact, product)) : places, Percent = percent };
+			write.Value = percent ? VnNumber.Round(exact * 100m, write.Places) / 100m : VnNumber.Round(exact, write.Places);
+			write.Result = percent ? VnNumber.Format(write.Value * 100m) + "%" : VnNumber.Format(write.Value);
+			CellKind kind = Read(cell, out ReadNumber old);
+			write.AlreadyRight = kind == CellKind.Number && (Same(old, exact) || old.Value == write.Value);
+			write.Conflict = kind != CellKind.Empty && !write.AlreadyRight;
+			plan.Writes.Add(write);
+			return write;
+		}
+
+		public string RowName(int row)
+		{
+			int order = DataRows().ToList().IndexOf(row);
+			return order >= 0 ? "Dòng " + (order + 1) : IsTotalRow(row) ? "Dòng tổng" : "Hàng " + row;
+		}
+
+		/// <summary>only: chỉ tính hàng này (kể cả dòng tổng); null = mọi dòng số liệu.</summary>
+		private IEnumerable<int> Rows(int? only) => only is int row ? new[] { row } : DataRows();
+
+		private bool TryGet(CalcPlan plan, int row, int column, bool required, out decimal value)
+		{
+			value = 0m;
+			CalcCell c = At(row, column);
+			switch (Read(c, out ReadNumber n))
+			{
+			case CellKind.Number:
+				value = n.Value;
+				return true;
+			case CellKind.Unreadable:
+				plan.Errors.Add(RowName(row) + ", cột «" + Headers[column] + "» không đọc được: «" + Clean(c.Text) + "».");
+				return false;
+			case CellKind.Text when required:
+				plan.Notes.Add(RowName(row) + ", cột «" + Headers[column] + "» là chữ «" + Short(Clean(c.Text)) + "», không tính.");
+				return false;
+			default:
+				return false;
+			}
+		}
+
+		private static string Short(string s) => s.Length <= 30 ? s : s.Substring(0, 28) + "…";
+
+		/// <summary>Các ô sẽ thật sự được ghi, để dòng tổng khớp với số nằm trong bảng sau khi ghi. chosen = null: mọi ô trừ ô đang có số khác.</summary>
+		private Dictionary<CalcCell, decimal> Chosen(CalcPlan plan, Func<CalcWrite, bool> chosen)
+		{
+			return plan.Writes.Where(w => !w.AlreadyRight && (chosen?.Invoke(w) ?? !w.Conflict || (w.Conflict && !IsNumber(w.Cell)))).ToDictionary(w => w.Cell, w => w.Value);
+		}
+
+		/// <summary>Cột kết quả = cột a × cột b cho mọi dòng số liệu; withTotal: cộng luôn vào dòng tổng cuối bảng.</summary>
+		public CalcPlan Multiply(int target, int a, int b, bool withTotal, int? places, bool automatic, Func<CalcWrite, bool> chosen = null)
+		{
+			var plan = new CalcPlan();
+			foreach (int row in DataRows())
+			{
+				bool okA = TryGet(plan, row, a, true, out decimal x), okB = TryGet(plan, row, b, true, out decimal y);
+				CalcCell cell = At(row, target);
+				if (okA && okB && cell != null && cell.Row == row)
+				{
+					Put(plan, cell, RowName(row) + ": " + Show(row, a) + " × " + Show(row, b), x * y, places, automatic, true);
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có dòng nào đủ hai số để nhân.");
+			}
+			if (withTotal && plan.Errors.Count == 0)
+			{
+				AddTotal(plan, target, LastTotalRow(), places, automatic, Chosen(plan, chosen));
+			}
+			return plan;
+		}
+
+		private string Show(int row, int column)
+		{
+			Read(At(row, column), out ReadNumber n);
+			return Clean(At(row, column).Text).EndsWith("%", StringComparison.Ordinal) ? VnNumber.Format(n.Value * 100m) + "%" : VnNumber.Format(n.Value);
+		}
+
+		/// <summary>Cột kết quả = tổng các cột sources trên từng dòng.</summary>
+		public CalcPlan SumRows(int target, IList<int> sources, bool withTotal, int? places, bool automatic, Func<CalcWrite, bool> chosen = null, int? only = null)
+		{
+			var plan = new CalcPlan();
+			foreach (int row in Rows(only))
+			{
+				CalcCell cell = At(row, target);
+				var parts = new List<string>();
+				decimal sum = 0m;
+				foreach (int k in sources.Where(k => k != target))
+				{
+					if (TryGet(plan, row, k, false, out decimal v))
+					{
+						sum += v;
+						parts.Add(VnNumber.Format(v));
+					}
+				}
+				if (cell != null && cell.Row == row && parts.Count > 0)
+				{
+					Put(plan, cell, RowName(row) + ": " + string.Join(" + ", parts), sum, places, automatic);
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có dòng nào có số để cộng.");
+			}
+			if (withTotal && plan.Errors.Count == 0)
+			{
+				AddTotal(plan, target, LastTotalRow(), places, automatic, Chosen(plan, chosen));
+			}
+			return plan;
+		}
+
+		// ------------------------------------------------------------------ tính cho một ô
+
+		/// <summary>Ô này nhận kết quả được: nằm dưới tiêu đề, đang trống hoặc đang ghi số.</summary>
+		public bool CanFill(int row, int column)
+		{
+			CalcCell c = At(row, column);
+			return c != null && row > HeaderRows && Read(c, out _) != CellKind.Text;
+		}
+
+		/// <summary>Các cột có số trên hàng này, trừ cột đang tính và cột số thứ tự.</summary>
+		public List<int> NumbersInRow(int row, int except)
+		{
+			var rows = DataRows().ToList();
+			return Enumerable.Range(0, ColumnCount).Where(k => k != except && At(row, k) is CalcCell c && c.Column == k && IsNumber(c)
+				&& !IsOrderColumn(k, rows.Select(r => At(r, k)).Where(x => x != null).ToList())).ToList();
+		}
+
+		/// <summary>Các số phía trên ô này trong cột, không kể dòng cộng.</summary>
+		public List<CalcCell> NumbersAbove(int row, int column) => DataRows().Where(r => r < row).Select(r => At(r, column)).Where(c => c != null && c != At(row, column) && IsNumber(c)).Distinct().ToList();
+
+		/// <summary>Cột target = cột a (phép op) cột b. op: + − × ÷ bằng «+», «-», «*», «/»; «%»: a chia b viết thành phần trăm.</summary>
+		public CalcPlan TwoColumns(int target, int a, char op, int b, int? places, bool automatic, int? only = null)
+		{
+			var plan = new CalcPlan();
+			foreach (int row in Rows(only))
+			{
+				bool okA = TryGet(plan, row, a, true, out decimal x), okB = TryGet(plan, row, b, true, out decimal y);
+				CalcCell cell = At(row, target);
+				if (!okA || !okB || cell == null || cell.Row != row)
+				{
+					continue;
+				}
+				if ((op == '/' || op == '%') && y == 0m)
+				{
+					(only != null ? plan.Errors : plan.Notes).Add(RowName(row) + ": cột «" + Headers[b] + "» bằng 0, không chia được.");
+					continue;
+				}
+				decimal value = op == '+' ? x + y : op == '-' ? x - y : op == '*' ? x * y : x / y;
+				string sign = op == '+' ? " + " : op == '-' ? " − " : op == '*' ? " × " : " ÷ ";
+				Put(plan, cell, RowName(row) + ": " + Show(row, a) + sign + Show(row, b), value, places, automatic, op != '+' && op != '-', op == '%');
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có đủ hai số để tính.");
+			}
+			return plan;
+		}
+
+		/// <summary>Trung bình, lớn nhất, nhỏ nhất, đếm các số phía trên. kind: «tb», «max», «min», «dem».</summary>
+		public CalcPlan StatAbove(int row, int column, string kind, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			var values = new List<decimal>();
+			foreach (int r in DataRows().Where(r => r < row && At(r, column) != At(row, column)))
+			{
+				if (TryGet(plan, r, column, true, out decimal v))
+				{
+					values.Add(v);
+				}
+			}
+			if (plan.Errors.Count == 0 && values.Count == 0)
+			{
+				plan.Errors.Add("Phía trên ô này không có số nào.");
+			}
+			if (plan.Errors.Count == 0)
+			{
+				string name = kind == "tb" ? "Trung bình" : kind == "max" ? "Lớn nhất" : kind == "min" ? "Nhỏ nhất" : "Đếm";
+				decimal value = kind == "tb" ? values.Sum() / values.Count : kind == "max" ? values.Max() : kind == "min" ? values.Min() : values.Count;
+				Put(plan, At(row, column), name + " " + values.Count + " số phía trên", value, places, automatic, kind == "tb");
+			}
+			return plan;
+		}
+
+		/// <summary>Phép tính người dùng tự gõ cho ô này.</summary>
+		public CalcPlan Typed(int row, int column, ExpressionResult result, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			if (result.Error != null)
+			{
+				plan.Errors.Add(result.Error);
+				return plan;
+			}
+			Put(plan, At(row, column), result.Reading, result.Value, automatic ? result.AutoPlaces : places, false);
+			return plan;
+		}
+
+		/// <summary>Tổng một cột, ghi vào totalRow; null: thêm dòng «Tổng cộng» mới ở cuối bảng.</summary>
+		public CalcPlan SumColumn(int column, int? totalRow, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			AddTotal(plan, column, totalRow, places, automatic, new Dictionary<CalcCell, decimal>());
+			return plan;
+		}
+
+		private void AddTotal(CalcPlan plan, int column, int? totalRow, int? places, bool automatic, Dictionary<CalcCell, decimal> now)
+		{
+			// Có dòng cộng con: dòng tổng cuối cộng mọi dòng số liệu, dòng cộng con chỉ cộng từ sau dòng cộng trước nó
+			int end = totalRow ?? RowCount + 1, start = HeaderRows + 1;
+			bool last = totalRow == null || totalRow == LastTotalRow() || !IsTotalRow(totalRow.Value);
+			if (!last)
+			{
+				start = Enumerable.Range(HeaderRows + 1, Math.Max(end - HeaderRows - 1, 0)).Where(IsTotalRow).DefaultIfEmpty(HeaderRows).Last() + 1;
+			}
+			decimal sum = 0m;
+			int count = 0;
+			var groups = new List<string>();
+			bool hasRoman = false, hasPlain = false;
+			var seen = new HashSet<CalcCell>();
+			foreach (int row in DataRows().Where(r => r >= start && r < end))
+			{
+				CalcCell c = At(row, column);
+				decimal v;
+				if (c == null || !seen.Add(c))
+				{
+					continue;
+				}
+				if (!now.TryGetValue(c, out v) && !TryGet(plan, row, column, true, out v))
+				{
+					continue;
+				}
+				sum += v;
+				count++;
+				string order = Clean(At(row, 0)?.Text);
+				if (Roman.IsMatch(order))
+				{
+					hasRoman = true;
+					groups.Add("«" + order + "»");
+				}
+				else if (Regex.IsMatch(order, @"^\d+\.?$"))
+				{
+					hasPlain = true;
+				}
+			}
+			if (plan.Errors.Count > 0)
+			{
+				return;
+			}
+			if (count == 0)
+			{
+				plan.Errors.Add("Cột «" + Headers[column] + "» không có số nào để cộng.");
+				return;
+			}
+			if (hasRoman && hasPlain)
+			{
+				plan.Notes.Add("Dòng " + string.Join(", ", groups.Take(4)) + " có thể là dòng nhóm đã gồm các dòng con: kiểm tra xem có bị cộng hai lần không.");
+			}
+			int subtotals = Enumerable.Range(start, Math.Max(end - start, 0)).Count(IsTotalRow);
+			if (subtotals > 0)
+			{
+				plan.Notes.Add("Không cộng lại " + subtotals + " dòng cộng con ở giữa bảng.");
+			}
+			CalcCell cell = totalRow == null ? new CalcCell { Row = RowCount + 1, Column = column } : At(totalRow.Value, column);
+			if (cell == null)
+			{
+				plan.Errors.Add("Dòng tổng không có ô ở cột «" + Headers[column] + "».");
+				return;
+			}
+			if (cell.Span > 1 && Read(cell, out _) == CellKind.Text)
+			{
+				plan.Errors.Add("Ô của dòng tổng ở cột «" + Headers[column] + "» đang gộp với ô chữ «" + Short(Clean(cell.Text)) + "».");
+				return;
+			}
+			plan.Total = Put(plan, cell, "Tổng «" + Headers[column] + "» (" + count + " số)", sum, places, automatic);
+			plan.Total.NewRow = totalRow == null;
+		}
+	}
+}

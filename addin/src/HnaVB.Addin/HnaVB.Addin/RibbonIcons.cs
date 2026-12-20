@@ -15,7 +15,7 @@ namespace HnaVB.Addin
 	/// hình; Word 2016 trở lên đang dùng giao diện đen thì lấy bộ nét sáng.</summary>
 	internal static class RibbonIcons
 	{
-		private const int BigColumns = 11, SmallColumns = 22;
+		private const int SmallColumns = 22;
 
 		private static readonly int[] Scales = { 100, 125, 150, 200 };
 
@@ -33,6 +33,14 @@ namespace HnaVB.Addin
 			if (controlId.StartsWith("btnInsDocTitleSaved", StringComparison.Ordinal)) return "mnuSubTitles";
 			if (controlId.StartsWith("btnInsSig", StringComparison.Ordinal)) return "mnuSubSavedSigners";
 			if (controlId == "btnPageSetupA4_Quick") return "btnPageSetupA4";
+			if (controlId == "btnCalcCell" || controlId.StartsWith("mnuCtx", StringComparison.Ordinal)) return "btnCalcExpression";
+			if (controlId.StartsWith("btnCtx", StringComparison.Ordinal))                  // mục bấm chuột phải trong bảng
+			{
+				if (controlId.EndsWith("SumAbove", StringComparison.Ordinal)) return "btnCalcSumColumn";
+				if (controlId.EndsWith("SumLeft", StringComparison.Ordinal)) return "btnCalcSumRow";
+				if (controlId.EndsWith("Product", StringComparison.Ordinal)) return "btnCalcProduct";
+				return controlId.EndsWith("Check", StringComparison.Ordinal) ? "btnCalcCheck" : "btnCalcExpression";
+			}
 			return controlId;
 		}
 
@@ -50,7 +58,7 @@ namespace HnaVB.Addin
 					Trace.WriteLine("Ribbon icon missing: " + controlId);
 					return null;
 				}
-				int size = (large ? 32 : 16) * scale / 100, columns = large ? BigColumns : SmallColumns;
+				int size = (large ? 32 : 16) * scale / 100, columns = large ? big.Count : SmallColumns;
 				var area = new Rectangle(at % columns * size, (large ? 0 : 32 * scale / 100) + at / columns * size, size, size);
 				return Sheet("ribbon_" + scale + (IsBlackTheme(wordVersion) ? "_toi" : "") + ".png").Clone(area, PixelFormat.Format32bppArgb);
 			}

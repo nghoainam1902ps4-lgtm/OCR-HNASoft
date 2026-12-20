@@ -404,6 +404,9 @@ def main() -> int:
         # 4: add-in
         if ADDIN.is_dir():
             (tmp / "addin.json").write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "addin" / "kiem_tra_tinh_toan.ps1"), "-Dll", str(ADDIN_DLL)],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+            check(r.returncode == 0, "add-in tính toán đúng", (r.stdout + r.stderr)[-900:])
             r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "addin" / "kiem_tra_addin.ps1"), "-Dll", str(ADDIN_DLL),
                                 "-KieuJson", str(tmp / "addin.json"), "-Ra", str(tmp / "addin_ra.json")],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", env={k: v for k, v in os.environ.items() if k != "KIEU_VAN_BAN_DIR"})

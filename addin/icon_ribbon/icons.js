@@ -16,6 +16,7 @@ const LON = {
   btnSpellCheck: ["ct", P("m", "M4 20L10.5 4L17 20M6.4 14.5H14.6") + P("a", "M18 14.5L22 18.5L29 9.5") + P("a", "M4 27Q6 24 8 27T12 27T16 27T20 27T24 27T28 27")],
   btnGenerateQrCode: ["cc", R("t", 4, 4, 9, 9) + R("t", 19, 4, 9, 9) + R("t", 4, 19, 9, 9) + R("m", 4, 4, 9, 9, 1) + R("m", 19, 4, 9, 9, 1) + R("m", 4, 19, 9, 9, 1) + R("mf", 7, 7, 3, 3) + R("mf", 22, 7, 3, 3) + R("mf", 7, 22, 3, 3) + R("af", 18, 18, 4, 4) + R("af", 25, 18, 4, 4) + R("af", 21.5, 21.5, 4, 4) + R("af", 18, 25, 4, 4) + R("af", 25, 25, 4, 4) + R("af", 15, 4, 2, 4) + R("af", 4, 15, 4, 2) + R("af", 15, 11, 2, 6)],
   btnNumberToVnd: ["cc", O("t", 12, 12, 9) + O("m", 12, 12, 9) + TX("at", 12, 17, 14, "₫") + P("a", "M23 8H25A3 3 0 0 1 28 11V17M25 14.5L28 17.5L31 14.5") + P("m", "M14 24H29M14 28.5H23")],
+  btnCalcMain: ["cc", R("t", 6, 3, 20, 26, 2) + R("m", 6, 3, 20, 26, 2) + R("af", 10, 7, 12, 5, 1) + P("a", "M11 17H11.1M16 17H16.1M21 17H21.1M11 21H11.1M16 21H16.1M11 25H11.1M16 25H16.1M21 21V25")],
   btnPageNum: ["cc", R("t", 6, 3, 20, 26, 2) + R("m", 6, 3, 20, 26, 2) + P("s", "M11 9H21M11 13H21") + TX("at", 16, 25.5, 11, "1") + P("a", "M9.8 22H11.5M20.5 22H22.2")],
   btnDeleteAuditCommentsMain: ["cc", P("t", "M5 6H27V22H14L8 27V22H5Z") + P("m", "M4 7A2 2 0 0 1 6 5H26A2 2 0 0 1 28 7V20A2 2 0 0 1 26 22H14L8 27.5V22H6A2 2 0 0 1 4 20Z") + P("a", "M12.5 10L19.5 17M19.5 10L12.5 17")],
   mnuSystemOps: ["ht", P("g", GEAR) + O("t", 16, 16, 8) + O("m", 16, 16, 8) + O("a", 16, 16, 3)],
@@ -45,6 +46,12 @@ const NHO = {
   btnSpellAddWord: ["ct", BOOK + P("a", "M12 6.5V13.5M8.5 10H15.5")],      // Thêm từ đúng vào từ điển…
   btnSpellAddWrongWord: ["ct", BOOK + P("a", "M9.3 7.3L14.7 12.7M14.7 7.3L9.3 12.7")],      // Đánh dấu từ sai…
   btnSpellViewDict: ["ct", BOOK + P("a", "M9 13L12 6.5L15 13M10 11H14")],      // Quản lý từ điển chính tả…
+  btnCalcExpression: ["cc", R("t", 4.5, 2, 15, 20, 2) + R("m", 4.5, 2, 15, 20, 2) + P("a", "M8 6.5H16M8 12H8.1M12 12H12.1M16 12H16.1M8 17H8.1M12 17H12.1M16 17H16.1")],      // Tính phép tính đang bôi đen
+  btnCalcSumColumn: ["cc", P("m", "M3 4H21M3 9H21M3 14H21M12 4V20") + P("a", "M15 20H21M18 17V23")],      // Cộng cột
+  btnCalcSumRow: ["cc", P("m", "M4 3V21M9 3V21M14 3V21M4 12H14") + P("a", "M17 12H23M20 9V15")],      // Cộng hàng
+  btnCalcProduct: ["cc", P("m", "M3 4H21V20H3ZM9 4V20M15 4V20") + P("a", "M10.5 10.5L13.5 13.5M13.5 10.5L10.5 13.5")],      // Nhân cột
+  btnCalcCheck: ["cc", P("a", "M2.5 6L4.5 8L8 4M2.5 13L4.5 15L8 11") + P("m", "M11.5 6H21.5M11.5 13H21.5M4 20H18")],      // Soát lại số trong bảng
+  btnCalcQuick: ["cc", R("t", 4.5, 2, 15, 20, 2) + R("m", 4.5, 2, 15, 20, 2) + P("a", "M8 6.5H16M8 12H8.1M12 12H12.1M16 12H16.1M8 17H8.1M12 17H12.1M16 17H16.1")],      // Máy tính nhanh
   btnDeleteAuditComments: ["cc", P("t", "M3 4H21V17H11L6 21V17H3Z") + P("m", "M3 5.5A1.5 1.5 0 0 1 4.5 4H19.5A1.5 1.5 0 0 1 21 5.5V15.5A1.5 1.5 0 0 1 19.5 17H11L6 21V17H4.5A1.5 1.5 0 0 1 3 15.5Z") + P("a", "M9.3 7.8L14.7 13.2M14.7 7.8L9.3 13.2")],      // Xóa nhận xét rà soát của HNA
   btnDeleteAllComments: ["cc", P("t", "M6 7H18L17 21H7Z") + P("m", "M3.5 6.5H20.5M9 6.5V3.5H15V6.5M5.5 6.5L6.5 21H17.5L18.5 6.5") + P("a", "M10 11V17M14 11V17")],      // Xóa tất cả nhận xét
   btnFormatBlockManager: ["ht", P("m", "M3 7H6M12 7H21M3 17H12M18 17H21") + O("a", 9, 7, 2.7) + O("a", 15, 17, 2.7)],      // Cài đặt hệ thống & Mẫu thể thức…

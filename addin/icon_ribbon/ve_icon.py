@@ -32,7 +32,7 @@ def main() -> None:
     (OUT / "ten.txt").write_text("\n".join(["lon " + n for n in big] + ["nho " + n for n in small]) + "\n", encoding="utf-8", newline="\n")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         for s in SCALES:
-            size = (11 * 32 * s // 100, (32 + 16 * ((len(small) + 21) // 22)) * s // 100)
+            size = (len(big) * 32 * s // 100, (32 + 16 * ((len(small) + 21) // 22)) * s // 100)
             for dark in (False, True):
                 shot = Path(tmp) / f"{s}{dark}.png"
                 url = (HERE / "tam_anh.html").as_uri() + f"?s={s}" + ("&toi=1" if dark else "")

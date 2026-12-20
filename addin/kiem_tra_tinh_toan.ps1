@@ -1,0 +1,61 @@
+﻿# Kiểm thử phần tính của nút «Tính Toán» (HnaVB.Core.Calculation), không cần Word. Dùng bởi kiem_tra_dong_bo.py; thoát mã 1 nếu có lỗi.
+param($Dll)
+$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+[void][Reflection.Assembly]::LoadFrom($Dll)
+$sai = 0; $so = 0
+function Dung([string]$ten, $co, $can) { $script:so++; if ("$co" -cne "$can") { $script:sai++; "SAI $ten : ra «$co», cần «$can»" } }
+
+# ---------------------------------------------------------------- biểu thức: [phép tính, kết quả (kiểu Việt Nam) hoặc «!» + một phần lời báo]
+$E = [HnaVB.Core.Calculation.Expression]; $N = [HnaVB.Core.Calculation.VnNumber]
+$tinh = @(
+    @('17.350.000 x 8,5%', '1.474.750'), @('(1.200.000 + 350.000) / 2', '775.000'), @('2.000.000 + 10%', '2.200.000'), @('2.000.000 - 10%', '1.800.000'),
+    @('10% + 5%', '0,15'), @('2 + 3 x 4', '14'), @('(2 + 3) x 4', '20'), @('100 : 4 : 5', '5'), @('100 − 30 – 20 - 10', '40'), @('-5 + 8', '3'), @('2 x -3', '-6'),
+    @('1.500', '1.500'), @('1.234,56 + 0,44', '1.235'), @('0,1 + 0,2', '0,3'), @('1.5 x 2', '3'), @('0.500 x 2', '1'), @('1,234,567 x 2', '2.469.134'), @('1,234.50 x 2', '2.469'),
+    @('1,234,567 + 1,234', '1.235.801'), @('1.000.000 + 1,234', '1.000.001,234'), @('1 200 000 + 300 000', '1.500.000'), @('1,5 triệu x 3', '4.500.000'), @('2 tỷ + 350 triệu', '2.350.000.000'),
+    @('17.350.000 đồng x 2', '34.700.000'), @('3.500.000đ + 500.000 VNĐ', '4.000.000'), @('50 × 85.000 =', '4.250.000'), @('50 x 85.000 = 4.000.000', '4.250.000'), @('100 + 200.', '300'),
+    @('12X5', '60'), @('12 * 5', '60'), @('100.000.000 x 7,2% : 12', '600.000'), @('999.999.999.999.999 + 1', '1.000.000.000.000.000'), @('1 : 3 x 3', '1'), @('5‰ x 1.000.000', '5.000'),
+    @('', '!Chưa có'), @('5 : 0', '!chia được cho 0'), @('5 +', '!thiếu số'), @('(5 + 3', '!đóng ngoặc'), @('5 + 3)', '!Thừa dấu'), @('5 3', '!Thiếu dấu'), @('12/5/2026', '!ngày tháng'),
+    @('5 người x 200.000', '!«người»'), @('4.5OO.000 x 2', '!«4.5OO.000»'), @('1.50.000 x 2', '!Không đọc được'), @('1.234.567 + 1,234,567', '!cùng một kiểu'), @('x 5', '!«x»'), @('* 5', '!Thiếu số'), @('3 $ 4', '!«$»'),
+    @('99.999.999.999.999.999 x 99.999.999.999.999.999', '!quá lớn'))
+foreach ($t in $tinh) { $r = $E::Evaluate($t[0], $false); $v = if ($r.Error) { '!' + $r.Error } else { $N::Format($N::Round($r.Value, $null)) }
+    if ($t[1][0] -eq '!') { Dung $t[0] ($r.Error -and $r.Error.Contains($t[1].Substring(1))) $true; if (-not $r.Error) { "    ra $v" } } else { Dung $t[0] $v $t[1] } }
+$r = $E::Evaluate('1,234 x 5', $false); Dung 'mập mờ 1' "$($r.IsUnclear) $($r.UnclearText) $($N::Format($r.Value)) $($N::Format($r.UnclearSecond))" 'True 1,234 6,17 1.234'
+Dung 'mập mờ 2' ($N::Format($E::Evaluate('1,234 x 5', $true).Value)) '6.170'; Dung 'không mập mờ' $E::Evaluate('0,125 x 8', $false).IsUnclear $false
+Dung 'đọc lại' $E::Evaluate('2.000.000+10%', $false).Reading '2.000.000 + 10% của 2.000.000'; Dung 'đọc lại 2' $E::Evaluate('(1,5 triệu+500.000):2', $false).Reading '(1.500.000 + 500.000) ÷ 2'
+foreach ($t in @('1.300 + 350,5', 2), @('17.350.001 x 8,5%', 0), @('1,5 x 2,25', 2), @('2.000 + 3.000', 0), @('0,12345 + 1.000', '')) { Dung "tròn tự động $($t[0])" $E::Evaluate($t[0], $false).AutoPlaces $t[1] }
+$r = $E::Evaluate('50 x 85.000 = 4.000.000', $false); Dung 'đã ghi' "$($r.HasEquals) $($r.Written) $($r.Length)" 'True 4.000.000 13'; Dung 'dấu chấm cuối' $E::Evaluate('100 + 200.', $false).Length 9
+foreach ($t in @(1474750.5, 0, '1.474.751'), @(1474499, -3, '1.474.000'), @(1474500, -3, '1.475.000'), @(6.175, 2, '6,18'), @(-2.5, 0, '-3'), @(0, 0, '0')) { Dung "tròn $($t[0])" ($N::Format($N::Round([decimal]$t[0], $t[1]))) $t[2] }
+
+# ---------------------------------------------------------------- bảng: mỗi dòng một chuỗi ô cách nhau «|»; «<» = gộp vào ô bên trái
+function Bang([string[]]$dong) { $o = New-Object 'Collections.Generic.List[HnaVB.Core.Calculation.CalcCell]'; $r = 0
+    foreach ($d in $dong) { $r++; $k = 0; $w = 0; $truoc = $null; foreach ($x in $d.Split('|')) { if ($x -eq '<') { $truoc.Span++ } else { $w++; $truoc = New-Object HnaVB.Core.Calculation.CalcCell; $truoc.Row = $r; $truoc.WordColumn = $w; $truoc.Column = $k; $truoc.Text = $x; $o.Add($truoc) }; $k++ } }
+    New-Object HnaVB.Core.Calculation.TableCalc (, $o) }
+function Ghi($p) { if ($p.Errors.Count) { '!' + ($p.Errors -join ' / ') } else { ($p.Writes | ForEach-Object { "$($_.Cell.Row).$($_.Cell.WordColumn)=$($_.Result)" + $(if ($_.Conflict) { '?' } elseif ($_.AlreadyRight) { '.' }) }) -join ' ' } }
+$hang = 'STT|Tên hàng|Số lượng|Đơn giá|Thành tiền', '1|Máy in laser|2|3.500.000|', '2|Giấy A4|50|85.000|', '3|Mực in|10|450.000|', '4|Bàn phím|5|320.000|', '|Tổng cộng|<|<|'
+$b = Bang $hang
+Dung 'tiêu đề' "$($b.HeaderRows) $($b.Headers -join ',')" '1 STT,Tên hàng,Số lượng,Đơn giá,Thành tiền'; Dung 'cột số' ($b.NumberColumns() -join ',') '2,3'; Dung 'cột đích' ($b.TargetColumns() -join ',') '2,3,4'
+Dung 'đoán nhân' ($b.GuessProduct() -join ',') '4,2,3'; Dung 'dòng tổng' $b.LastTotalRow() 6
+Dung 'nhân + tổng' (Ghi $b.Multiply(4, 2, 3, $true, $null, $true)) '2.5=7.000.000 3.5=4.250.000 4.5=4.500.000 5.5=1.600.000 6.3=17.350.000'
+$b = Bang 'STT|Tên|SL|Đơn giá|Thành tiền', '1|A|2|3.500.000|7.000.000', '2|B|50|85.000|4.200.000', '3|C|10|450.000|4.500.000 đ', 'Cộng|<|<|<|15.700.000'
+Dung 'soát lại' (Ghi $b.Multiply(4, 2, 3, $true, $null, $true)) '2.5=7.000.000. 3.5=4.250.000? 4.5=4.500.000. 5.2=15.700.000.'
+Dung 'soát lại, ghi đè' (Ghi $b.Multiply(4, 2, 3, $true, $null, $true, [Func[HnaVB.Core.Calculation.CalcWrite, bool]] { $true })) '2.5=7.000.000. 3.5=4.250.000? 4.5=4.500.000. 5.2=15.750.000?'
+Dung 'bỏ một ô' (Ghi (Bang 'Tên|SL|Giá|Tiền', 'A|2|10|', 'B|3|10|').Multiply(3, 1, 2, $true, $null, $true, [Func[HnaVB.Core.Calculation.CalcWrite, bool]] { param($w) $w.Cell.Row -eq 2 })) '2.4=20 3.4=30 4.0=20'
+Dung 'cộng theo số đang ghi' (Ghi $b.SumColumn(4, 5, $null, $true)) '5.2=15.700.000.'
+$b = Bang 'STT|Tên|Số tiền', '1|A|7.000.000', '2|B|4.5OO.000', '3|C|-', 'Tổng số|<|'; Dung 'ô đọc không ra' (Ghi $b.SumColumn(2, 5, $null, $true)) '!Dòng 2, cột «Số tiền» không đọc được: «4.5OO.000».'
+$b = Bang 'STT|Tên|Số tiền', '1|A|7.000.000', '2|B|Không có', '3|C|(500.000)'; $p = $b.SumColumn(2, $null, $null, $true); Dung 'thêm dòng, số âm' "$(Ghi $p) $($p.Total.NewRow) $($p.Notes.Count)" '5.0=6.500.000 True 1'
+$b = Bang 'STT|Nội dung|Số tiền', '1|A|100.000', '2|B|200.000', 'Cộng nhóm 1|<|', '3|C|300.000', '4|Tổng công ty D|400.000', 'Cộng nhóm 2|<|', 'Tổng cộng|<|'
+Dung 'cộng con 1' (Ghi $b.SumColumn(2, 4, $null, $true)) '4.2=300.000'; Dung 'cộng con 2' (Ghi $b.SumColumn(2, 7, $null, $true)) '7.2=700.000'; Dung 'tổng cuối' (Ghi $b.SumColumn(2, 8, $null, $true)) '8.2=1.000.000'
+$b = Bang 'Chỉ tiêu|2025|2026|Tổng', 'Huy động|1.200|1.350|', 'Dư nợ|800,5|900|'; Dung 'tiêu đề năm' $b.HeaderRows 1; Dung 'cộng hàng' (Ghi $b.SumRows(3, [int[]](1, 2), $false, $null, $true)) '2.4=2.550 3.4=1.700,5'
+Dung 'cộng hàng 2 số lẻ' (Ghi $b.SumRows(3, [int[]](1, 2), $false, 2, $false)) '2.4=2.550 3.4=1.700,5'
+$b = Bang 'STT|Tên|SL|Giá|Tiền', 'A|B|1|2|3=1x2', '1|X|2|5.000|10.000', '2|Y|3|7.000|21.000'; Dung 'dòng đánh số cột' "$($b.HeaderRows) $($b.GuessProduct() -join ',')" '2 4,2,3'
+$b = Bang 'Tên|Số', 'A|1,234', 'B|5,678'; Dung 'bảng mập mờ' "$($b.Unclear.Text) $(Ghi $b.SumColumn(1, $null, $null, $true))" '1,234 4.0=6,912'; $b.CommaIsThousand = $true; Dung 'bảng hiểu cách hai' (Ghi $b.SumColumn(1, $null, $null, $true)) '4.0=6.912'
+$b = Bang 'Tên|Số', 'A|1,234', 'B|5,678,000'; Dung 'bảng kiểu Mỹ' "$($b.Unclear) $(Ghi $b.SumColumn(1, $null, $null, $true))" ' 4.0=5.679.234'
+$b = Bang 'Khoản|Gốc|Lãi suất|Tiền lãi', 'A|100.000.000|7,5%|', 'B|50.000.000|8%|'; Dung 'phần trăm' (Ghi $b.Multiply(3, 1, 2, $false, $null, $true)) '2.4=7.500.000 3.4=4.000.000'
+$b = Bang 'STT|Nội dung|Tiền', 'I|Nhóm|300', '1|A|100', '2|B|200'; Dung 'nhắc dòng nhóm' ($b.SumColumn(2, $null, $null, $true).Notes[0] -match 'hai lần') $true
+$b = Bang 'STT|Chỉ tiêu|Kế hoạch|Thực hiện|Tỷ lệ', '1|A|200|190|', '2|B|0|5|', '3|C|1.500|1.725|', 'Cộng|<|1.700|1.920|'
+Dung 'ô: số cùng hàng' ($b.NumbersInRow(2, 4) -join ',') '2,3'; Dung 'ô: phần trăm' (Ghi $b.TwoColumns(4, 3, '%', 2, $null, $true, 2)) '2.5=95%'; Dung 'ô: phần trăm dòng tổng' (Ghi $b.TwoColumns(4, 3, '%', 2, $null, $true, 5)) '5.4=112,94%'
+Dung 'ô: chia 0' (Ghi $b.TwoColumns(4, 3, '/', 2, $null, $true, 3)) '!Dòng 2: cột «Kế hoạch» bằng 0, không chia được.'; $p = $b.TwoColumns(4, 3, '%', 2, $null, $true, $null); Dung 'mọi dòng, bỏ dòng chia 0' "$(Ghi $p) $($p.Notes.Count)" '2.5=95% 4.5=115% 1'
+Dung 'ô: trừ' (Ghi $b.TwoColumns(4, 3, '-', 2, $null, $true, 4)) '4.5=225'; Dung 'ô: cộng trái' (Ghi $b.SumRows(4, [int[]](2, 3), $false, $null, $true, $null, 2)) '2.5=390'; Dung 'ô: cộng trên' (Ghi $b.SumColumn(2, 5, $null, $true)) '5.2=1.700.'
+Dung 'ô: trung bình' (Ghi $b.StatAbove(5, 3, 'tb', $null, $true)) '5.3=640?'; Dung 'ô: lớn nhất' (Ghi $b.StatAbove(5, 3, 'max', $null, $true)) '5.3=1.725?'; Dung 'ô: đếm' (Ghi $b.StatAbove(4, 2, 'dem', $null, $true)) '4.3=2?'; Dung 'ô: không có số trên' (Ghi $b.StatAbove(2, 2, 'min', $null, $true)) '!Phía trên ô này không có số nào.'
+Dung 'ô: tự gõ' (Ghi $b.Typed(2, 4, $E::Evaluate('190 - 200 x 50%', $false), $null, $true)) '2.5=90'; Dung 'ô: nhận được' "$($b.CanFill(2, 4)) $($b.CanFill(1, 4)) $($b.CanFill(2, 1))" 'True False False'
+if ($sai) { "$sai / $so phép thử sai"; exit 1 }; "$so phép thử đều đúng"
