@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:transparent}svg{position:absolute;display:block}
+path,rect,circle{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
+.m,.g{stroke:var(--m)}.s{stroke:var(--m);opacity:.45}.a{stroke:var(--a,var(--m))}.g{stroke-width:4;stroke-linecap:butt}
+.t{fill:var(--t);stroke:none}.af,.mf{fill:var(--m);stroke:none}.w{stroke:var(--w)}
+text{font-family:"Segoe UI";font-weight:700;fill:var(--m)}
+svg{--w:#fff}
+.dk{--m:#1D4ED8;--t:#DBE7FF}.ocr{--m:#0F766E;--t:#CFF1EC}.tt{--m:#AE1C3F;--t:#FBE0E7}.ct{--m:#6D28D9;--t:#E9DDFF}.cc{--m:#B45309;--t:#FDE9CC}.ht{--m:#475569;--t:#E2E8F0}
+.toi svg{--w:#363636}.toi .dk{--m:#8FB4FF;--t:#2B3F66}.toi .ocr{--m:#5EEAD4;--t:#1F4F49}.toi .tt{--m:#FF8FAB;--t:#5A3540}.toi .ct{--m:#C4B5FD;--t:#41366B}.toi .cc{--m:#FBBF77;--t:#5C4322}.toi .ht{--m:#CBD5E1;--t:#475569}
+</style></head><body><script src="icons.js"></script><script>
+// ?s=<phần trăm phóng to>&toi=1 – hàng đầu: nút lớn (ô 32 x phóng to); các hàng sau: mục menu (ô 16 x phóng to, 22 ô một hàng)
+const q = new URLSearchParams(location.search), s = q.get("s") / 100;
+if (q.get("toi")) document.body.className = "toi";
+const ve = (d, o, box, cot, y0) => Object.values(d).map(([c, h], i) => `<svg class="${c}" style="left:${i % cot * o}px;top:${y0 + Math.floor(i / cot) * o}px" width="${o}" height="${o}" viewBox="0 0 ${box} ${box}">${h}</svg>`).join("");
+document.body.innerHTML = ve(LON, 32 * s, 32, 11, 0) + ve(NHO, 16 * s, 24, 22, 32 * s);
+</script></body></html>

@@ -30,6 +30,7 @@ HNA-VanBan\
 | `src/HnaVB.Core`, `HnaVB.WordEngine` | Quy tắc thể thức; định dạng và dựng khối trong Word |
 | `src/HnaVB.UI` | Giao diện WPF |
 | `src/HnaVB.ChinhTa` | Tiến trình chính tả 64-bit dùng `dotnet/OcrCore`, nói chuyện với add-in bằng JSON qua stdin/stdout |
+| `icon_ribbon` | Hình vẽ icon trên ribbon (`icons.js`); sửa xong chạy `ve_icon.py` để vẽ lại ảnh nhúng trong `src/HnaVB.Addin/icon` |
 | `kiem_tra_addin.ps1` | Phần add-in của `kiem_tra_dong_bo.py` |
 | `docs`, `templates`, `SpellCheck` | Hướng dẫn, biểu mẫu, dữ liệu đi kèm |
 

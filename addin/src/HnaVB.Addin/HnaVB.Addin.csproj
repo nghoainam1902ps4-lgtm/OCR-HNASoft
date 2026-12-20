@@ -11,7 +11,9 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup />
-  <ItemGroup />
+  <ItemGroup>
+    <EmbeddedResource Include="icon\*.*" LogicalName="icon.%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\HnaVB.Core\HnaVB.Core.csproj" />
     <ProjectReference Include="..\HnaVB.WordEngine\HnaVB.WordEngine.csproj" />
