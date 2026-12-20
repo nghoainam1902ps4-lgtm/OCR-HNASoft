@@ -68,7 +68,7 @@ def main() -> int:
         if ok:
             try:
                 xlsx = job.docx_path.with_suffix(".xlsx")
-                app.build_xlsx([p.text], xlsx)
+                app.build_xlsx(nd30, xlsx)
                 xlsx.unlink()
             except Exception as exc:  # noqa: BLE001
                 ok, job.error = False, f"Excel loi: {exc}"

@@ -203,7 +203,7 @@ def smoke_test() -> None:
     rows = [l for l in text.split("\n") if l.startswith("|") and not re.fullmatch(r"[|\-\s:]+", l)]
     tbl = (tmp / "bang.docx").is_file() and b"<w:tbl>" in zipfile.ZipFile(tmp / "bang.docx").read("word/document.xml")
     ok = len(rows) == 6 and all(l.count("|") == 6 for l in rows) and "17.350.000" in text and tbl
-    xls = (tmp / "bang.xlsx").is_file() and b"<v>17350000</v>" in zipfile.ZipFile(tmp / "bang.xlsx").read("xl/worksheets/sheet2.xml")
+    xls = (tmp / "bang.xlsx").is_file() and b"<v>17350000</v>" in zipfile.ZipFile(tmp / "bang.xlsx").read("xl/worksheets/sheet1.xml")
     ok = ok and xls
     log(f"  [{'OK' if ok else 'LOI'}] bang ke khung mau_bang_ke.jpg: {len(rows)} hang, Word co bang: {tbl}, Excel co so tien: {xls}" + ("" if ok else " - " + ascii(text[:300]) + p.stderr[-200:]))
     failed += not ok

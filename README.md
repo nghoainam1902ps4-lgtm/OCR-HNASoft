@@ -68,13 +68,14 @@ Muốn đo trên tài liệu của bạn: bỏ cặp `ten.png` + `ten.txt` (đá
 
 Nút **Tải file Excel (.xlsx)** (bản .NET: nút **Excel**, hoặc chọn «Excel» ở ô «File lưu»; dòng lệnh `--excel <file>`):
 
-- Mỗi bảng kẻ khung một trang tính, bắt đầu từ ô A1, giữ ô gộp và độ rộng cột. Bảng kéo sang trang giấy sau được nối lại, bỏ
-  hàng tiêu đề lặp.
-- Số tiền `17.350.000`, số lẻ `8,5`, phần trăm, ngày `19/12/2026` thành giá trị thật để tính, lọc. Chỗ có thể hiểu hai cách
-  (`1,234`), số mục `1.1`, mã số, số tài khoản, số bắt đầu bằng 0 giữ nguyên là chữ.
-- Chữ ngoài bảng ở trang tính «Văn bản» kèm số trang, có liên kết tới từng bảng. Ô tô xanh: đã tự sửa; tô vàng: cần xem lại.
+- Cả văn bản nằm trên một trang tính, đúng thứ tự và vị trí như trang giấy: khối tiêu đề hai cột, đoạn văn, bảng, nơi nhận và
+  chữ ký. Phông, cỡ chữ, căn lề theo kiểu văn bản đang chọn, vì file Excel dựng từ chính bản **Word căn chỉnh**.
+- Trong bảng kẻ khung, số tiền `17.350.000`, số lẻ `8,5`, phần trăm, ngày `19/12/2026` thành giá trị thật để tính. Chỗ có thể
+  hiểu hai cách (`1,234`), số mục `1.1`, mã số, số tài khoản, số bắt đầu bằng 0 giữ nguyên là chữ.
+- Các bảng dùng chung cột của trang tính nên có ô gộp. Chữ xanh: đã tự sửa, chữ cam: cần xem lại; trong bảng thì tô nền xanh, vàng.
+- In ra vừa khổ giấy theo chiều ngang, sang trang ở chỗ bắt đầu văn bản mới hoặc phụ lục.
 
-Bảng không có kẻ khung chưa nhận ra, vẫn là chữ ở trang tính «Văn bản». Mã: `xlsx_export.py` và `dotnet/OcrCore/XlsxExport.cs`,
+Bản OCR không có vị trí chữ (Vintern) thì theo bản Word thường. Mã: `xlsx_export.py` và `dotnet/OcrCore/XlsxExport.cs`,
 hai bản ghi ra cùng một nội dung (kiểm tra bằng `kiem_tra_dong_bo.py`).
 
 ## Word căn chỉnh theo thể thức văn bản
@@ -443,7 +444,7 @@ Cần cài sẵn trên máy dùng để đóng gói: `.venv` như mục *Cài l�
 | `dictionaries/` | Từ điển nghiệp vụ cho bước sửa chính tả (`agribank.txt`) |
 | `chinhta_worker.py` | Chạy `worker.py` của ChinhtaAI kèm bản vá tốc độ và lỗi (chạy bằng Python nhúng của ChinhtaAI) |
 | `docx_export.py` | Chuyển kết quả (markdown đơn giản, bảng) thành .docx |
-| `xlsx_export.py` | Xuất .xlsx: mỗi bảng một trang tính, số và ngày thành giá trị tính được |
+| `xlsx_export.py` | Xuất .xlsx từ file Word vừa dựng: chữ và bảng trên một trang tính, số và ngày trong bảng tính được |
 | `nd30_docx.py` | Xuất .docx căn chỉnh theo thể thức (nhận dạng khối tiêu đề, tên loại, căn cứ, Điều, khối chữ ký) |
 | `bang_bieu.py` | Tìm bảng kẻ khung trên ảnh trang, xếp chữ OCR vào ô, ghi bảng markdown (ô gộp `<<` / `^^`) |
 | `kieu_van_ban.py`, `kieu_van_ban/` | Quy chuẩn thể thức: định nghĩa chung (`kieu_co_san.json`), đọc / ghi cấu hình, tự nhận biết |

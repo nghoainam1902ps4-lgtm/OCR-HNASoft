@@ -841,17 +841,26 @@ def download_docx(job_id: str, kieu: str = ""):
 
 
 @app.get("/api/jobs/{job_id}/xlsx")
-def download_xlsx(job_id: str):
-    """File Excel: mỗi bảng một trang tính, chữ ngoài bảng ở trang tính «Văn bản» (dựng khi tải)."""
+def download_xlsx(job_id: str, kieu: str = kieu_van_ban.TU_DONG):
+    """File Excel: cả văn bản trên một trang tính, căn chỉnh theo kiểu văn bản như file Word (dựng khi tải). Bản OCR không có
+    vị trí chữ (Vintern) thì theo file Word thường."""
     job = _get_job(job_id)
     if not job.docx_path:
         raise HTTPException(404, "Chưa có kết quả.")
     path = job.docx_path.with_suffix(".xlsx")
-    texts = [spell_correct.mark(p.text, p.fixes) if p.fixes else p.text for p in job.pages]          # giữ trang trống để số trang đúng
+    pages = [PageInput(spell_correct.mark(p.text, p.fixes) if p.fixes else p.text, p.layout)
+             for p in job.pages if p.status in ("done", "cancelled") and p.text.strip()]
+    tmp = path.with_name(f"{path.stem}_{uuid.uuid4().hex[:8]}.tmp.docx")
     try:
-        build_xlsx(texts, path, [(p.label.split(" – trang ")[0], p.page_index + 1) for p in job.pages])
+        if any(p.layout for p in pages):
+            build_docx_nd30(pages, tmp, kieu or kieu_van_ban.TU_DONG)
+        else:
+            build_docx([p.text for p in pages], tmp)
+        build_xlsx(tmp, path)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Không tạo được file Excel: {exc}") from exc
+    finally:
+        tmp.unlink(missing_ok=True)
     return FileResponse(path, filename=path.name, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 

@@ -6,12 +6,13 @@
     <AssemblyName>OcrCore</AssemblyName>
     <RootNamespace>OcrTiengViet</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <Product>OCR tiếng Việt (.NET)</Product>
     <NoWarn>CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="WindowsBase" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>

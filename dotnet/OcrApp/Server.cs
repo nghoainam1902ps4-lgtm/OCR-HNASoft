@@ -216,7 +216,7 @@ namespace OcrTiengViet.App
                 {
                     if (job.DocxPath == null) throw new HttpError(404, "Chưa có kết quả.");
                     string path = Path.ChangeExtension(job.DocxPath, ".xlsx");
-                    try { XlsxExport.Build(job, path); }
+                    try { XlsxExport.Build(job, path, string.IsNullOrEmpty(req.QueryValue("kieu")) ? KieuStore.TuDong : req.QueryValue("kieu")); }
                     catch (Exception ex) { throw new HttpError(500, "Không tạo được file Excel: " + ex.Message); }
                     SendFile(s, path, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Path.GetFileName(path));
                     return;

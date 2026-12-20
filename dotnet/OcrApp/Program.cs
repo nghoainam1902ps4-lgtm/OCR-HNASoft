@@ -125,11 +125,9 @@ namespace OcrTiengViet.App
             if (args.Length >= 3 && args[0] == "--sua-cau") return SuaCau(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "--chinh-ta-tep") return ChinhTaTep(args[1], args.Skip(2).ToList());
             if (args.Length >= 2 && args[0] == "--dung-word") return DungWord(args[1]);
-            if (args.Length >= 3 && args[0] == "--dung-excel")                      // kiem_tra_dong_bo.py: tệp JSON {"trang": [...], "nguon": [[tên, số trang]]} -> .xlsx
+            if (args.Length >= 3 && args[0] == "--dung-excel")                      // kiem_tra_dong_bo.py: các cặp tệp .docx (do app dựng) .xlsx
             {
-                var d = (Dictionary<string, object>)Json.Parse(File.ReadAllText(args[1], Encoding.UTF8));
-                var src = d["nguon"] == null ? null : ((List<object>)d["nguon"]).Cast<List<object>>().Select(x => new KeyValuePair<string, int>((string)x[0], (int)(double)x[1])).ToList();
-                XlsxExport.Build(((List<object>)d["trang"]).Cast<string>(), args[2], src);
+                for (int i = 1; i + 1 < args.Length; i += 2) XlsxExport.FromDocx(args[i], args[i + 1]);
                 return 0;
             }
             if (args[0] != "--web") { Help(); return 2; }
@@ -182,9 +180,9 @@ namespace OcrTiengViet.App
         --chinh-ta           sửa chính tả bằng mô hình ProtonX (models\protonx, phi thương mại)
         --word <file.docx>   xuất Word thường
         --nd30 <file.docx>   xuất Word căn chỉnh theo thể thức (mặc định Nghị định 30)
-        --kieu <mã>          kiểu văn bản cho --nd30: tu_dong (theo phần đầu từng văn bản), nd30, dang_hd05,
+        --kieu <mã>          kiểu văn bản cho --nd30, --excel: tu_dong (theo phần đầu từng văn bản), nd30, dang_hd05,
                              doan_hd29, cong_doan_qd933, cand_tt26, quan_doi_tt68 hoặc mã kiểu tự tạo
-        --excel <file.xlsx>  xuất Excel: mỗi bảng kẻ khung một trang tính, số và ngày thành giá trị tính được
+        --excel <file.xlsx>  xuất Excel: chữ và bảng trên một trang tính, căn chỉnh như --nd30; số và ngày trong bảng tính được
         --json <file.json>   ghi kết quả từng trang (văn bản, model, độ tin cậy, chỗ sửa)
      Không có --word/--nd30/--excel/--json thì in văn bản ra màn hình.
 
@@ -242,7 +240,7 @@ namespace OcrTiengViet.App
             }
             if (word != null) DocxExport.Build(job.Pages.Select(OcrPipeline.MarkedText), word, o.PageBreak);
             if (nd30 != null) OcrPipeline.BuildNd30(job, nd30, kieu);
-            if (excel != null) Console.Error.WriteLine("Excel: " + XlsxExport.Build(job, excel) + " bang");
+            if (excel != null) Console.Error.WriteLine("Excel: " + XlsxExport.Build(job, excel, kieu) + " bang");
             if (json != null)
             {
                 var data = job.Pages.Select(p => (object)new Dictionary<string, object>

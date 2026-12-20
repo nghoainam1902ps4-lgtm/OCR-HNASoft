@@ -224,7 +224,7 @@
           <select id="kieuSel" title="Kiểu văn bản (thể thức) dùng khi căn chỉnh"><option value="tu_dong">Tự nhận biết theo phần đầu văn bản</option></select>
           <a href="#" id="openKieu" class="hint" style="color:var(--accent-d); font-weight:600" title="Xem, tạo, sửa quy chuẩn thể thức">⚙ Cài đặt thể thức…</a>
         </span>
-        <a id="downloadXlsxBtn" class="btn word" style="display:none" title="Mỗi bảng kẻ khung thành một trang tính, số tiền / phần trăm / ngày thành giá trị tính được; chữ ngoài bảng ở trang tính «Văn bản»">⬇ Tải file Excel (.xlsx)</a>
+        <a id="downloadXlsxBtn" class="btn word" style="display:none" title="Cả văn bản trên một trang tính: chữ và bảng đúng thứ tự, căn chỉnh như file Word theo kiểu văn bản đang chọn; số tiền / phần trăm / ngày trong bảng tính được">⬇ Tải file Excel (.xlsx)</a>
         <button id="cancelBtn" class="btn ghost" style="display:none">Dừng</button>
         <span id="savedAt" class="hint"></span>
       </div>
@@ -560,7 +560,6 @@ function renderJob(job) {
     dl.style.display = "inline-flex";
     dl.href = `/api/jobs/${job.id}/docx`;
     kieuJob = job.id;
-    $("downloadXlsxBtn").href = `/api/jobs/${job.id}/xlsx`;
     $("downloadXlsxBtn").style.display = "inline-flex";
     updateKieuHref();
     $("kieuPick").style.display = job.engine === "tesseract" ? "inline-flex" : "none";
@@ -673,7 +672,10 @@ $("results").addEventListener("click", (e) => {
 let kieuJob = null, kieuData = null;
 const KIEU_KEY = "ocr_kieu_van_ban";
 function updateKieuHref() {
-  if (kieuJob) $("downloadNd30Btn").href = `/api/jobs/${kieuJob}/docx?kieu=${encodeURIComponent($("kieuSel").value)}`;
+  if (!kieuJob) return;
+  const kieu = encodeURIComponent($("kieuSel").value);
+  $("downloadNd30Btn").href = `/api/jobs/${kieuJob}/docx?kieu=${kieu}`;
+  $("downloadXlsxBtn").href = `/api/jobs/${kieuJob}/xlsx?kieu=${kieu}`;
 }
 function fillKieuSel() {
   const sel = $("kieuSel"), want = localStorage.getItem(KIEU_KEY) || sel.value || "tu_dong";

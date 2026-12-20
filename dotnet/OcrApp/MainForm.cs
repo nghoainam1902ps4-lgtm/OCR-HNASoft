@@ -322,7 +322,7 @@ namespace OcrTiengViet.App
             saveExcelBtn.Click += (s, e) => SaveExcel();
             tips.SetToolTip(saveWordBtn, "Giữ như bản OCR, không căn chỉnh theo thể thức");
             tips.SetToolTip(copyBtn, "Sao chép chữ của trang đang xem");
-            tips.SetToolTip(saveExcelBtn, "Mỗi bảng kẻ khung thành một trang tính; số tiền, phần trăm, ngày thành giá trị tính được");
+            tips.SetToolTip(saveExcelBtn, "Cả văn bản trên một trang tính, chữ và bảng đúng thứ tự, căn chỉnh như file Word; số tiền, phần trăm, ngày trong bảng tính được");
             var gText = new ToolGroup("Văn bản", Theme.IcoEdit);
             gText.Add(copyBtn);
             copyBtn.Click += (s, e) => { if (textBox.TextLength > 0) Clipboard.SetText(textBox.Text); };
@@ -505,7 +505,7 @@ namespace OcrTiengViet.App
             }
             catch (Exception ex) { tips.SetToolTip(wordStyleBox, "Không đọc được kiểu văn bản: " + ex.Message); }
             wordStyleBox.Items.Add(new Item("plain", "Giữ như bản OCR (không căn chỉnh)"));
-            wordStyleBox.Items.Add(new Item("excel", "Excel – mỗi bảng một trang tính"));
+            wordStyleBox.Items.Add(new Item("excel", "Excel – chữ và bảng như bản Word"));
             SelectValue(wordStyleBox, select);
             Theme.FitDropDown(wordStyleBox);
         }
@@ -938,10 +938,10 @@ namespace OcrTiengViet.App
 
         void SaveExcel()
         {
-            SaveResult("Lưu Excel – mỗi bảng một trang tính", "Excel", "Sổ tính Excel (*.xlsx)|*.xlsx", "_OCR.xlsx", path =>
+            SaveResult("Lưu Excel – " + KieuLabel(), "Excel", "Sổ tính Excel (*.xlsx)|*.xlsx", "_OCR.xlsx", path =>
             {
-                int n = XlsxExport.Build(job, path);
-                return n > 0 ? "\n\n" + n + " bảng, mỗi bảng một trang tính. Ô tô vàng cần xem lại với bản gốc." : "\n\nKhông thấy bảng kẻ khung nào, file chỉ có phần chữ.";
+                XlsxExport.Build(job, path, KieuChoice());
+                return "\n\nChữ màu cam, ô tô vàng là chỗ cần xem lại với bản gốc.";
             });
         }
 
@@ -981,7 +981,7 @@ namespace OcrTiengViet.App
             }
         }
 
-        /// <summary>Kiểu văn bản cho «Lưu Word căn chỉnh»: theo ô «File lưu»; ô đang là «Giữ như bản OCR» hay Excel thì tự nhận biết.</summary>
+        /// <summary>Kiểu văn bản cho «Lưu Word căn chỉnh», Excel: theo ô «File lưu»; ô đang là «Giữ như bản OCR» hay Excel thì tự nhận biết.</summary>
         string KieuChoice() { string v = Value(wordStyleBox); return v == null || v == "plain" || v == "excel" ? KieuStore.TuDong : v; }
 
         string KieuLabel()

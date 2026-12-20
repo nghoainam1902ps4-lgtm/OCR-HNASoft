@@ -1,30 +1,31 @@
-"""Chuyển kết quả OCR (markdown đơn giản, như docx_export.py) thành file Excel .xlsx – bản C#: dotnet/OcrCore/XlsxExport.cs.
+"""Chuyển file Word vừa dựng (nd30_docx.py, docx_export.py) thành file Excel .xlsx – bản C#: dotnet/OcrCore/XlsxExport.cs.
 
-Hai bản phải ghi ra XML giống hệt nhau (kiem_tra_dong_bo.py so từng phần), nên không dùng thư viện Excel và không tính
-bằng số thực: số trong ô được ghi thẳng từ chữ số đọc được.
+Cả văn bản nằm trên MỘT trang tính, đúng thứ tự và vị trí như trang giấy: khối tiêu đề hai cột, đoạn văn, bảng kẻ khung,
+nơi nhận | chữ ký. Đọc từ chính file Word nên Excel luôn giống Word (kiểu văn bản, phông, cỡ chữ, căn lề).
 
-- Mỗi bảng một trang tính, bắt đầu từ ô A1 để lọc / PivotTable được ngay; bảng kéo sang trang giấy sau (cuối trang này và
-  đầu trang kế, cùng số cột, độ rộng cột gần giống) được nối lại, bỏ hàng tiêu đề lặp.
-- Chữ ngoài bảng ở trang tính đầu «Văn bản»: số trang giấy, nội dung; chỗ có bảng là liên kết tới trang tính của bảng.
-- Ô là số / phần trăm / ngày kiểu Việt Nam thì thành giá trị thật (value_of). Chỗ nào có thể hiểu hai cách, số thứ tự mục
-  (1.1), mã số, số tài khoản thì giữ nguyên là chữ: thà để chữ còn hơn đổi sai số.
-- Ô có chỗ đã sửa chính tả tô xanh lá, có chỗ cần xem lại tô vàng.
+Hai bản phải ghi ra XML giống hệt nhau từ cùng một file Word (kiem_tra_dong_bo.py so từng phần), nên không dùng thư viện Excel
+và chỉ tính bằng số nguyên. Đơn vị: twip (1/20 pt), cỡ chữ tính bằng nửa pt như trong Word.
+
+- Lưới cột chung: mép các bảng gần nhau thì chung một cột, đoạn văn gộp ô ngang cả bề rộng phần chữ, ô bảng gộp khi cần.
+- Excel không tự giãn hàng có ô gộp, nên chiều cao hàng tính từ bề rộng chữ Times New Roman.
+- Trong bảng kẻ khung, ô là số / phần trăm / ngày kiểu Việt Nam thì thành giá trị thật (value_of). Chỗ nào có thể hiểu hai
+  cách, số thứ tự mục (1.1), mã số, số tài khoản thì giữ nguyên là chữ: thà để chữ còn hơn đổi sai số.
+- Chữ đã sửa chính tả màu xanh lá, chữ cần xem lại màu cam; trong bảng kẻ khung thì tô nền xanh, vàng cả ô.
 """
 from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Iterable, NamedTuple, Optional
+from typing import NamedTuple, Optional
 from xml.sax.saxutils import escape
 
-from docx_export import (_BULLET_RE, _FENCE_RE, _HEADING_RE, _HR_RE, _INLINE_RE, MERGE_LEFT, MERGE_UP, _clean, _header_rows,
-                         _is_table_sep, _split_row, _starts_table)
-
-TEXT_SHEET = "Văn bản"
+SHEET = "Văn bản"
 MAX_TEXT = 32767                          # số ký tự tối đa của một ô Excel
-_MARK_RE = re.compile("[\ue000-\ue003]")
+MAX_ROW = 8000                            # chiều cao một hàng (Excel cho tối đa 409 pt)
 _GROUPED = re.compile(r"^([1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]{1,4}))?$")           # 17.350.000   1.234,56
 _GROUPED_EN = re.compile(r"^([1-9][0-9]{0,2}(?:,[0-9]{3}){2,})(?:\.([0-9]{1,4}))?$")     # 17,350,000 (từ hai dấu phẩy trở lên)
 _DECIMAL = re.compile(r"^(0|[1-9][0-9]{0,8}),([0-9]{1,2}|[0-9]{4})$")                    # 8,5 – ba số lẻ thì có thể là hàng nghìn: để chữ
@@ -32,15 +33,6 @@ _PERCENT = re.compile(r"^([0-9]{1,4})(?:[.,]([0-9]{1,4}))?\s?%$")
 _INTEGER = re.compile(r"^(0|[1-9][0-9]{0,8})$")                                          # từ 10 chữ số liền: mã số, số tài khoản
 _MONEY_UNIT = re.compile(r"^(.*[0-9])\s?(đồng|đ|VNĐ|VND)$")
 _DATE = re.compile(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$")
-_PAGE_NO = re.compile(r"^[-–\s]*[0-9]{1,4}[-–\s]*$")
-
-
-class Table(NamedTuple):
-    rows: list            # list[list[str]], đủ cột, còn "<<" / "^^"
-    dashes: list          # độ rộng cột của bảng dựng từ ảnh (số gạch, 2 mm một gạch); [] nếu không có
-    header: int           # số hàng tiêu đề
-    first: int            # trang giấy đầu, cuối (từ 1)
-    last: int
 
 
 def value_of(text: str) -> Optional[tuple]:
@@ -86,157 +78,303 @@ def value_of(text: str) -> Optional[tuple]:
     return None
 
 
-def plain(text: str) -> tuple:
-    """Bỏ dấu markdown và ký tự đánh dấu chính tả -> (chữ, đậm cả ô, màu: "green" | "yellow" | None)."""
-    color = "yellow" if "\ue002" in text else "green" if "\ue000" in text else None
-    text = _MARK_RE.sub("", re.sub(r"<br\s*/?>", "\n", text, flags=re.I))
-    out, bold_all, any_text = [], True, False
-    for part in _INLINE_RE.split(text):
-        if not part:
-            continue
-        bold = False
-        if len(part) > 6 and part.startswith("***") and part.endswith("***"):
-            part, bold = part[3:-3], True
-        elif len(part) > 4 and ((part.startswith("**") and part.endswith("**")) or (part.startswith("__") and part.endswith("__"))):
-            part, bold = part[2:-2], True
-        elif len(part) > 2 and part.startswith("*") and part.endswith("*"):
-            part = part[1:-1]
-        elif len(part) > 2 and part.startswith("`") and part.endswith("`"):
-            part = part[1:-1]
-        if part.strip():
-            any_text = True
-            bold_all = bold_all and bold
-        out.append(part)
-    return "".join(out).strip()[:MAX_TEXT], bold_all and any_text, color
+# -------------------------------------------------------------------------------------------------- đọc file Word
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_HEADING_SIZES = {"1": 32, "2": 30, "3": 28}
 
 
-def _table(lines: list, page: int) -> Optional[Table]:
-    has_header = len(lines) > 1 and _is_table_sep(lines[1])
-    seps = [l for l in lines[:2] if _is_table_sep(l)]
-    rows = [["" if re.fullmatch(r"[*_\s]*", c) else c for c in _split_row(l)] for l in lines if not _is_table_sep(l)]
-    rows = [r for r in rows if any(c and c not in (MERGE_LEFT, MERGE_UP) for c in r)]
-    if not rows:
-        return None
-    n = max(len(r) for r in rows)
-    rows = [r + [""] * (n - len(r)) for r in rows]
-    dashes = [c.count("-") for c in _split_row(seps[0])] if seps else []
-    if len(dashes) != n or max(dashes) < 4:
-        dashes = []
-    return Table(rows, dashes, _header_rows(rows) if has_header and len(rows) > 1 else 0, page, page)
+class Font(NamedTuple):
+    name: str
+    size: int                 # nửa pt
+    bold: bool
+    italic: bool
+    underline: bool
+    color: str                # "" | "green" | "yellow"
 
 
-def parse(pages: Iterable[str]) -> list:
-    """Các phần theo thứ tự: (trang, chữ) hoặc Table."""
-    items: list = []
-    for no, text in enumerate(pages, 1):
-        lines = _clean(text or "").split("\n")
-        i = 0
-        while i < len(lines):
-            line, stripped = lines[i], lines[i].strip()
-            if not stripped or _FENCE_RE.match(line) or _HR_RE.match(line):
-                i += 1
-                continue
-            if _starts_table(lines, i):
-                block = []
-                while i < len(lines) and lines[i].strip() and "|" in lines[i]:
-                    block.append(lines[i])
-                    i += 1
-                t = _table(block, no)
-                if t:
-                    items.append(t)
-                continue
-            m = _HEADING_RE.match(stripped)
-            if m:
-                stripped = "**" + m.group(2).replace("**", "") + "**" if m.group(2) else ""
+class Para(NamedTuple):
+    runs: list                # [(chữ, Font)]
+    align: str                # "left" | "center" | "right" | "justify"
+    left: int                 # lề trái, lề phải
+    right: int
+    space: int                # cách trước + sau đoạn
+    rule: bool                # đường kẻ ngang ngắn
+    size: int                 # cỡ chữ của đoạn (đoạn rỗng: của dấu đoạn)
+
+
+class Cell(NamedTuple):
+    col: int
+    span: int
+    merge: str                # "" | "restart" | "continue"
+    paras: list
+
+
+class Table(NamedTuple):
+    framed: bool              # kẻ khung; không thì là khối tiêu đề, chữ ký
+    center: bool
+    fixed: bool
+    indent: int
+    widths: list
+    rows: list                # [(là hàng tiêu đề, [Cell])]
+
+
+class Section(NamedTuple):
+    page_w: int
+    page_h: int
+    top: int
+    bottom: int
+    left: int
+    right: int
+    text_w: int
+    blocks: list              # Para | Table | "page"
+
+
+def _get(el, path: str, attr: str = "val") -> Optional[str]:
+    for tag in path.split("/"):
+        el = el.find(_W + tag) if el is not None else None
+    return el.get(_W + attr) if el is not None else None
+
+
+def _on(rpr, tag: str) -> bool:
+    el = rpr.find(_W + tag) if rpr is not None else None
+    return el is not None and el.get(_W + "val") not in ("0", "false", "none")
+
+
+def _para(p, base: Font) -> tuple:
+    """-> (Para, có ngắt trang, sectPr hoặc None)."""
+    ppr = p.find(_W + "pPr")
+    style = _get(ppr, "pStyle") or ""
+    if style.startswith("Heading"):
+        base = base._replace(size=_HEADING_SIZES.get(style[7:], 26), bold=True)
+    runs, page = [("• ", base)] if style == "ListBullet" else [], False
+    for r in p.findall(_W + "r"):
+        rpr = r.find(_W + "rPr")
+        mark = _get(rpr, "highlight")
+        font = Font(_get(rpr, "rFonts", "ascii") or base.name, int(_get(rpr, "sz") or base.size), base.bold or _on(rpr, "b"), _on(rpr, "i"),
+                    _on(rpr, "u"), mark if mark in ("green", "yellow") else "")
+        text = ""
+        for el in r:
+            if el.tag == _W + "t":
+                text += el.text or ""
+            elif el.tag == _W + "tab":
+                text += "    "
+            elif el.tag == _W + "br":
+                if el.get(_W + "type") == "page":
+                    page = True
+                else:
+                    text += "\n"
+        if text and runs and runs[-1][1] == font:
+            runs[-1] = (runs[-1][0] + text, font)
+        elif text:
+            runs.append((text, font))
+    num = lambda path, attr: int(_get(ppr, path, attr) or 0)  # noqa: E731
+    align = {"both": "justify", "center": "center", "right": "right", "end": "right"}.get(_get(ppr, "jc") or "", "left")
+    size = max(f.size for _, f in runs) if runs else int(_get(ppr, "rPr/sz") or base.size)
+    first = num("ind", "firstLine")
+    if first > 0 and runs:                                                      # thụt dòng đầu: Excel không có, thay bằng dấu cách
+        unit = _char(" ", runs[0][1])
+        runs[0] = (" " * ((first * 10 + unit // 2) // unit) + runs[0][0], runs[0][1])
+    return (Para(runs, align, max(num("ind", "left"), 0), max(num("ind", "right"), 0),
+                 min(num("spacing", "before"), 160) + min(num("spacing", "after"), 160), ppr is not None and ppr.find(_W + "pBdr") is not None, size),
+            page, ppr.find(_W + "sectPr") if ppr is not None else None)
+
+
+def _table(t, base: Font) -> Table:
+    pr = t.find(_W + "tblPr")
+    rows = []
+    for tr in t.findall(_W + "tr"):
+        cells, col = [], 0
+        for tc in tr.findall(_W + "tc"):
+            tcpr = tc.find(_W + "tcPr")
+            span = int(_get(tcpr, "gridSpan") or 1)
+            el = tcpr.find(_W + "vMerge") if tcpr is not None else None
+            merge = "" if el is None else "restart" if el.get(_W + "val") == "restart" else "continue"
+            cells.append(Cell(col, span, merge, [_para(p, base)[0] for p in tc.findall(_W + "p")]))
+            col += span
+        trpr = tr.find(_W + "trPr")
+        rows.append((trpr is not None and trpr.find(_W + "tblHeader") is not None, cells))
+    return Table(pr.find(_W + "tblBorders") is None, _get(pr, "jc") == "center", _get(pr, "tblLayout", "type") == "fixed",
+                 int(_get(pr, "tblInd", "w") or 0), [int(c.get(_W + "w") or 0) for c in t.find(_W + "tblGrid")], rows)
+
+
+def read_docx(path: Path) -> list:
+    """Các phần (Section) của file Word do app dựng."""
+    with zipfile.ZipFile(path) as z:
+        body = ET.fromstring(z.read("word/document.xml")).find(_W + "body")
+        styles = ET.fromstring(z.read("word/styles.xml"))
+    normal = next((s for s in styles.findall(_W + "style") if s.get(_W + "styleId") == "Normal"), None)
+    base = Font(_get(normal, "rPr/rFonts", "ascii") or _get(styles, "docDefaults/rPrDefault/rPr/rFonts", "ascii") or "Times New Roman",
+                int(_get(normal, "rPr/sz") or _get(styles, "docDefaults/rPrDefault/rPr/sz") or 26), False, False, False, "")
+    sections, blocks = [], []
+
+    def end(sect):
+        num = lambda tag, attr: int(_get(sect, tag, attr) or 0)  # noqa: E731
+        w, left, right = num("pgSz", "w"), num("pgMar", "left") + num("pgMar", "gutter"), num("pgMar", "right")
+        sections.append(Section(w, num("pgSz", "h"), num("pgMar", "top"), num("pgMar", "bottom"), left, right, w - left - right, list(blocks)))
+        blocks.clear()
+
+    for el in body:
+        if el.tag == _W + "tbl":
+            blocks.append(_table(el, base))
+        elif el.tag == _W + "sectPr":
+            end(el)
+        elif el.tag == _W + "p":
+            para, page, sect = _para(el, base)
+            if sect is not None:
+                end(sect)
             else:
-                m = _BULLET_RE.match(line)
-                if m:
-                    stripped = "• " + m.group(2)
-            if stripped:
-                items.append((no, stripped))
-            i += 1
-    return items
+                blocks.append("page" if page else para)
+    return sections
 
 
-def _norm_row(row: list) -> str:
-    return "|".join(re.sub(r"\s+", "", plain(c)[0]).lower() for c in row)
+# -------------------------------------------------------------------------------------------------- đo chữ
+# bề rộng ký tự 32–126 của Times New Roman thường, đậm (phần trăm cỡ chữ)
+_REGULAR = (25, 33, 41, 50, 50, 83, 78, 18, 33, 33, 50, 56, 25, 33, 25, 28, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 28, 28, 56, 56, 56, 44, 92, 72, 67, 67,
+            72, 61, 56, 72, 72, 33, 39, 72, 61, 89, 72, 72, 56, 72, 67, 56, 61, 72, 72, 94, 72, 72, 61, 33, 28, 33, 47, 50, 33, 44, 50, 44, 50, 44, 33, 50,
+            50, 28, 28, 50, 28, 78, 50, 50, 50, 50, 33, 39, 28, 50, 50, 72, 50, 50, 44, 48, 20, 48, 54)
+_BOLD = (25, 33, 56, 50, 50, 100, 83, 28, 33, 33, 50, 57, 25, 33, 25, 28, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 33, 33, 57, 57, 57, 50, 93, 72, 67, 72,
+         72, 67, 61, 78, 78, 39, 50, 78, 67, 94, 72, 78, 61, 78, 72, 56, 67, 72, 72, 100, 72, 72, 67, 33, 28, 33, 58, 50, 33, 50, 56, 44, 56, 44, 33, 50,
+         56, 28, 33, 56, 28, 83, 56, 50, 56, 56, 44, 39, 33, 56, 50, 72, 50, 50, 44, 39, 22, 39, 52)
 
 
-def _continues(a: Table, b: Table) -> bool:
-    """b là phần sau của a ở trang giấy kế tiếp: cùng số cột, độ rộng từng cột gần giống."""
-    if b.first != a.last + 1 or len(a.rows[0]) != len(b.rows[0]):
-        return False
-    if a.dashes and b.dashes:
-        return sum(abs(x - y) for x, y in zip(a.dashes, b.dashes)) * 100 <= 12 * max(sum(a.dashes), sum(b.dashes))
-    return a.header > 0 and _norm_row(a.rows[0]) == _norm_row(b.rows[0])
+def _char(ch: str, font: Font) -> int:
+    """Bề rộng một ký tự, đơn vị 1/10 twip."""
+    n = ord(ch)
+    if n > 126:
+        n = {"đ": 100, "Đ": 68, "ư": 119, "Ư": 87, "…": 87, "—": 87}.get(ch) or ord(unicodedata.normalize("NFD", ch)[0])
+    return (_BOLD if font.bold else _REGULAR)[n - 32 if 32 <= n <= 126 else 16] * font.size
 
 
-def join(items: list) -> list:
-    """Nối bảng bị ngắt sang trang giấy sau (giữa hai phần chỉ có số trang)."""
+def _width(runs: list) -> int:
+    """Bề rộng (twip) của dòng dài nhất."""
+    best = x = 0
+    for text, font in runs:
+        for ch in text:
+            x = 0 if ch == "\n" else x + _char(ch, font)
+            best = max(best, x)
+    return best // 10
+
+
+def _lines(runs: list, width: int) -> int:
+    """Số dòng khi xuống dòng theo từ trong ô rộng width (trừ lề trong ô, và 6% cho sai số khi Excel vẽ chữ)."""
+    avail = max(width - 90, 100) * 94 // 10
+    lines, x, word = 1, 0, 0
+    for text, font in runs:
+        for ch in text:
+            if ch == "\n":
+                lines, x, word = lines + 1, 0, 0
+            elif ch == " ":
+                x, word = x + word + _char(ch, font), 0
+            else:
+                word += _char(ch, font)
+                if x + word > avail and x > 0:
+                    lines, x = lines + 1, 0
+                while word > avail:
+                    lines, word = lines + 1, word - avail
+    return lines
+
+
+def _fits(p: Para, width: int) -> bool:
+    """Dòng trong khối tiêu đề, chữ ký dài hơn cột chút ít (tới 15%): thu chữ cho vừa một dòng thay vì xuống dòng."""
+    return _width(p.runs) * 100 <= (width - p.left - 90) * 115 and not any("\n" in t for t, _ in p.runs)
+
+
+def _height(p: Para, width: int, side=False) -> int:
+    """side: đoạn trong khối hai cột (tiêu đề, chữ ký)."""
+    return 160 if p.rule else (1 if side and _fits(p, width) else _lines(p.runs, width - p.left)) * p.size * 133 // 10 + p.space
+
+
+# -------------------------------------------------------------------------------------------------- lưới cột chung
+def _flat(paras: list) -> list:
+    """Các đoạn trong một ô bảng kẻ khung thành một chuỗi run, cách nhau bằng xuống dòng."""
     out: list = []
-    for it in items:
-        if isinstance(it, Table):
-            k = len(out) - 1
-            while k >= 0 and not isinstance(out[k], Table) and out[k][0] >= it.first - 1 and _PAGE_NO.match(plain(out[k][1])[0]):
-                k -= 1
-            if k >= 0 and isinstance(out[k], Table) and _continues(out[k], it):
-                a, rows = out[k], it.rows
-                head = [_norm_row(r) for r in a.rows[:max(a.header, 1)]]
-                if [_norm_row(r) for r in rows[:len(head)]] == head:          # tiêu đề lặp lại ở trang sau
-                    rows = rows[len(head):]
-                out[k] = a._replace(rows=a.rows + rows, last=it.last)
-                continue
-        out.append(it)
+    for p in paras:
+        if out and p.runs:
+            out.append(("\n", p.runs[0][1]))
+        out += p.runs
     return out
+
+
+def _number(cell: Cell) -> Optional[tuple]:
+    text = "".join(t for t, _ in _flat(cell.paras)).strip()
+    return value_of(text) if text else None
+
+
+def _edges(t: Table, text_w: int) -> list:
+    """Mép các cột của bảng, tính từ lề trái phần chữ."""
+    widths = t.widths
+    if not t.fixed:                                                             # bảng không mang độ rộng cột: theo chữ dài nhất
+        widths = [567] * len(widths)
+        for _, cells in t.rows:
+            for c in cells:
+                if c.span == 1:
+                    widths[c.col] = min(max(widths[c.col], _width(_flat(c.paras)) * 21 // 20 + 200), 5000)
+        total = sum(widths)
+        if total > text_w:
+            widths = [max(w * text_w // total, 200) for w in widths]
+    x = max((text_w - sum(widths)) // 2, 0) if t.center else t.indent
+    out = [max(x, 0)]
+    for w in widths:
+        x += w
+        out.append(max(x, out[-1] + 100))
+    return out
+
+
+def _snap(grid: list, x: int, after: int, near: int, ok=None) -> int:
+    """Mép x của một bảng -> mép có sẵn trên lưới nếu cách không quá near, không thì thêm mép mới."""
+    for g in sorted((g for g in grid if g > after and abs(g - x) <= near), key=lambda g: (abs(g - x), g)):
+        if ok is None or ok(g):
+            return g
+    x = max(x, after + 100)
+    if x not in grid:
+        grid.append(x)
+    return x
+
+
+def _layout(sections: list) -> tuple:
+    """-> (mép lưới, {id bảng: mép từng cột trên lưới}, {bề rộng phần chữ: mép phải})."""
+    grid, places = [0], {}
+    tables = [(t, s.text_w) for s in sections for t in s.blocks if isinstance(t, Table)]
+    tables.sort(key=lambda x: (0, -len(x[0].rows)) if x[0].framed else (1, 0))  # bảng nhiều hàng trước: ít bị gộp ô nhất
+    for t, text_w in tables:
+        if t.framed:
+            at, old = [], 0
+            for x in _edges(t, text_w):
+                if at:                                                          # dời mép mà cột hẹp đi quá 1/5 thì thôi
+                    at.append(_snap(grid, x, at[-1], 200, lambda g: (g - at[-1]) * 5 >= (x - old) * 4))  # noqa: B023
+                else:
+                    at.append(_snap(grid, x, -1, 300))
+                old = x
+            places[id(t)] = at
+    right = {}
+    for s in sections:
+        if s.text_w not in right:
+            right[s.text_w] = _snap(grid, s.text_w, 0, 300)
+    for t, text_w in tables:
+        if not t.framed:                                                        # hai cột không viền: dời mép giữa nếu chữ không phải xuống thêm dòng
+            end = right[text_w]
+            need = lambda x: sum(_height(p, x if c.col == 0 else end - x, True) for _, cells in t.rows for c in cells for p in c.paras)  # noqa: E731, B023
+            mid = min(_edges(t, text_w)[1], end - 100)
+            if t.indent < 0:                                                    # Word kéo bảng ra lề trái cho vừa tên cơ quan: ở đây chia theo chữ hai bên
+                a, b = (max([_width(p.runs) for p in c.paras if not p.rule] + [1]) for c in t.rows[0][1][:2])
+                mid = end * a // (a + b)
+            limit = need(mid)
+            places[id(t)] = [0, _snap(grid, mid, 0, 900, lambda g: g < end and need(g) <= limit), end]  # noqa: B023
+    return sorted(grid), places, right
 
 
 # -------------------------------------------------------------------------------------------------- ghi .xlsx
 _NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-
-
-class _Styles:
-    """Các kiểu ô đã dùng, đánh số theo thứ tự gặp."""
-
-    def __init__(self):
-        self.keys = [("General", False, None, False, "")]          # định dạng số, đậm, màu nền, kẻ khung, căn ngang
-
-    def id(self, fmt="General", bold=False, fill=None, border=False, align="") -> int:
-        key = (fmt, bold, fill, border, align)
-        if key not in self.keys:
-            self.keys.append(key)
-        return self.keys.index(key)
-
-    def xml(self) -> str:
-        fmts = []
-        for k in self.keys:
-            if k[0] != "General" and k[0] not in fmts:
-                fmts.append(k[0])
-        fills = {None: 0, "head": 2, "green": 3, "yellow": 4}
-        o = [_HEAD, f"<styleSheet {_NS}>"]
-        if fmts:
-            o.append(f'<numFmts count="{len(fmts)}">' + "".join(f'<numFmt numFmtId="{164 + i}" formatCode="{_attr(f)}"/>' for i, f in enumerate(fmts)) + "</numFmts>")
-        font = '<sz val="11"/><color rgb="FF000000"/><name val="Times New Roman"/><family val="1"/>'
-        o.append(f'<fonts count="3"><font>{font}</font><font><b/>{font}</font>'
-                 '<font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Times New Roman"/><family val="1"/></font></fonts>')
-        o.append('<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + "".join(
-            f'<fill><patternFill patternType="solid"><fgColor rgb="{c}"/><bgColor indexed="64"/></patternFill></fill>' for c in ("FFF1F3F5", "FFC6EFCE", "FFFFF2AB")) + "</fills>")
-        side = "".join(f'<{s} style="thin"><color rgb="FF8A94A6"/></{s}>' for s in ("left", "right", "top", "bottom"))
-        o.append(f'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>{side}<diagonal/></border></borders>')
-        o.append('<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>')
-        o.append(f'<cellXfs count="{len(self.keys)}">')
-        for fmt, bold, fill, border, align in self.keys:
-            fid = 0 if fmt == "General" else 164 + fmts.index(fmt)
-            fontid = 2 if align == "link" else 1 if bold else 0
-            h = f' horizontal="{align}"' if align and align != "link" else ""
-            o.append(f'<xf numFmtId="{fid}" fontId="{fontid}" fillId="{fills[fill]}" borderId="{int(border)}" xfId="0" applyNumberFormat="1" applyFont="1" '
-                     f'applyFill="1" applyBorder="1" applyAlignment="1"><alignment{h} vertical="center" wrapText="1"/></xf>')
-        o.append('</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
-        return "".join(o)
+_COLORS = {"": "FF000000", "green": "FF00803C", "yellow": "FFC55A11"}
 
 
 def _attr(s: str) -> str:
     return escape(s, {'"': "&quot;"})
+
+
+def _hundredths(n: int) -> str:
+    return f"{n // 100}.{n % 100:02d}"
 
 
 def _col(i: int) -> str:
@@ -248,140 +386,220 @@ def _col(i: int) -> str:
     return s
 
 
-def _cell(ref: str, style: int, text: str = "", number: Optional[str] = None) -> str:
-    if number is not None:
-        return f'<c r="{ref}" s="{style}"><v>{number}</v></c>'
-    if not text:
-        return f'<c r="{ref}" s="{style}"/>'
-    return f'<c r="{ref}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{escape(text)}</t></is></c>'
+def _font_xml(f: Font, name_tag: str) -> str:
+    return (("<b/>" if f.bold else "") + ("<i/>" if f.italic else "") + ("<u/>" if f.underline else "")
+            + f'<sz val="{f.size // 2}{".5" if f.size % 2 else ""}"/><color rgb="{_COLORS[f.color]}"/><{name_tag} val="{_attr(f.name)}"/><family val="1"/>')
 
 
-def _spans(rows: list) -> tuple:
-    """Vùng gộp: origin[r][c] = (hàng, cột) của ô gốc, span[(r, c)] = (số hàng, số cột); ô «<<» / «^^» lẻ là ô trống."""
-    n_cols = len(rows[0])
-    origin = [[None] * n_cols for _ in rows]
-    span = {}
-    for r, row in enumerate(rows):
-        for c in range(n_cols):
-            if row[c] in (MERGE_LEFT, MERGE_UP) or origin[r][c] is not None:
-                continue
-            c_end = c
-            while c_end + 1 < n_cols and row[c_end + 1] == MERGE_LEFT:
-                c_end += 1
-            r_end = r
-            while r_end + 1 < len(rows) and rows[r_end + 1][c] == MERGE_UP:
-                r_end += 1
-            if any(origin[rr][cc] is not None for rr in range(r, r_end + 1) for cc in range(c, c_end + 1)):
-                c_end, r_end = c, r
-            span[(r, c)] = (r_end - r + 1, c_end - c + 1)
-            for rr in range(r, r_end + 1):
-                for cc in range(c, c_end + 1):
-                    origin[rr][cc] = (r, c)
-    return origin, span
+class _Sheet:
+    """Trang tính đang dựng: hàng, ô gộp, kiểu ô (đánh số theo thứ tự gặp)."""
 
+    def __init__(self, grid: list):
+        self.grid = grid
+        self.widths = [b - a for a, b in zip(grid, grid[1:])]
+        self.heights: list = []
+        self.cells: list = []                         # mỗi hàng: {cột: XML của ô}
+        self.merges: list = []
+        self.breaks: list = []
+        self.fonts = [Font("Times New Roman", 22, False, False, False, "")]
+        self.styles = [("General", 0, "", False, "", "", 0)]       # định dạng số, phông, màu nền, kẻ khung, ngang, dọc, thụt
 
-def _lines_needed(text: str, width: int) -> int:
-    return sum(max(1, (len(p) + width - 1) // width) for p in text.split("\n"))
+    def span(self, a: int, b: int) -> tuple:
+        """Hai mép -> (cột đầu, cột sau cột cuối, bề rộng)."""
+        i, j = self.grid.index(a), self.grid.index(b)
+        return i, j, sum(self.widths[i:j])
 
+    def row(self, height: int) -> int:
+        self.heights.append(min(height, MAX_ROW))
+        self.cells.append({})
+        return len(self.heights) - 1
 
-def _table_sheet(t: Table, st: _Styles, active: bool) -> str:
-    n_cols = len(t.rows[0])
-    origin, span = _spans(t.rows)
-    cells = [[plain(c) if c not in (MERGE_LEFT, MERGE_UP) else ("", False, None) for c in r] for r in t.rows]
-    if t.dashes:
-        widths = [min(70, max(7, d * 21 // 20 + 1)) for d in t.dashes]          # 2 mm ~ 1,05 ký tự
-    else:
-        widths = [min(60, max([7] + [len(p) + 2 for r in range(len(t.rows)) for p in cells[r][c][0].split("\n") if span.get((r, c), (1, 1))[1] == 1]))
-                  for c in range(n_cols)]
-    for c in range(n_cols):                                                     # số, ngày không xuống dòng được: cột hẹp thì Excel hiện ####
-        widths[c] = max([widths[c]] + [len(cells[r][c][0]) + 3 for r in range(len(t.rows))
-                                       if span.get((r, c), (1, 1))[1] == 1 and value_of(cells[r][c][0])])
-    body, merges = [], []
-    for r, row in enumerate(cells):
-        out, need = [], 1
-        for c in range(n_cols):
-            o = origin[r][c] or (r, c)
-            text, bold, color = cells[o[0]][o[1]] if origin[r][c] else ("", False, None)
-            head = o[0] < t.header
-            val = value_of(text)
-            fill = color or ("head" if head else None)
-            sid = st.id(val[1] if val else "General", bold or head, fill, True, "center" if head else "")
-            if o == (r, c):
-                rs, cs = span.get(o, (1, 1))
-                if rs > 1 or cs > 1:
-                    merges.append(f"{_col(c)}{r + 1}:{_col(c + cs - 1)}{r + rs}")
-                if rs == 1:
-                    need = max(need, _lines_needed(text, sum(widths[c:c + cs])))
-                out.append(_cell(f"{_col(c)}{r + 1}", sid, text, val[0] if val else None))
-            else:
-                out.append(_cell(f"{_col(c)}{r + 1}", sid))
-        body.append(f'<row r="{r + 1}" ht="{min(400, need * 15 + 3)}" customHeight="1">' + "".join(out) + "</row>")
-    view = f'<sheetView{" tabSelected=" + chr(34) + "1" + chr(34) if active else ""} workbookViewId="0">'
-    if 0 < t.header < len(t.rows):
-        view += f'<pane ySplit="{t.header}" topLeftCell="A{t.header + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>'
-    cols = "".join(f'<col min="{i + 1}" max="{i + 1}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths))
-    merge = f'<mergeCells count="{len(merges)}">' + "".join(f'<mergeCell ref="{m}"/>' for m in merges) + "</mergeCells>" if merges else ""
-    return (f'{_HEAD}<worksheet {_NS}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>{view}</sheetView></sheetViews>'
-            f'<sheetFormatPr defaultRowHeight="18"/><cols>{cols}</cols><sheetData>{"".join(body)}</sheetData>{merge}'
-            f'<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
-            f'<pageSetup paperSize="9" orientation="{"landscape" if sum(widths) > 95 else "portrait"}" fitToWidth="1" fitToHeight="0"/></worksheet>')
+    def style(self, font: Font, fmt="General", fill="", border=False, h="", v="center", indent=0) -> int:
+        if font not in self.fonts:
+            self.fonts.append(font)
+        key = (fmt, self.fonts.index(font), fill, border, h, v, indent)
+        if key not in self.styles:
+            self.styles.append(key)
+        return self.styles.index(key)
 
-
-def _text_sheet(items: list, names: dict, numbers: list, st: _Styles, active: bool) -> str:
-    head = st.id(bold=True, fill="head", border=True, align="center")
-    body = [f'<row r="1" ht="18" customHeight="1">{_cell("A1", head, "Trang")}{_cell("B1", head, "Nội dung")}</row>']
-    links = []
-    for it in items:
-        r = len(body) + 1
-        if isinstance(it, Table):
-            page, text, sid = it.first, "→ " + names[id(it)], st.id(align="link")
-            links.append(f'<hyperlink ref="B{r}" location="{_attr(chr(39) + names[id(it)] + chr(39) + "!A1")}"/>')
+    def put(self, r: int, rows: int, i: int, j: int, runs: list, number: Optional[str] = None, **look):
+        """Ghi ô gộp rows hàng x (j - i) cột, từ hàng r, cột i."""
+        sid, left = self.style(runs[0][1] if runs else self.fonts[0], **look), MAX_TEXT
+        cut = []
+        for text, font in runs:                       # ô Excel chứa tối đa MAX_TEXT ký tự
+            if left > 0:
+                cut.append((text[:left], font))
+            left -= len(text)
+        runs = cut
+        ref = f"{_col(i)}{r + 1}"
+        if number is not None:
+            xml = f'<c r="{ref}" s="{sid}"><v>{number}</v></c>'
+        elif not runs:
+            xml = f'<c r="{ref}" s="{sid}"/>'
+        elif len(runs) == 1:
+            xml = f'<c r="{ref}" s="{sid}" t="inlineStr"><is><t xml:space="preserve">{escape(runs[0][0])}</t></is></c>'
         else:
-            page = it[0]
-            text, bold, color = plain(it[1])
-            sid = st.id(bold=bold, fill=color)
-        body.append(f'<row r="{r}" ht="{min(400, _lines_needed(text, 100) * 15 + 3)}" customHeight="1">{_cell(f"A{r}", st.id(align="center"), number=str(numbers[page - 1]))}{_cell(f"B{r}", sid, text)}</row>')
-    link = "<hyperlinks>" + "".join(links) + "</hyperlinks>" if links else ""
-    return (f'{_HEAD}<worksheet {_NS}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView{" tabSelected=" + chr(34) + "1" + chr(34) if active else ""} workbookViewId="0">'
-            '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>'
-            f'<sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="1" width="7" customWidth="1"/><col min="2" max="2" width="105" customWidth="1"/></cols>'
-            f'<sheetData>{"".join(body)}</sheetData>{link}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
-            '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>')
+            xml = f'<c r="{ref}" s="{sid}" t="inlineStr"><is>' + "".join(
+                f'<r><rPr>{_font_xml(f, "rFont")}</rPr><t xml:space="preserve">{escape(t)}</t></r>' for t, f in runs) + "</is></c>"
+        if look.get("border"):
+            for rr in range(r, r + rows):
+                for cc in range(i, j):
+                    self.cells[rr][cc] = f'<c r="{_col(cc)}{rr + 1}" s="{sid}"/>'
+        self.cells[r][i] = xml
+        if rows > 1 or j - i > 1:
+            self.merges.append(f"{ref}:{_col(j - 1)}{r + rows}")
+
+    def styles_xml(self) -> str:
+        fmts = []
+        for k in self.styles:
+            if k[0] != "General" and k[0] not in fmts:
+                fmts.append(k[0])
+        fills = {"": 0, "green": 2, "yellow": 3}
+        o = [_HEAD, f"<styleSheet {_NS}>"]
+        if fmts:
+            o.append(f'<numFmts count="{len(fmts)}">' + "".join(f'<numFmt numFmtId="{164 + i}" formatCode="{_attr(f)}"/>' for i, f in enumerate(fmts)) + "</numFmts>")
+        o.append(f'<fonts count="{len(self.fonts)}">' + "".join(f'<font>{_font_xml(f, "name")}</font>' for f in self.fonts) + "</fonts>")
+        o.append('<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + "".join(
+            f'<fill><patternFill patternType="solid"><fgColor rgb="{c}"/><bgColor indexed="64"/></patternFill></fill>' for c in ("FFC6EFCE", "FFFFF2AB")) + "</fills>")
+        side = "".join(f'<{s} style="thin"><color rgb="FF000000"/></{s}>' for s in ("left", "right", "top", "bottom"))
+        o.append(f'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>{side}<diagonal/></border></borders>')
+        o.append('<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>')
+        o.append(f'<cellXfs count="{len(self.styles)}">')
+        for fmt, font, fill, border, h, v, indent in self.styles:
+            fid = 0 if fmt == "General" else 164 + fmts.index(fmt)
+            fit = h.endswith("-fit")                                            # một dòng: thu chữ cho vừa, không xuống dòng
+            align = (f' horizontal="{h.replace("-fit", "")}"' if h else "") + (f' vertical="{v}"' if v else "")
+            align += (' shrinkToFit="1"' if fit else ' wrapText="1"') + (f' indent="{indent}"' if indent else "")
+            o.append(f'<xf numFmtId="{fid}" fontId="{font}" fillId="{fills[fill]}" borderId="{int(border)}" xfId="0" applyNumberFormat="1" applyFont="1" '
+                     f'applyFill="1" applyBorder="1" applyAlignment="1"><alignment{align}/></xf>')
+        o.append('</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
+        return "".join(o)
+
+    def xml(self, page: Section) -> str:
+        while self.cells and not self.cells[-1]:                                # đoạn rỗng sau bảng cuối
+            self.cells.pop()
+        cols = "".join(f'<col min="{i + 1}" max="{i + 1}" width="{_hundredths(w * 100 // 105)}" customWidth="1"/>' for i, w in enumerate(self.widths))
+        rows = "".join(f'<row r="{r + 1}" ht="{_hundredths(self.heights[r] * 5)}" customHeight="1">' + "".join(c[i] for i in sorted(c)) + "</row>"
+                       for r, c in enumerate(self.cells))
+        breaks = sorted({b for b in self.breaks if 0 < b < len(self.cells)})
+        short = min(page.page_w, page.page_h)
+        margins = " ".join(f'{n}="{_hundredths(v * 100 // 1440)}"' for n, v in (("left", page.left), ("right", page.right), ("top", page.top), ("bottom", page.bottom)))
+        return (f'{_HEAD}<worksheet {_NS}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" tabSelected="1" workbookViewId="0"/></sheetViews>'
+                f'<sheetFormatPr defaultRowHeight="15"/><cols>{cols}</cols><sheetData>{rows}</sheetData>'
+                + (f'<mergeCells count="{len(self.merges)}">' + "".join(f'<mergeCell ref="{m}"/>' for m in self.merges) + "</mergeCells>" if self.merges else "")
+                + f'<pageMargins {margins} header="0.3" footer="0.3"/><pageSetup paperSize="{8 if short > 14000 else 11 if short < 10000 else 9}" '
+                  f'fitToWidth="1" fitToHeight="0" orientation="{"landscape" if page.page_w > page.page_h else "portrait"}"/>'
+                + (f'<rowBreaks count="{len(breaks)}" manualBreakCount="{len(breaks)}">' + "".join(f'<brk id="{b}" max="16383" man="1"/>' for b in breaks) + "</rowBreaks>" if breaks else "")
+                + "</worksheet>")
 
 
-def build_xlsx(pages: Iterable[str], out_path: Path, sources: Optional[list] = None) -> int:
-    """pages: văn bản từng trang (đã chèn ký tự đánh dấu chính tả nếu có); sources: (tên file, số trang trong file) của từng
-    trang, để ghi đúng số trang khi chỉ OCR vài trang hoặc nhiều file (mỗi file có dòng tên riêng). Trả về số bảng."""
-    pages = [p or "" for p in pages]
-    numbers = [n for _, n in sources] if sources else list(range(1, len(pages) + 1))
-    if sources and len({f for f, _ in sources}) > 1:
-        pages = [f"**{f}**\n{p}" if i == 0 or sources[i - 1][0] != f else p for i, (p, (f, _)) in enumerate(zip(pages, sources))]
-    items = join(parse(pages))
-    tables = [it for it in items if isinstance(it, Table)]
-    names = {id(t): f"Bảng {i} - tr {numbers[t.first - 1]}" + (f"-{numbers[t.last - 1]}" if t.last > t.first else "") for i, t in enumerate(tables, 1)}
-    st = _Styles()
-    active = 1 if len(tables) == 1 else 0                   # một bảng: mở ngay bảng đó; nhiều bảng: mở «Văn bản», mục lục có liên kết
-    sheets = [(TEXT_SHEET, _text_sheet(items, names, numbers, st, active == 0))]
-    sheets += [(names[id(t)], _table_sheet(t, st, active == 1)) for t in tables]
+def _put_para(sh: _Sheet, p: Para, r: int, rows: int, i: int, j: int, width: int, side=False):
+    v = "top" if side else "center"
+    if p.rule:                                                                  # đường kẻ ngắn: dãy gạch dưới cỡ 6 ở giữa
+        font = sh.fonts[0]._replace(size=12)
+        sh.put(r, 1, i, j, [("_" * max((width - p.left - p.right) * 10 // _char("_", font), 1), font)], h="center-fit", v=v)
+        return
+    if not p.runs:
+        return
+    one = p.align != "justify" and (side and _fits(p, width) or _lines(p.runs, width - p.left) == 1)
+    sh.put(r, rows, i, j, p.runs, h=p.align + ("-fit" if one else ""), v=v, indent=(p.left + 67) // 135 if p.align in ("left", "justify") else 0)
+
+
+def _put_table(sh: _Sheet, t: Table, at: list):
+    """Bảng kẻ khung: mỗi hàng của bảng là một hàng Excel (nhiều hàng gộp lại nếu cao quá mức Excel cho)."""
+    places = [{c.col: c for c in cells} for _, cells in t.rows]
+    need, spans = [], {}
+    for r, (_, cells) in enumerate(t.rows):
+        need.append(379)
+        for c in cells:
+            if c.merge == "continue":
+                continue
+            n = 1
+            while c.merge and r + n < len(t.rows) and c.col in places[r + n] and places[r + n][c.col].merge == "continue":
+                n += 1
+            runs = _flat(c.paras)
+            spans[r, c.col] = (n, runs, _lines(runs, sh.span(at[c.col], at[c.col + c.span])[2]) * max([f.size for _, f in runs] + [24]) * 133 // 10 + 60)
+            if n == 1:
+                need[r] = max(need[r], spans[r, c.col][2])
+    for (r, _), (n, _, h) in spans.items():                                     # ô gộp xuống nhiều hàng: thiếu chỗ thì hàng cuối cao thêm
+        need[r + n - 1] += max(h - sum(need[r:r + n]), 0)
+    start = []
+    for h in need:
+        k = (h + MAX_ROW - 1) // MAX_ROW
+        start.append(len(sh.heights))
+        for _ in range(k):
+            sh.row((h + k - 1) // k)
+    start.append(len(sh.heights))
+    for r, (is_head, cells) in enumerate(t.rows):
+        for c in cells:
+            if (r, c.col) not in spans:
+                if not any(q < r < q + spans[q, c.col][0] for q in range(r) if (q, c.col) in spans):       # «^^» lẻ: ô trống
+                    spans[r, c.col] = (1, [], 0)
+                else:
+                    continue
+            n, runs, _ = spans[r, c.col]
+            i, j, _ = sh.span(at[c.col], at[c.col + c.span])
+            marks = {f.color for _, f in runs}
+            runs = [(text, f._replace(color="")) for text, f in runs]
+            runs = [(("".join(text for text, _ in runs)), runs[0][1])] if len({f for _, f in runs}) == 1 else runs
+            val = _number(c)
+            head = is_head or (r == 0 and runs and all(f.bold for _, f in runs))
+            align = c.paras[0].align if c.paras else "left"
+            sh.put(start[r], start[r + n] - start[r], i, j, runs, val[0] if val else None, fmt=val[1] if val else "General",
+                   fill="yellow" if "yellow" in marks else "green" if "green" in marks else "", border=True,
+                   v="top" if start[r + n] - start[r] > n else "center",            # ô dài quá một hàng Excel: chữ bắt đầu từ trên
+                   h="center" if head or (val and c.col == 0 and val[1] == "0") else align if align != "left" else "" if val else "left")      # cột đầu: số thứ tự
+
+
+def build_xlsx(docx_path: Path, out_path: Path) -> int:
+    """docx_path: file Word vừa dựng (Word căn chỉnh; bản không có vị trí chữ thì Word thường). Trả về số bảng kẻ khung."""
+    sections = read_docx(docx_path)
+    grid, places, right = _layout(sections)
+    sh = _Sheet(grid)
+    tables = [t for s in sections for t in s.blocks if isinstance(t, Table) and t.framed]
+    for t in tables:                                                            # số, ngày không xuống dòng được: cột hẹp thì Excel hiện ####
+        for _, cells in t.rows:
+            for c in cells:
+                if c.merge != "continue" and _number(c):
+                    _, j, have = sh.span(places[id(t)][c.col], places[id(t)][c.col + c.span])
+                    sh.widths[j - 1] += max(_width(_flat(c.paras)) * 21 // 20 + 200 - have, 0)
+    for n, s in enumerate(sections):
+        if n:
+            sh.breaks.append(len(sh.heights))
+        for b in s.blocks:
+            if b == "page":
+                sh.breaks.append(len(sh.heights))
+            elif isinstance(b, Para):
+                i, j, width = sh.span(0, right[s.text_w])
+                h = _height(b, width)
+                k = (h + MAX_ROW - 1) // MAX_ROW
+                r = [sh.row((h + k - 1) // k) for _ in range(k)][0]
+                _put_para(sh, b, r, k, i, j, width)
+            elif b.framed:
+                _put_table(sh, b, places[id(b)])
+            else:                                                               # khối tiêu đề, chữ ký: mỗi đoạn một hàng, hai cột song song
+                at = places[id(b)]
+                for _, cells in b.rows:
+                    for k in range(max(len(c.paras) for c in cells)):
+                        todo = [(c.paras[k], *sh.span(at[c.col], at[c.col + c.span])) for c in cells if k < len(c.paras)]
+                        r = sh.row(max(_height(p, w, True) for p, _, _, w in todo))
+                        for p, i, j, w in todo:
+                            _put_para(sh, p, r, 1, i, j, w, True)
+    sheet = sh.xml(sections[0])
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    book = (f'{_HEAD}<workbook {_NS} xmlns:r="{rel}"><bookViews><workbookView activeTab="{active}"/></bookViews><sheets>' + "".join(
-        f'<sheet name="{_attr(n)}" sheetId="{i}" r:id="rId{i}"/>' for i, (n, _) in enumerate(sheets, 1)) + "</sheets></workbook>")
     ct = "application/vnd.openxmlformats-officedocument.spreadsheetml."
-    types = (f'{_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" '
-             'ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
-             f'<Override PartName="/xl/workbook.xml" ContentType="{ct}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="{ct}styles+xml"/>' + "".join(
-                 f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{ct}worksheet+xml"/>' for i in range(1, len(sheets) + 1)) + "</Types>")
     rels = f'{_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-    book_rels = rels + "".join(f'<Relationship Id="rId{i}" Type="{rel}/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheets) + 1)) \
-        + f'<Relationship Id="rId{len(sheets) + 1}" Type="{rel}/styles" Target="styles.xml"/></Relationships>'
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", types)
+        z.writestr("[Content_Types].xml", f'{_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" '
+                   'ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   f'<Override PartName="/xl/workbook.xml" ContentType="{ct}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="{ct}styles+xml"/>'
+                   f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{ct}worksheet+xml"/></Types>')
         z.writestr("_rels/.rels", f'{rels}<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        z.writestr("xl/workbook.xml", book)
-        z.writestr("xl/_rels/workbook.xml.rels", book_rels)
-        z.writestr("xl/styles.xml", st.xml())
-        for i, (_, xml) in enumerate(sheets, 1):
-            z.writestr(f"xl/worksheets/sheet{i}.xml", xml)
+        z.writestr("xl/workbook.xml", f'{_HEAD}<workbook {_NS} xmlns:r="{rel}"><bookViews><workbookView/></bookViews><sheets><sheet name="{SHEET}" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", f'{rels}<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/>'
+                   f'<Relationship Id="rId2" Type="{rel}/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", sh.styles_xml())
+        z.writestr("xl/worksheets/sheet1.xml", sheet)
     return len(tables)

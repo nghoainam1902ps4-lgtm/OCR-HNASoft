@@ -8,7 +8,8 @@ Kiểm tra gì:
      số ngẫu nhiên và kiểu của phiên bản cũ: hai tệp Word phải giống nhau (chữ, cỡ, đậm, lề, giãn dòng, bảng, số trang …).
   2. Mỗi thông số trong kieu_co_san.json phải thật sự làm tệp Word thay đổi – không có ô cài đặt «để cho có».
   3. Đọc / nâng cấp / giới hạn giá trị giống nhau ở Python và C#; phần «hợp chuẩn» giống nhau ở JavaScript (web) và C#.
-  4. Xuất Excel: xlsx_export.py và XlsxExport.cs ghi ra XML giống hệt nhau với các bảng mẫu và bảng ngẫu nhiên.
+  4. Xuất Excel: xlsx_export.py và XlsxExport.cs ghi ra XML giống hệt nhau từ cùng một file Word (văn bản mẫu theo từng quy chuẩn,
+     bảng mẫu, bảng ngẫu nhiên), đủ chữ của file Word trên một trang tính.
   5. Add-in (nếu có thư mục addin): mọi thông số đi qua RulePackConfig rồi về lại nguyên vẹn; định nghĩa nhúng trong
      HnaVB.Core.dll đúng là tệp kieu_co_san.json hiện tại.
 """
@@ -17,10 +18,12 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -30,6 +33,7 @@ os.environ["KIEU_VAN_BAN_DIR"] = str(ROOT / "kieu_van_ban")          # không đ
 from docx import Document  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 
+import docx_export  # noqa: E402
 import kieu_van_ban as kv  # noqa: E402
 import nd30_docx  # noqa: E402
 import xlsx_export  # noqa: E402
@@ -40,8 +44,8 @@ ADDIN_DLL = ADDIN / "HnaVB.Addin" / "bin" / "Release" / "net48" / "HnaVB.Core.dl
 NOTE = {"ten", "goc", "nguon", "nhan_biet"}          # thông tin, không phải định dạng
 
 
-def excel_samples() -> list[tuple]:
-    """(văn bản từng trang, nguồn) – bảng gộp ô, nối trang, chữ tô màu, số viết nhiều kiểu; rồi bảng ngẫu nhiên."""
+def excel_samples() -> list[list[str]]:
+    """Văn bản từng trang – bảng gộp ô, nối trang, chữ tô màu, số viết nhiều kiểu, ô và đoạn cao hơn một hàng Excel; rồi bảng ngẫu nhiên."""
     sep = "|------|-----------|----------|------|--------|"
     a = f"""# THỬ =1+1 & <ký tự> "nháy"
 \ue002chữ cần xem\ue003 và \ue000đã sửa\ue001
@@ -54,7 +58,9 @@ def excel_samples() -> list[tuple]:
 | **Cộng** | << | =SUM(A1) | 1.1 | 0123456 |"""
     b = f"16\n| Nhóm | << | Số tiền | Tỷ lệ | Ngày |\n{sep}\n| C | trang sau<br>dòng 2 | 1.000 | 1% | 02/01/2027 |\n\nHết bảng."
     c = "| a | b |\n|---|---|\n| 1 | **đậm** *nghiêng* |\n| << | ^^ |\n\nx | y\n---|---\n-5 | 1.234,56"
-    out = [([a, b, c], None), ([a, b, c, ""], [["một.pdf", 3], ["một.pdf", 4], ["hai & ba.png", 1], ["hai & ba.png", 2]]), (["Chỉ có chữ.\n\n- gạch đầu dòng"], None), ([""], None)]
+    dai = "Đoạn rất dài để quá chiều cao một hàng. " * 60
+    d = f"{dai}\n\n| Mục | Nội dung | Số |\n|------|----------|-----|\n| 1 | {dai}<br>{dai} | 123.456.789.012 |\n| 2 | ngắn | 5 |"
+    out = [[a, b, c], [d], ["Chỉ có chữ.\n\n- gạch đầu dòng"], [""]]
     rnd = random.Random(20261219)
     words = ["Tiền gửi", "**Cộng**", "1.000", "12,5", "1,234", "(3.400.000)", "0,25%", "100%", "31/12/2026", "32/01/2026", "007", "1.2.3", "2026", "−7", "1234567890", "5.000 VNĐ", "", "", "<<", "^^",
              "dòng 1<br>dòng 2 dài hơn một chút", "\ue0001.500\ue001", "\ue002sai\ue003 chính tả", "a|b".replace("|", "/"), "***đậm nghiêng***", "`mã`", "* _", "17,350,000.50"]
@@ -65,7 +71,33 @@ def excel_samples() -> list[tuple]:
             lines = ["| " + " | ".join(rnd.choice(words) for _ in range(n)) + " |" for _ in range(rnd.randint(1, 9))]
             lines.insert(rnd.choice([0, 1, 1]), "|" + "|".join("-" * rnd.choice([3, 3, 5, 12, 40]) for _ in range(n)) + "|")
             pages.append("\n".join((["Dòng trước bảng"] if rnd.random() < 0.5 else []) + lines + (["", "Dòng sau"] if rnd.random() < 0.5 else [])))
-        out.append((pages, None))
+        out.append(pages)
+    return out
+
+
+def missing_text(word: Path, sheet: bytes) -> list[str]:
+    """Đoạn chữ của file Word không thấy trong trang tính (ô đã đổi thành số thì chỉ đếm), và các vùng gộp chồng nhau."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    root = ET.fromstring(sheet)
+    have, numbers = " ".join("".join("".join(t.itertext()) for t in c.iter(ns + "t")) for c in root.iter(ns + "c")), len(list(root.iter(ns + "v")))
+    have = "".join(have.split())
+    out, values = [], 0
+    for p in Document(str(word)).element.body.iter(qn("w:p")):
+        text = "".join(t.text or "" for t in p.iter(qn("w:t")))
+        if "".join(text.split()) not in have:
+            if xlsx_export.value_of(text):
+                values += 1
+            else:
+                out.append("thiếu " + text[:60])
+    if values > numbers:
+        out.append(f"thiếu số: {numbers}/{values}")
+    used = set()
+    for m in root.iter(ns + "mergeCell"):
+        (c1, r1), (c2, r2) = (re.fullmatch(r"([A-Z]+)([0-9]+)", x).groups() for x in m.get("ref").split(":"))
+        num = lambda s: sum((ord(ch) - 64) * 26 ** k for k, ch in enumerate(reversed(s)))  # noqa: E731
+        area = {(r, c) for r in range(int(r1), int(r2) + 1) for c in range(num(c1), num(c2) + 1)}
+        out += ["ô gộp chồng nhau " + m.get("ref")] if area & used else []
+        used |= area
     return out
 
 
@@ -298,15 +330,30 @@ def main() -> int:
         idle = [n for n in seen if "=" in n and n.split("=")[0] not in NOTE and seen[n] == seen["nd30"]]
         check(not idle, f"cả {len(kv.schema())} thông số đều có tác dụng trong tệp Word", ", ".join(idle))
 
-        # Excel: hai bản ghi ra XML giống hệt nhau
-        bad = []
-        for i, (texts, src) in enumerate(excel_samples()):
-            (tmp / "excel.json").write_text(json.dumps({"trang": texts, "nguon": src}, ensure_ascii=False), encoding="utf-8")
-            r = subprocess.run([str(EXE), "--dung-excel", str(tmp / "excel.json"), str(tmp / "cs.xlsx")], capture_output=True, text=True, encoding="utf-8", errors="replace")
-            xlsx_export.build_xlsx(texts, tmp / "py.xlsx", src)
-            a, b = ({n: z.read(n) for n in z.namelist() if n.startswith("xl/") and not n.endswith(".rels")} for z in (zipfile.ZipFile(tmp / "py.xlsx"), zipfile.ZipFile(tmp / "cs.xlsx")))
-            bad += [f"mẫu {i + 1}: {n}" for n in sorted(set(a) | set(b)) if a.get(n) != b.get(n)] + ([r.stderr[-300:]] if r.returncode else [])
-        check(not bad, "Python và .NET xuất Excel giống hệt nhau", " ; ".join(bad[:4]))
+        # Excel: từ cùng một file Word, hai bản ghi ra XML giống hệt nhau, không thiếu chữ
+        xdir = tmp / "excel"
+        xdir.mkdir()
+        words = [xdir / f"kieu_{i}.docx" for i in range(0, len(todo), 12)]           # văn bản mẫu: bản .NET dựng và bản Python dựng
+        for w in words:
+            shutil.copy2(tmp / f"cs_{w.stem[5:]}.docx", w)
+        for kind in kv.info()["kieu"]:
+            words.append(xdir / f"quy_chuan_{kind['id']}.docx")
+            nd30_docx.build_docx_nd30(inputs, words[-1], kind["id"])
+        for i, texts in enumerate(excel_samples()):
+            words += [xdir / f"bang_{i}.docx", xdir / f"thuong_{i}.docx"]
+            nd30_docx.build_docx_nd30([nd30_docx.PageInput(t) for t in texts], words[-2], "tu_dong")
+            docx_export.build_docx(texts, words[-1])
+        pairs = [str(p) for w in words for p in (w, w.with_suffix(".cs.xlsx"))]
+        r = subprocess.run([str(EXE), "--dung-excel", *pairs], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check(r.returncode == 0, "bản .NET xuất Excel được mọi mẫu", (r.stderr or r.stdout)[-600:])
+        bad, lost = [], []
+        for w in words if r.returncode == 0 else []:
+            xlsx_export.build_xlsx(w, w.with_suffix(".py.xlsx"))
+            a, b = ({n: z.read(n) for n in z.namelist() if n.startswith("xl/") and not n.endswith(".rels")} for z in (zipfile.ZipFile(w.with_suffix(f".{x}.xlsx")) for x in ("py", "cs")))
+            bad += [f"{w.stem}: {n}" for n in sorted(set(a) | set(b)) if a.get(n) != b.get(n)]
+            lost += [f"{w.stem}: {d}" for d in missing_text(w, a["xl/worksheets/sheet1.xml"])]
+        check(not bad, f"Python và .NET xuất Excel giống hệt nhau ({len(words)} tệp)", " ; ".join(bad[:4]))
+        check(not lost, "Excel đủ chữ của file Word, ô gộp không chồng nhau", " ; ".join(lost[:4]))
 
         # 3: hợp chuẩn – JavaScript và C#
         node = shutil.which("node")

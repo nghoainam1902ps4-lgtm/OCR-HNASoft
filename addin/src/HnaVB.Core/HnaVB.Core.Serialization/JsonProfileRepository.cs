@@ -678,7 +678,7 @@ namespace HnaVB.Core.Serialization
 					"exported_at_utc",
 					DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
 				},
-				{ "app_version", "1.0.3" },
+				{ "app_version", "1.0.4" },
 				{
 					"personalization",
 					BuildPersonalizationDictionary(personalization)
