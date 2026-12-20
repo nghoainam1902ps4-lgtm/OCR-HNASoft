@@ -22,6 +22,9 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Phép chia ra tỷ lệ thì ghi dạng phần trăm; null = chưa chọn lần nào.</summary>
 		public bool? Percent;
 
+		/// <summary>Ghi phần trăm chỉ bằng số, không kèm dấu «%»: trong câu; trong cột mà tiêu đề và các ô không cho biết.</summary>
+		public bool NoSign, TableNoSign;
+
 		/// <summary>Chọn sẵn dạng phần trăm cho phép tính này hay không.</summary>
 		public bool PercentFor(ExpressionResult r) => r.IsPercent || (r.LooksLikeRatio && Percent == true);
 
@@ -56,6 +59,8 @@ namespace HnaVB.Core.Calculation
 				s.TableTotal = flag("bang_tong", s.TableTotal);
 				s.Percent = v.ContainsKey("phan_tram") ? flag("phan_tram", false) : (bool?)null;
 				s.TableWords = flag("bang_bang_chu", s.TableWords);
+				s.NoSign = flag("khong_dau_pt", s.NoSign);
+				s.TableNoSign = flag("bang_khong_dau_pt", s.TableNoSign);
 			}
 			catch (Exception)
 			{
@@ -73,6 +78,14 @@ namespace HnaVB.Core.Calculation
 				if (Percent != null)
 				{
 					lines.Add("phan_tram=" + flag(Percent.Value));
+				}
+				if (NoSign)
+				{
+					lines.Add("khong_dau_pt=1");
+				}
+				if (TableNoSign)
+				{
+					lines.Add("bang_khong_dau_pt=1");
 				}
 				File.WriteAllLines(FilePath, lines, new UTF8Encoding(false));
 			}
@@ -92,7 +105,7 @@ namespace HnaVB.Core.Calculation
 		}
 
 		/// <summary>«95,5%». percent: số đứng trước dấu %.</summary>
-		public static string Percent(decimal percent, int? places) => VnNumber.Format(RoundPercent(percent, places)) + "%";
+		public static string Percent(decimal percent, int? places, bool sign = true) => VnNumber.Format(RoundPercent(percent, places)) + (sign ? "%" : "");
 
 		/// <summary>Phần trăm không làm tròn đến hàng nghìn.</summary>
 		public static decimal RoundPercent(decimal percent, int? places) => VnNumber.Round(percent, places < 0 ? 0 : places);

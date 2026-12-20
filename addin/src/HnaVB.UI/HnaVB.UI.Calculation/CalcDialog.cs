@@ -77,6 +77,7 @@ public partial class CalcDialog : Window
 		chkDong.IsChecked = settings.Dong;
 		chkWords.IsChecked = settings.Words;
 		chkQuick.IsChecked = settings.Quick;
+		chkNoSign.IsChecked = settings.NoSign;
 		txtExpression.Text = selected ?? "";
 		ready = true;
 		Recalculate();
@@ -100,7 +101,7 @@ public partial class CalcDialog : Window
 		{
 			return false;                                                // «190 : 200»: chưa biết muốn 0,95 hay 95%
 		}
-		output = settings.PercentFor(result) ? CalcText.Percent(result.PercentValue, 2) : CalcText.Compose(VnNumber.Round(result.Value, result.AutoPlaces), settings.Dong, settings.Words, options);
+		output = settings.PercentFor(result) ? CalcText.Percent(result.PercentValue, 2, !settings.NoSign) : CalcText.Compose(VnNumber.Round(result.Value, result.AutoPlaces), settings.Dong, settings.Words, options);
 		return true;
 	}
 
@@ -122,6 +123,8 @@ public partial class CalcDialog : Window
 		btnOk.IsEnabled = ok;
 		string note = "";
 		bool percent = UpdatePercent();
+		chkNoSign.Visibility = percent ? Visibility.Visible : Visibility.Collapsed;
+		chkNoSign.Content = "Chỉ ghi số, không ghi dấu % phía sau" + (percent ? " (" + CalcText.Percent(Result.PercentValue, 2, false) + ")" : "");
 		chkDong.IsEnabled = chkWords.IsEnabled = !percent;
 		if (!ok)
 		{
@@ -142,7 +145,7 @@ public partial class CalcDialog : Window
 			int? places = RoundChoices.Places(cboRound.SelectedIndex);
 			decimal full = percent ? Result.PercentValue : Result.Value;
 			decimal value = percent ? CalcText.RoundPercent(full, places) : VnNumber.Round(full, places);
-			string sign = percent ? "%" : "", words = percent ? null : CalcText.InWords(value, options);
+			string sign = percent && chkNoSign.IsChecked != true ? "%" : "", words = percent ? null : CalcText.InWords(value, options);
 			txtReading.Text = "Hiểu là: " + Result.Reading;
 			txtResult.Text = VnNumber.Format(value) + sign;
 			txtWords.Text = words ?? (!percent && chkWords.IsChecked == true ? "Kết quả có phần lẻ nên không ghi bằng chữ." : "");
@@ -239,6 +242,10 @@ public partial class CalcDialog : Window
 		if (Result.LooksLikeRatio && !Result.IsPercent)
 		{
 			settings.Percent = chkPercent.IsChecked == true;
+		}
+		if (chkNoSign.Visibility == Visibility.Visible)
+		{
+			settings.NoSign = chkNoSign.IsChecked == true;
 		}
 		settings.Dong = chkDong.IsChecked == true;
 		settings.Words = chkWords.IsChecked == true;

@@ -42,6 +42,9 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Kết quả viết thành phần trăm («95,5%»).</summary>
 		public bool Percent;
 
+		/// <summary>Kết quả là phần trăm, dù ô có ghi dấu «%» («95,5%») hay chỉ ghi số («95,5»).</summary>
+		public bool Ratio;
+
 		/// <summary>Dòng tổng cộng phải thêm mới vào cuối bảng.</summary>
 		public bool NewRow;
 	}
@@ -84,6 +87,12 @@ namespace HnaVB.Core.Calculation
 
 		/// <summary>Ô đầu tiên viết mập mờ mà cả bảng không có số nào cho biết kiểu viết; null = không có.</summary>
 		public CalcCell Unclear { get; private set; }
+
+		/// <summary>Cột nào người dùng đã chọn: true = ghi «95%», false = chỉ ghi «95».</summary>
+		public readonly Dictionary<int, bool> PercentSign = new Dictionary<int, bool>();
+
+		/// <summary>Cột không cho biết có cần dấu «%» hay không thì bỏ dấu.</summary>
+		public bool NoSign { get; set; }
 
 		public TableCalc(IEnumerable<CalcCell> cells)
 		{
@@ -336,10 +345,10 @@ namespace HnaVB.Core.Calculation
 
 		private CalcWrite Put(CalcPlan plan, CalcCell cell, string how, decimal exact, int? places, bool automatic, bool product = false, bool percent = false)
 		{
-			var write = new CalcWrite { Cell = cell, How = how, Exact = exact, Places = automatic ? (percent ? 2 : VnNumber.DefaultPlaces(exact, product)) : places, Percent = percent };
-			if (percent && cell != null && HeaderHasSign(cell.Column))
+			var write = new CalcWrite { Cell = cell, How = how, Exact = exact, Places = automatic ? (percent ? 2 : VnNumber.DefaultPlaces(exact, product)) : places, Percent = percent, Ratio = percent };
+			if (percent && cell != null && !WritesSign(cell.Column))
 			{
-				write.Percent = percent = false;                        // cột «Tỷ lệ (%)»: ô chỉ ghi 95,5
+				write.Percent = percent = false;                        // chỉ ghi 95,5
 				write.Exact = exact *= 100m;
 				write.Value = CalcText.RoundPercent(exact, write.Places);
 			}
@@ -357,8 +366,17 @@ namespace HnaVB.Core.Calculation
 
 		private static bool HasSign(CalcCell cell) => Clean(cell?.Text).EndsWith("%", StringComparison.Ordinal);
 
-		/// <summary>Tiêu đề cột đã có dấu «%» và các ô trong cột không ghi lại dấu đó.</summary>
-		private bool HeaderHasSign(int column) => column < ColumnCount && Headers[column].IndexOf('%') >= 0 && !Enumerable.Range(HeaderRows + 1, Math.Max(RowCount - HeaderRows, 0)).Any(r => HasSign(At(r, column)));
+		/// <summary>Cột này có cần dấu «%» sau số không: ô khác trong cột đã ghi dấu thì cần, tiêu đề (kể cả tiêu đề gộp phía trên) đã có dấu thì không; null = không cho biết.</summary>
+		public bool? SignOf(int column)
+		{
+			if (Enumerable.Range(HeaderRows + 1, Math.Max(RowCount - HeaderRows, 0)).Any(r => HasSign(At(r, column))))
+			{
+				return true;
+			}
+			return Enumerable.Range(1, HeaderRows).Any(r => Clean(At(r, column)?.Text).IndexOf('%') >= 0) ? false : (bool?)null;
+		}
+
+		private bool WritesSign(int column) => PercentSign.TryGetValue(column, out bool chosen) ? chosen : SignOf(column) ?? !NoSign;
 
 		/// <summary>Ô này ghi phần trăm: có dấu «%» trong ô hoặc trên tiêu đề cột.</summary>
 		public bool IsPercent(int row, int column) => HasSign(At(row, column)) || Headers[column].IndexOf('%') >= 0;
@@ -643,6 +661,7 @@ namespace HnaVB.Core.Calculation
 			int count = 0;
 			var groups = new List<string>();
 			bool hasRoman = false, hasPlain = false, percent = true;
+			bool points = plan.Writes.Any(w => w.Ratio && !w.Percent);        // cột vừa tính ghi 20 thay cho 20%: cộng theo số đó
 			var seen = new HashSet<CalcCell>();
 			foreach (int row in DataRows().Where(r => r >= start && r < end))
 			{
@@ -652,13 +671,15 @@ namespace HnaVB.Core.Calculation
 				{
 					continue;
 				}
-				if (!now.TryGetValue(c, out v) && !TryGet(plan, row, column, true, out v))
+				bool written = now.TryGetValue(c, out v);
+				if (!written && !TryGet(plan, row, column, true, out v))
 				{
 					continue;
 				}
-				sum += v;
+				bool sign = written ? plan.Writes.First(w => w.Cell == c).Percent : HasSign(c);
+				sum += points && sign ? v * 100m : v;
 				count++;
-				percent &= HasSign(c);
+				percent &= sign;
 				string order = Clean(At(row, 0)?.Text);
 				if (Roman.IsMatch(order))
 				{
@@ -699,7 +720,7 @@ namespace HnaVB.Core.Calculation
 				plan.Errors.Add("Ô của dòng tổng ở cột «" + Headers[column] + "» đang gộp với ô chữ «" + Short(Clean(cell.Text)) + "».");
 				return;
 			}
-			plan.Total = Put(plan, cell, "Tổng «" + Headers[column] + "» (" + count + " số)", sum, places, automatic, false, percent);
+			plan.Total = Put(plan, cell, "Tổng «" + Headers[column] + "» (" + count + " số)", points ? sum / 100m : sum, places, automatic, false, percent || points);
 			plan.Total.NewRow = totalRow == null;
 		}
 	}

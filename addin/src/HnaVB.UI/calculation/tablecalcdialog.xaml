@@ -115,6 +115,7 @@
               <TextBlock Text="Làm tròn:" VerticalAlignment="Center" Margin="0,0,10,0" />
               <ComboBox Name="cboRound" Width="180" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
             </StackPanel>
+            <CheckBox Name="chkNoSign" AutomationProperties.Name="Không ghi dấu %" Style="{StaticResource FluentCheckBox}" Margin="0,2" Visibility="Collapsed" Checked="Sign_Changed" Unchecked="Sign_Changed" />
             <CheckBox Name="chkTotal" Content="Cộng luôn vào dòng tổng cuối bảng" Style="{StaticResource FluentCheckBox}" Margin="0,2" Checked="Choice_Changed" Unchecked="Choice_Changed" />
             <CheckBox Name="chkWords" Content="Ghi tổng “Bằng chữ: …” dưới bảng" Style="{StaticResource FluentCheckBox}" Margin="0,2" Checked="Choice_Changed" Unchecked="Choice_Changed" />
         </StackPanel>

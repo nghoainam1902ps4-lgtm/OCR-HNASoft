@@ -4034,7 +4034,7 @@ namespace HnaVB.Addin
 			}
 			catch (Exception)
 			{
-				ShowModernInfo("HNA Văn bản 1.0.9\n\nHNA Soft - Nguyễn Hoài Nam\nZalo/Số ĐT: 0972.173.064", "Thông tin phần mềm");
+				ShowModernInfo("HNA Văn bản 1.0.10\n\nHNA Soft - Nguyễn Hoài Nam\nZalo/Số ĐT: 0972.173.064", "Thông tin phần mềm");
 			}
 		}
 

@@ -89,7 +89,7 @@ public partial class TableCalcDialog : Window
 
 	private readonly VndReadingOptions options;
 
-	private bool ready, roundChosen, percentChosen;
+	private bool ready, roundChosen, percentChosen, signChosen;
 
 	private CalcPlan plan;
 
@@ -155,6 +155,7 @@ public partial class TableCalcDialog : Window
 
 		chkTotal.IsChecked = settings.TableTotal;
 		chkWords.IsChecked = settings.TableWords;
+		calc.NoSign = settings.TableNoSign;
 		if (calc.Unclear != null)
 		{
 			txtUnclear.Text = "“" + calc.Unclear.Text + "” trong bảng có thể hiểu hai cách. Bạn muốn:";
@@ -237,7 +238,7 @@ public partial class TableCalcDialog : Window
 		lstChips.ItemsSource = across.Select(k => MakeChip(calc.At(cellRow, k), calc.Headers[k] + ": ")).Concat(totals.Select(k => MakeChip(calc.At(last.Value, k), "Tổng " + calc.Headers[k] + ": "))).Concat(calc.NumbersAbove(cellRow, cellColumn).Skip(Math.Max(above - 6, 0)).Select(c => MakeChip(c, ""))).ToList();
 		bool acrossColumn = Regex.IsMatch(calc.Headers[cellColumn], "^(tổng|cộng)", RegexOptions.IgnoreCase) && plain.Count > 1;
 		RadioButton first = task == TableTask.SumAbove && above > 0 ? rdoAbove : task == TableTask.SumLeft && rdoLeft.IsEnabled ? rdoLeft
-			: share && rdoShare.IsEnabled ? rdoShare : ratio && rdoTwo.IsEnabled ? rdoTwo : ratio && rdoShare.IsEnabled ? rdoShare : calc.IsTotalRow(cellRow) && above > 0 ? rdoAbove : isProduct ? rdoTwo : acrossColumn ? rdoLeft
+			: share && rdoShare.IsEnabled ? rdoShare : ratio && rdoTwo.IsEnabled && (shares.Count > 1 || !rdoShare.IsEnabled) ? rdoTwo : ratio && rdoShare.IsEnabled ? rdoShare : calc.IsTotalRow(cellRow) && above > 0 ? rdoAbove : isProduct ? rdoTwo : acrossColumn ? rdoLeft
 			: cboCellOp.SelectedIndex == 1 && rdoTwo.IsEnabled ? rdoTwo : above > 1 && !calc.DataRows().Any(r => r > cellRow) && kind == CellKind.Empty ? rdoAbove : rdoTwo.IsEnabled ? rdoTwo : above > 0 ? rdoAbove : rdoTyped;
 		first.IsChecked = true;
 	}
@@ -259,7 +260,8 @@ public partial class TableCalcDialog : Window
 		return left.Count > 1 ? left : across;
 	}
 
-	private bool IsPercent(int column) => calc.IsPercent(cellRow, column);
+	/// <summary>Cột phần trăm, kể cả cột «Tỷ trọng» chỉ ghi số 30 không kèm dấu «%».</summary>
+	private bool IsPercent(int column) => calc.IsPercent(cellRow, column) || Regex.IsMatch(calc.Headers[column], @"^(tỷ|tỉ) (lệ|trọng)\b|^cơ cấu$", RegexOptions.IgnoreCase);
 
 	/// <summary>Ô «Ghi kết quả dạng %» của phép tính tự gõ: chọn sẵn khi cột đang tính là cột phần trăm, hoặc theo lần trước.</summary>
 	private bool UpdatePercent(ExpressionResult typed)
@@ -286,6 +288,33 @@ public partial class TableCalcDialog : Window
 		if (ready)
 		{
 			percentChosen = true;
+			Recalculate();
+		}
+	}
+
+	/// <summary>Ô «Chỉ ghi số» hiện khi kết quả là phần trăm; chọn sẵn theo tiêu đề và các ô của cột, không rõ thì theo lần trước.</summary>
+	private void UpdateSign()
+	{
+		CalcWrite ratio = plan.Errors.Count > 0 ? null : plan.Writes.FirstOrDefault(w => w.Ratio);
+		chkNoSign.Visibility = ratio != null ? Visibility.Visible : Visibility.Collapsed;
+		if (ratio == null)
+		{
+			return;
+		}
+		bool before = ready;
+		ready = false;
+		chkNoSign.IsChecked = !ratio.Percent;
+		chkNoSign.Content = "Chỉ ghi số, không ghi dấu % phía sau (" + ratio.Result.TrimEnd('%') + ")";
+		ready = before;
+	}
+
+	private void Sign_Changed(object sender, RoutedEventArgs e)
+	{
+		if (ready && plan.Writes.FirstOrDefault(w => w.Ratio) is CalcWrite ratio)
+		{
+			signChosen = true;
+			calc.PercentSign[ratio.Cell.Column] = chkNoSign.IsChecked != true;
+			Forget();
 			Recalculate();
 		}
 	}
@@ -435,6 +464,7 @@ public partial class TableCalcDialog : Window
 			int at = Value(cboSumRow);
 			plan = Value(cboSum) < 0 ? Failed("Bảng này không có cột số nào để cộng.") : calc.SumColumn(Value(cboSum), at == NewRow ? null : at, places, automatic);
 		}
+		UpdateSign();
 		if (automatic)
 		{
 			ready = false;
@@ -570,6 +600,10 @@ public partial class TableCalcDialog : Window
 		if (OnlyCell && rdoTyped.IsChecked == true && percentChosen && typed.LooksLikeRatio && !typed.IsPercent)
 		{
 			settings.Percent = chkPercent.IsChecked == true;
+		}
+		if (signChosen && plan.Writes.FirstOrDefault(w => w.Ratio) is CalcWrite ratio && calc.SignOf(ratio.Cell.Column) == null)
+		{
+			settings.TableNoSign = !ratio.Percent;
 		}
 		settings.TableTotal = chkTotal.IsChecked == true;
 		settings.TableWords = chkWords.IsChecked == true;
