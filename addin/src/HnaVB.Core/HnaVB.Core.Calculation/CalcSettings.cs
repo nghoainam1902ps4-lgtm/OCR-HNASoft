@@ -19,6 +19,12 @@ namespace HnaVB.Core.Calculation
 
 		public bool TableTotal = true, TableWords;
 
+		/// <summary>Phép chia ra tỷ lệ thì ghi dạng phần trăm; null = chưa chọn lần nào.</summary>
+		public bool? Percent;
+
+		/// <summary>Chọn sẵn dạng phần trăm cho phép tính này hay không.</summary>
+		public bool PercentFor(ExpressionResult r) => r.IsPercent || (r.LooksLikeRatio && Percent == true);
+
 		private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HnaVB", "tinh_toan.txt");
 
 		public static CalcSettings Load()
@@ -48,6 +54,7 @@ namespace HnaVB.Core.Calculation
 				s.Words = flag("bang_chu", s.Words);
 				s.Quick = flag("chen_ngay", s.Quick);
 				s.TableTotal = flag("bang_tong", s.TableTotal);
+				s.Percent = v.ContainsKey("phan_tram") ? flag("phan_tram", false) : (bool?)null;
 				s.TableWords = flag("bang_bang_chu", s.TableWords);
 			}
 			catch (Exception)
@@ -62,7 +69,12 @@ namespace HnaVB.Core.Calculation
 			{
 				Func<bool, string> flag = b => b ? "1" : "0";
 				Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-				File.WriteAllLines(FilePath, new[] { "cach_chen=" + Mode, "dong=" + flag(Dong), "bang_chu=" + flag(Words), "chen_ngay=" + flag(Quick), "bang_tong=" + flag(TableTotal), "bang_bang_chu=" + flag(TableWords) }, new UTF8Encoding(false));
+				var lines = new List<string> { "cach_chen=" + Mode, "dong=" + flag(Dong), "bang_chu=" + flag(Words), "chen_ngay=" + flag(Quick), "bang_tong=" + flag(TableTotal), "bang_bang_chu=" + flag(TableWords) };
+				if (Percent != null)
+				{
+					lines.Add("phan_tram=" + flag(Percent.Value));
+				}
+				File.WriteAllLines(FilePath, lines, new UTF8Encoding(false));
 			}
 			catch (Exception)
 			{
@@ -78,6 +90,12 @@ namespace HnaVB.Core.Calculation
 		{
 			return value == decimal.Truncate(value) && Common.VndAmountReader.TryConvert(VnNumber.Format(value), options, out string words, out _) ? words : null;
 		}
+
+		/// <summary>«95,5%». percent: số đứng trước dấu %.</summary>
+		public static string Percent(decimal percent, int? places) => VnNumber.Format(RoundPercent(percent, places)) + "%";
+
+		/// <summary>Phần trăm không làm tròn đến hàng nghìn.</summary>
+		public static decimal RoundPercent(decimal percent, int? places) => VnNumber.Round(percent, places < 0 ? 0 : places);
 
 		public static string Compose(decimal value, bool dong, bool words, Common.VndReadingOptions options)
 		{

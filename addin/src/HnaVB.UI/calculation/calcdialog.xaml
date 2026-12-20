@@ -61,6 +61,7 @@
                 <RadioButton Name="rdoCopy" GroupName="Mode" Content="Chỉ sao chép kết quả" Style="{StaticResource FluentRadioButton}" Margin="0,4" Checked="Option_Changed" />
               </StackPanel>
             </Border>
+            <CheckBox Name="chkPercent" AutomationProperties.Name="Ghi kết quả dạng %" Style="{StaticResource FluentCheckBox}" Margin="0,2" Visibility="Collapsed" Checked="Percent_Changed" Unchecked="Percent_Changed" />
             <CheckBox Name="chkDong" Content="Thêm chữ “đồng” sau kết quả" Style="{StaticResource FluentCheckBox}" Margin="0,2" Checked="Option_Changed" Unchecked="Option_Changed" />
             <CheckBox Name="chkWords" Content="Kèm “Bằng chữ: …”" Style="{StaticResource FluentCheckBox}" Margin="0,2" Checked="Option_Changed" Unchecked="Option_Changed" />
             <CheckBox Name="chkQuick" Content="Nhớ cách này, lần sau chèn ngay không hiện cửa sổ" Style="{StaticResource FluentCheckBox}" Margin="0,2" />

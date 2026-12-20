@@ -37,7 +37,7 @@ public partial class CalcDialog : Window
 
 	private readonly string original;
 
-	private bool ready, roundChosen;
+	private bool ready, roundChosen, percentChosen;
 
 	public ExpressionResult Result { get; private set; }
 
@@ -96,7 +96,11 @@ public partial class CalcDialog : Window
 		{
 			return false;
 		}
-		output = CalcText.Compose(VnNumber.Round(result.Value, result.AutoPlaces), settings.Dong, settings.Words, options);
+		if (result.LooksLikeRatio && !result.IsPercent && settings.Percent == null)
+		{
+			return false;                                                // «190 : 200»: chưa biết muốn 0,95 hay 95%
+		}
+		output = settings.PercentFor(result) ? CalcText.Percent(result.PercentValue, 2) : CalcText.Compose(VnNumber.Round(result.Value, result.AutoPlaces), settings.Dong, settings.Words, options);
 		return true;
 	}
 
@@ -117,6 +121,8 @@ public partial class CalcDialog : Window
 		}
 		btnOk.IsEnabled = ok;
 		string note = "";
+		bool percent = UpdatePercent();
+		chkDong.IsEnabled = chkWords.IsEnabled = !percent;
 		if (!ok)
 		{
 			bool empty = txtExpression.Text.Trim().Length == 0;
@@ -130,30 +136,61 @@ public partial class CalcDialog : Window
 			if (!roundChosen)
 			{
 				ready = false;
-				cboRound.SelectedIndex = RoundChoices.IndexOf(Result.AutoPlaces);
+				cboRound.SelectedIndex = RoundChoices.IndexOf(percent ? 2 : Result.AutoPlaces);
 				ready = true;
 			}
-			decimal value = VnNumber.Round(Result.Value, RoundChoices.Places(cboRound.SelectedIndex));
-			string words = CalcText.InWords(value, options);
+			int? places = RoundChoices.Places(cboRound.SelectedIndex);
+			decimal full = percent ? Result.PercentValue : Result.Value;
+			decimal value = percent ? CalcText.RoundPercent(full, places) : VnNumber.Round(full, places);
+			string sign = percent ? "%" : "", words = percent ? null : CalcText.InWords(value, options);
 			txtReading.Text = "Hiểu là: " + Result.Reading;
-			txtResult.Text = VnNumber.Format(value);
-			txtWords.Text = words ?? (chkWords.IsChecked == true ? "Kết quả có phần lẻ nên không ghi bằng chữ." : "");
-			decimal exact = VnNumber.Round(Result.Value, null);
+			txtResult.Text = VnNumber.Format(value) + sign;
+			txtWords.Text = words ?? (!percent && chkWords.IsChecked == true ? "Kết quả có phần lẻ nên không ghi bằng chữ." : "");
+			decimal exact = VnNumber.Round(full, null);
 			if (exact != value)
 			{
-				note = "Đã làm tròn. Trước khi làm tròn: " + VnNumber.Format(exact) + ".";
+				note = "Đã làm tròn. Trước khi làm tròn: " + VnNumber.Format(exact) + sign + ".";
 			}
 			if (Result.Written.Length > 0)
 			{
 				ExpressionResult written = Core.Calculation.Expression.Evaluate(Result.Written);
-				bool same = written.Error == null && (written.Value == value || written.Value == exact);
+				decimal wrote = written.Error != null ? 0m : percent && written.IsPercent ? written.PercentValue : written.Value;
+				bool same = written.Error == null && (wrote == value || wrote == exact);
 				note = (same ? "Kết quả đang ghi trong văn bản là đúng." : "Văn bản đang ghi “" + Result.Written + "”, khác kết quả. Chèn sẽ thay số đó.") + (note.Length > 0 ? "\n" + note : "");
 			}
-			Output = CalcText.Compose(value, chkDong.IsChecked == true, chkWords.IsChecked == true, options);
+			Output = percent ? txtResult.Text : CalcText.Compose(value, chkDong.IsChecked == true, chkWords.IsChecked == true, options);
 		}
 		txtNote.Text = note;
 		pnlNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 		btnOk.Content = rdoCopy.IsChecked == true ? "Sao chép" : "Chèn vào văn bản";
+	}
+
+	/// <summary>Ô «Ghi kết quả dạng %» chỉ hiện khi phép tính có chia; trả về đang chọn dạng phần trăm hay không.</summary>
+	private bool UpdatePercent()
+	{
+		chkPercent.Visibility = Result.CanPercent ? Visibility.Visible : Visibility.Collapsed;
+		if (!Result.CanPercent)
+		{
+			percentChosen = false;
+			return false;
+		}
+		ready = false;
+		if (!percentChosen)
+		{
+			chkPercent.IsChecked = settings.PercentFor(Result);
+		}
+		chkPercent.Content = "Ghi kết quả dạng % (" + CalcText.Percent(Result.PercentValue, 2) + ")";
+		ready = true;
+		return chkPercent.IsChecked == true;
+	}
+
+	private void Percent_Changed(object sender, RoutedEventArgs e)
+	{
+		if (ready)
+		{
+			percentChosen = true;
+			Recalculate();
+		}
 	}
 
 	private void Expression_TextChanged(object sender, TextChangedEventArgs e) => Recalculate();
@@ -198,6 +235,10 @@ public partial class CalcDialog : Window
 		{
 			settings.Mode = Mode;
 			settings.Quick = chkQuick.IsChecked == true && Mode != InsertMode.Copy;
+		}
+		if (Result.LooksLikeRatio && !Result.IsPercent)
+		{
+			settings.Percent = chkPercent.IsChecked == true;
 		}
 		settings.Dong = chkDong.IsChecked == true;
 		settings.Words = chkWords.IsChecked == true;

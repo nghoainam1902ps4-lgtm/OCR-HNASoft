@@ -67,9 +67,9 @@ public partial class TableCalcDialog : Window
 
 	private const int NewRow = -1;
 
-	private static readonly string[] OpNames = { "+ cộng", "− trừ", "× nhân", "÷ chia", "% tỷ lệ" };
+	private static readonly string[] OpNames = { "+ cộng", "− trừ", "× nhân", "÷ chia", "% tỷ lệ", "% tăng giảm" };
 
-	private const string Ops = "+-*/%";
+	private const string Ops = "+-*/%t";
 
 	private static readonly string[] StatNames = { "Trung bình", "Lớn nhất", "Nhỏ nhất", "Đếm" };
 
@@ -80,13 +80,16 @@ public partial class TableCalcDialog : Window
 
 	private readonly bool hasCell;
 
+	/// <summary>Cột đang tính là cột phần trăm (theo tên cột hoặc các ô đã có).</summary>
+	private bool ratioColumn;
+
 	private readonly TableCalc calc;
 
 	private readonly CalcSettings settings;
 
 	private readonly VndReadingOptions options;
 
-	private bool ready, roundChosen;
+	private bool ready, roundChosen, percentChosen;
 
 	private CalcPlan plan;
 
@@ -196,10 +199,12 @@ public partial class TableCalcDialog : Window
 		int above = calc.NumbersAbove(cellRow, cellColumn).Count;
 		var left = across.Where(k => k < cellColumn).ToList();
 		bool isProduct = product != null && product[0] == cellColumn && across.Contains(product[1]) && across.Contains(product[2]);
-		bool ratio = Regex.IsMatch(calc.Headers[cellColumn], "tỷ lệ|tỉ lệ|tỷ trọng|tỉ trọng|%", RegexOptions.IgnoreCase);
+		bool ratio = Regex.IsMatch(calc.Headers[cellColumn], "tỷ lệ|tỉ lệ|tỷ trọng|tỉ trọng|cơ cấu|%", RegexOptions.IgnoreCase), share = Regex.IsMatch(calc.Headers[cellColumn], "tỷ trọng|tỉ trọng|cơ cấu", RegexOptions.IgnoreCase);
+		bool growth = ratio && Regex.IsMatch(calc.Headers[cellColumn], "tăng|giảm|chênh lệch", RegexOptions.IgnoreCase);
 		var plain = left.Where(k => !IsPercent(k)).ToList();
 		var pair = plain.Count > 1 && !isProduct ? plain : left.Count > 1 ? left : across;
 		bool change = Regex.IsMatch(calc.Headers[cellColumn], "chênh lệch|tăng|giảm|so với", RegexOptions.IgnoreCase), rest = Regex.IsMatch(calc.Headers[cellColumn], "còn lại|còn|thiếu|thừa", RegexOptions.IgnoreCase);
+		ratioColumn = ratio || calc.DataRows().Any(r => calc.At(r, cellColumn) != null && calc.IsPercent(r, cellColumn));
 		cboCellA.ItemsSource = Columns(across);
 		cboCellB.ItemsSource = Columns(across);
 		cboCellOp.ItemsSource = OpNames;
@@ -212,19 +217,27 @@ public partial class TableCalcDialog : Window
 			Select(cboCellA, isProduct ? product[1] : pair[pair.Count - (laterFirst ? 1 : 2)]);
 			Select(cboCellB, isProduct ? product[2] : pair[pair.Count - (laterFirst ? 2 : 1)]);
 		}
-		cboCellOp.SelectedIndex = ratio ? 4 : isProduct ? 2 : change || rest ? 1 : 2;
+		cboCellOp.SelectedIndex = growth ? 5 : ratio ? 4 : isProduct ? 2 : change || rest ? 1 : 2;
 		rdoTwo.IsEnabled = pair.Count > 1;
+		// tỷ trọng: cột số tiền gần nhất bên trái
+		var shares = across.Where(k => !IsPercent(k)).ToList();
+		cboShare.ItemsSource = Columns(shares);
+		Select(cboShare, shares.Where(k => k < cellColumn).DefaultIfEmpty(shares.DefaultIfEmpty(-1).First()).Last());
+		rdoShare.IsEnabled = shares.Count > 0 && !isProduct && (calc.LastTotalRow() != null || calc.DataRows().Count() > 1);
+		txtShare.Text = calc.LastTotalRow() != null ? "% so với dòng tổng" : "% so với tổng của cột";
 		rdoLeft.IsEnabled = AcrossColumns().Count > 1;
 		rdoLeft.Content = plain.Count > 1 ? "Cộng các số bên trái" : "Cộng các số cùng hàng";
 		rdoAbove.IsEnabled = rdoStat.IsEnabled = above > 0;
-		foreach (var x in new[] { new { Option = rdoAbove, Result = resAbove }, new { Option = rdoLeft, Result = resLeft }, new { Option = rdoTwo, Result = resTwo }, new { Option = rdoStat, Result = resStat } })
+		foreach (var x in new[] { new { Option = rdoAbove, Result = resAbove }, new { Option = rdoLeft, Result = resLeft }, new { Option = rdoTwo, Result = resTwo }, new { Option = rdoShare, Result = resShare }, new { Option = rdoStat, Result = resStat } })
 		{
 			((FrameworkElement)x.Result.Parent).Visibility = x.Option.IsEnabled ? Visibility.Visible : Visibility.Collapsed;      // không làm được thì không hiện
 		}
-		lstChips.ItemsSource = across.Select(k => MakeChip(calc.At(cellRow, k), calc.Headers[k] + ": ")).Concat(calc.NumbersAbove(cellRow, cellColumn).Skip(Math.Max(above - 6, 0)).Select(c => MakeChip(c, ""))).ToList();
+		int? last = calc.LastTotalRow();
+		var totals = last == null || last == cellRow ? new List<int>() : across.Where(k => calc.Read(calc.At(last.Value, k), out _) == CellKind.Number).ToList();      // để so với dòng tổng
+		lstChips.ItemsSource = across.Select(k => MakeChip(calc.At(cellRow, k), calc.Headers[k] + ": ")).Concat(totals.Select(k => MakeChip(calc.At(last.Value, k), "Tổng " + calc.Headers[k] + ": "))).Concat(calc.NumbersAbove(cellRow, cellColumn).Skip(Math.Max(above - 6, 0)).Select(c => MakeChip(c, ""))).ToList();
 		bool acrossColumn = Regex.IsMatch(calc.Headers[cellColumn], "^(tổng|cộng)", RegexOptions.IgnoreCase) && plain.Count > 1;
 		RadioButton first = task == TableTask.SumAbove && above > 0 ? rdoAbove : task == TableTask.SumLeft && rdoLeft.IsEnabled ? rdoLeft
-			: ratio && rdoTwo.IsEnabled ? rdoTwo : calc.IsTotalRow(cellRow) && above > 0 ? rdoAbove : isProduct ? rdoTwo : acrossColumn ? rdoLeft
+			: share && rdoShare.IsEnabled ? rdoShare : ratio && rdoTwo.IsEnabled ? rdoTwo : ratio && rdoShare.IsEnabled ? rdoShare : calc.IsTotalRow(cellRow) && above > 0 ? rdoAbove : isProduct ? rdoTwo : acrossColumn ? rdoLeft
 			: cboCellOp.SelectedIndex == 1 && rdoTwo.IsEnabled ? rdoTwo : above > 1 && !calc.DataRows().Any(r => r > cellRow) && kind == CellKind.Empty ? rdoAbove : rdoTwo.IsEnabled ? rdoTwo : above > 0 ? rdoAbove : rdoTyped;
 		first.IsChecked = true;
 	}
@@ -246,7 +259,36 @@ public partial class TableCalcDialog : Window
 		return left.Count > 1 ? left : across;
 	}
 
-	private bool IsPercent(int column) => calc.At(cellRow, column).Text.TrimEnd().EndsWith("%", StringComparison.Ordinal);
+	private bool IsPercent(int column) => calc.IsPercent(cellRow, column);
+
+	/// <summary>Ô «Ghi kết quả dạng %» của phép tính tự gõ: chọn sẵn khi cột đang tính là cột phần trăm, hoặc theo lần trước.</summary>
+	private bool UpdatePercent(ExpressionResult typed)
+	{
+		chkPercent.Visibility = typed.CanPercent ? Visibility.Visible : Visibility.Collapsed;
+		if (!typed.CanPercent)
+		{
+			percentChosen = false;
+			return false;
+		}
+		bool before = ready;
+		ready = false;
+		if (!percentChosen)
+		{
+			chkPercent.IsChecked = settings.PercentFor(typed) || (typed.LooksLikeRatio && ratioColumn);
+		}
+		chkPercent.Content = "Ghi kết quả dạng % (" + CalcText.Percent(typed.PercentValue, 2) + ")";
+		ready = before;
+		return chkPercent.IsChecked == true;
+	}
+
+	private void Percent_Changed(object sender, RoutedEventArgs e)
+	{
+		if (ready)
+		{
+			percentChosen = true;
+			Recalculate();
+		}
+	}
 
 	private CalcPlan PlanCell(RadioButton option, int? places, bool automatic, bool all)
 	{
@@ -267,13 +309,18 @@ public partial class TableCalcDialog : Window
 		{
 			return calc.StatAbove(cellRow, cellColumn, Stats[Math.Max(cboStat.SelectedIndex, 0)], places, automatic);
 		}
-		return calc.Typed(cellRow, cellColumn, Core.Calculation.Expression.Evaluate(txtTyped.Text, rdoThousand.IsChecked == true), places, automatic);
+		if (option == rdoShare)
+		{
+			return Value(cboShare) < 0 ? Failed("Hàng này không có số để so với dòng tổng.") : calc.Share(cellColumn, Value(cboShare), places, automatic, only);
+		}
+		ExpressionResult typed = Core.Calculation.Expression.Evaluate(txtTyped.Text, rdoThousand.IsChecked == true);
+		return calc.Typed(cellRow, cellColumn, typed, places, automatic, UpdatePercent(typed));
 	}
 
 	/// <summary>Kết quả xem trước cạnh từng phép tính, và phép tính đang chọn.</summary>
 	private CalcPlan RecalculateCell(int? places, bool automatic)
 	{
-		var options = new[] { new { Option = rdoAbove, Result = resAbove }, new { Option = rdoLeft, Result = resLeft }, new { Option = rdoTwo, Result = resTwo }, new { Option = rdoStat, Result = resStat }, new { Option = rdoTyped, Result = resTyped } };
+		var options = new[] { new { Option = rdoAbove, Result = resAbove }, new { Option = rdoLeft, Result = resLeft }, new { Option = rdoTwo, Result = resTwo }, new { Option = rdoShare, Result = resShare }, new { Option = rdoStat, Result = resStat }, new { Option = rdoTyped, Result = resTyped } };
 		RadioButton chosen = options.FirstOrDefault(x => x.Option.IsChecked == true)?.Option ?? rdoTyped;
 		foreach (var x in options)
 		{
@@ -281,7 +328,7 @@ public partial class TableCalcDialog : Window
 			x.Result.Text = one == null || one.Errors.Count > 0 || one.Writes.Count == 0 ? "" : one.Writes[0].Result;
 		}
 		pnlTyped.Visibility = chosen == rdoTyped ? Visibility.Visible : Visibility.Collapsed;
-		bool canAll = chosen == rdoLeft || chosen == rdoTwo;
+		bool canAll = chosen == rdoLeft || chosen == rdoTwo || chosen == rdoShare;
 		chkAllRows.Visibility = canAll && !calc.IsTotalRow(cellRow) ? Visibility.Visible : Visibility.Collapsed;
 		return PlanCell(chosen, places, automatic, AllRows);
 	}
@@ -300,6 +347,10 @@ public partial class TableCalcDialog : Window
 		if (sender == cboCellA || sender == cboCellB || sender == cboCellOp)
 		{
 			rdoTwo.IsChecked = true;
+		}
+		else if (sender == cboShare)
+		{
+			rdoShare.IsChecked = true;
 		}
 		else if (sender == cboStat)
 		{
@@ -514,6 +565,11 @@ public partial class TableCalcDialog : Window
 			txtNote.Text = "Chưa tích ô nào để ghi.";
 			pnlNote.Visibility = Visibility.Visible;
 			return;
+		}
+		ExpressionResult typed = Core.Calculation.Expression.Evaluate(txtTyped.Text, rdoThousand.IsChecked == true);
+		if (OnlyCell && rdoTyped.IsChecked == true && percentChosen && typed.LooksLikeRatio && !typed.IsPercent)
+		{
+			settings.Percent = chkPercent.IsChecked == true;
 		}
 		settings.TableTotal = chkTotal.IsChecked == true;
 		settings.TableWords = chkWords.IsChecked == true;

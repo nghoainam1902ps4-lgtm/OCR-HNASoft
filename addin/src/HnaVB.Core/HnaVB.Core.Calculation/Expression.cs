@@ -27,6 +27,20 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Mức làm tròn khi người dùng chưa chọn.</summary>
 		public int? AutoPlaces => VnNumber.DefaultPlaces(Value, (Reading ?? "").IndexOfAny(new[] { '×', '÷', '%', '‰' }) >= 0);
 
+		/// <summary>Phép tính tự nó ra phần trăm: «a : b x 100%», «5% + 3%», hoặc sau dấu «=» đang ghi phần trăm.</summary>
+		public bool IsPercent;
+
+		private bool HasDivision => (Reading ?? "").IndexOf('÷') >= 0;
+
+		/// <summary>Viết được thành phần trăm: có phép chia, hoặc tự nó là phần trăm.</summary>
+		public bool CanPercent => Error == null && (IsPercent || HasDivision);
+
+		/// <summary>Số đứng trước dấu «%» (95 với 0,95). «a : b x 100» đã nhân sẵn thì giữ nguyên.</summary>
+		public decimal PercentValue => HasDivision && Reading.EndsWith("× 100", StringComparison.Ordinal) ? Value : Value * 100m;
+
+		/// <summary>Phép chia ra số nhỏ, có thể là tỷ lệ: cần hỏi hoặc theo lựa chọn đã nhớ. Chia tiền («5.000.000 : 4») thì không.</summary>
+		public bool LooksLikeRatio => CanPercent && Math.Abs(PercentValue) < 1000m;
+
 		/// <summary>Phép tính kết thúc bằng dấu «=»; phần đã ghi sau dấu đó (có thể rỗng).</summary>
 		public bool HasEquals;
 
@@ -107,6 +121,7 @@ namespace HnaVB.Core.Calculation
 				}
 				result.Value = value.Value;
 				result.Reading = reading.ToString();
+				result.IsPercent = value.Percent || (result.Reading.IndexOf('÷') >= 0 && (result.Reading.EndsWith("× 100%", StringComparison.Ordinal) || result.Written.EndsWith("%", StringComparison.Ordinal)));
 			}
 			catch (FormatException ex)
 			{

@@ -337,7 +337,16 @@ namespace HnaVB.Core.Calculation
 		private CalcWrite Put(CalcPlan plan, CalcCell cell, string how, decimal exact, int? places, bool automatic, bool product = false, bool percent = false)
 		{
 			var write = new CalcWrite { Cell = cell, How = how, Exact = exact, Places = automatic ? (percent ? 2 : VnNumber.DefaultPlaces(exact, product)) : places, Percent = percent };
-			write.Value = percent ? VnNumber.Round(exact * 100m, write.Places) / 100m : VnNumber.Round(exact, write.Places);
+			if (percent && cell != null && HeaderHasSign(cell.Column))
+			{
+				write.Percent = percent = false;                        // cột «Tỷ lệ (%)»: ô chỉ ghi 95,5
+				write.Exact = exact *= 100m;
+				write.Value = CalcText.RoundPercent(exact, write.Places);
+			}
+			else
+			{
+				write.Value = percent ? CalcText.RoundPercent(exact * 100m, write.Places) / 100m : VnNumber.Round(exact, write.Places);
+			}
 			write.Result = percent ? VnNumber.Format(write.Value * 100m) + "%" : VnNumber.Format(write.Value);
 			CellKind kind = Read(cell, out ReadNumber old);
 			write.AlreadyRight = kind == CellKind.Number && (Same(old, exact) || old.Value == write.Value);
@@ -345,6 +354,14 @@ namespace HnaVB.Core.Calculation
 			plan.Writes.Add(write);
 			return write;
 		}
+
+		private static bool HasSign(CalcCell cell) => Clean(cell?.Text).EndsWith("%", StringComparison.Ordinal);
+
+		/// <summary>Tiêu đề cột đã có dấu «%» và các ô trong cột không ghi lại dấu đó.</summary>
+		private bool HeaderHasSign(int column) => column < ColumnCount && Headers[column].IndexOf('%') >= 0 && !Enumerable.Range(HeaderRows + 1, Math.Max(RowCount - HeaderRows, 0)).Any(r => HasSign(At(r, column)));
+
+		/// <summary>Ô này ghi phần trăm: có dấu «%» trong ô hoặc trên tiêu đề cột.</summary>
+		public bool IsPercent(int row, int column) => HasSign(At(row, column)) || Headers[column].IndexOf('%') >= 0;
 
 		public string RowName(int row)
 		{
@@ -393,7 +410,7 @@ namespace HnaVB.Core.Calculation
 				CalcCell cell = At(row, target);
 				if (okA && okB && cell != null && cell.Row == row)
 				{
-					Put(plan, cell, RowName(row) + ": " + Show(row, a) + " × " + Show(row, b), x * y, places, automatic, true);
+					Put(plan, cell, RowName(row) + ": " + Show(row, a, true) + " × " + Show(row, b, true), Rate(row, a, x) * Rate(row, b, y), places, automatic, true);
 				}
 			}
 			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
@@ -407,9 +424,16 @@ namespace HnaVB.Core.Calculation
 			return plan;
 		}
 
-		private string Show(int row, int column)
+		/// <summary>Số ở cột «Lãi suất (%)» ghi 7,5 không kèm dấu «%»: khi nhân, chia phải hiểu là 7,5%.</summary>
+		private decimal Rate(int row, int column, decimal value) => Headers[column].IndexOf('%') >= 0 && !HasSign(At(row, column)) ? value / 100m : value;
+
+		private string Show(int row, int column, bool rate = false)
 		{
 			Read(At(row, column), out ReadNumber n);
+			if (rate && Rate(row, column, 1m) != 1m)
+			{
+				return VnNumber.Format(n.Value) + "%";
+			}
 			return Clean(At(row, column).Text).EndsWith("%", StringComparison.Ordinal) ? VnNumber.Format(n.Value * 100m) + "%" : VnNumber.Format(n.Value);
 		}
 
@@ -422,17 +446,19 @@ namespace HnaVB.Core.Calculation
 				CalcCell cell = At(row, target);
 				var parts = new List<string>();
 				decimal sum = 0m;
+				bool percent = true;
 				foreach (int k in sources.Where(k => k != target))
 				{
 					if (TryGet(plan, row, k, false, out decimal v))
 					{
 						sum += v;
-						parts.Add(VnNumber.Format(v));
+						parts.Add(Show(row, k));
+						percent &= HasSign(At(row, k));
 					}
 				}
 				if (cell != null && cell.Row == row && parts.Count > 0)
 				{
-					Put(plan, cell, RowName(row) + ": " + string.Join(" + ", parts), sum, places, automatic);
+					Put(plan, cell, RowName(row) + ": " + string.Join(" + ", parts), sum, places, automatic, false, percent);
 				}
 			}
 			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
@@ -466,7 +492,7 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Các số phía trên ô này trong cột, không kể dòng cộng.</summary>
 		public List<CalcCell> NumbersAbove(int row, int column) => DataRows().Where(r => r < row).Select(r => At(r, column)).Where(c => c != null && c != At(row, column) && IsNumber(c)).Distinct().ToList();
 
-		/// <summary>Cột target = cột a (phép op) cột b. op: + − × ÷ bằng «+», «-», «*», «/»; «%»: a chia b viết thành phần trăm.</summary>
+		/// <summary>Cột target = cột a (phép op) cột b. op: + − × ÷ bằng «+», «-», «*», «/»; «%»: a chia b viết thành phần trăm; «t»: a tăng giảm bao nhiêu phần trăm so với b.</summary>
 		public CalcPlan TwoColumns(int target, int a, char op, int b, int? places, bool automatic, int? only = null)
 		{
 			var plan = new CalcPlan();
@@ -478,18 +504,80 @@ namespace HnaVB.Core.Calculation
 				{
 					continue;
 				}
-				if ((op == '/' || op == '%') && y == 0m)
+				if ((op == '/' || op == '%' || op == 't') && y == 0m)
 				{
 					(only != null ? plan.Errors : plan.Notes).Add(RowName(row) + ": cột «" + Headers[b] + "» bằng 0, không chia được.");
 					continue;
 				}
-				decimal value = op == '+' ? x + y : op == '-' ? x - y : op == '*' ? x * y : x / y;
+				bool sum = op == '+' || op == '-';
+				if (!sum)
+				{
+					x = Rate(row, a, x);
+					y = Rate(row, b, y);
+				}
+				decimal value = op == '+' ? x + y : op == '-' ? x - y : op == '*' ? x * y : op == 't' ? (x - y) / y : x / y;
 				string sign = op == '+' ? " + " : op == '-' ? " − " : op == '*' ? " × " : " ÷ ";
-				Put(plan, cell, RowName(row) + ": " + Show(row, a) + sign + Show(row, b), value, places, automatic, op != '+' && op != '-', op == '%');
+				string how = op == 't' ? "(" + Show(row, a) + " − " + Show(row, b) + ") ÷ " + Show(row, b) : Show(row, a, !sum) + sign + Show(row, b, !sum);
+				Put(plan, cell, RowName(row) + ": " + how, value, places, automatic, !sum, op == '%' || op == 't' || (sum && HasSign(At(row, a)) && HasSign(At(row, b))));
 			}
 			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
 			{
 				plan.Errors.Add("Không có đủ hai số để tính.");
+			}
+			return plan;
+		}
+
+		/// <summary>Cột source chiếm bao nhiêu phần trăm so với dòng tổng. Dòng tổng chưa có số (hoặc chưa có dòng tổng) thì lấy tổng của cột. only = null: mọi dòng số liệu và cả dòng tổng.</summary>
+		public CalcPlan Share(int target, int source, int? places, bool automatic, int? only = null)
+		{
+			var plan = new CalcPlan();
+			int? totalRow = LastTotalRow();
+			decimal whole;
+			if (totalRow != null && Read(At(totalRow.Value, source), out ReadNumber written) == CellKind.Number)
+			{
+				whole = written.Value;
+				CalcPlan again = SumColumn(source, totalRow, null, true);
+				if (again.Errors.Count == 0 && again.Notes.Count == 0 && again.Total.Conflict)
+				{
+					plan.Notes.Add("Dòng tổng đang ghi " + VnNumber.Format(whole) + " nhưng cộng cột «" + Headers[source] + "» ra " + again.Total.Result + ". Tỷ lệ đang tính theo số ghi ở dòng tổng.");
+				}
+			}
+			else
+			{
+				CalcPlan sum = SumColumn(source, null, null, true);
+				plan.Errors.AddRange(sum.Errors);
+				plan.Notes.AddRange(sum.Notes);
+				if (sum.Errors.Count > 0)
+				{
+					return plan;
+				}
+				whole = sum.Total.Exact;
+			}
+			if (whole == 0m)
+			{
+				plan.Errors.Add("Tổng cột «" + Headers[source] + "» bằng 0, không chia được.");
+				return plan;
+			}
+			IEnumerable<int> rows = only == null && totalRow != null && CanFill(totalRow.Value, target) ? DataRows().Concat(new[] { totalRow.Value }) : Rows(only);
+			foreach (int row in rows)
+			{
+				CalcCell cell = At(row, target);
+				if (cell == null || cell.Row != row)
+				{
+					continue;
+				}
+				if (row == totalRow && Read(At(row, source), out _) == CellKind.Empty)
+				{
+					Put(plan, cell, RowName(row) + ": " + VnNumber.Format(whole) + " ÷ " + VnNumber.Format(whole), 1m, places, automatic, true, true);
+				}
+				else if (TryGet(plan, row, source, true, out decimal v))
+				{
+					Put(plan, cell, RowName(row) + ": " + Show(row, source) + " ÷ " + VnNumber.Format(whole), v / whole, places, automatic, true, true);
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có số nào để so với dòng tổng.");
 			}
 			return plan;
 		}
@@ -499,11 +587,13 @@ namespace HnaVB.Core.Calculation
 		{
 			var plan = new CalcPlan();
 			var values = new List<decimal>();
+			bool percent = kind != "dem";
 			foreach (int r in DataRows().Where(r => r < row && At(r, column) != At(row, column)))
 			{
 				if (TryGet(plan, r, column, true, out decimal v))
 				{
 					values.Add(v);
+					percent &= HasSign(At(r, column));
 				}
 			}
 			if (plan.Errors.Count == 0 && values.Count == 0)
@@ -514,13 +604,13 @@ namespace HnaVB.Core.Calculation
 			{
 				string name = kind == "tb" ? "Trung bình" : kind == "max" ? "Lớn nhất" : kind == "min" ? "Nhỏ nhất" : "Đếm";
 				decimal value = kind == "tb" ? values.Sum() / values.Count : kind == "max" ? values.Max() : kind == "min" ? values.Min() : values.Count;
-				Put(plan, At(row, column), name + " " + values.Count + " số phía trên", value, places, automatic, kind == "tb");
+				Put(plan, At(row, column), name + " " + values.Count + " số phía trên", value, places, automatic, kind == "tb", percent);
 			}
 			return plan;
 		}
 
 		/// <summary>Phép tính người dùng tự gõ cho ô này.</summary>
-		public CalcPlan Typed(int row, int column, ExpressionResult result, int? places, bool automatic)
+		public CalcPlan Typed(int row, int column, ExpressionResult result, int? places, bool automatic, bool percent = false)
 		{
 			var plan = new CalcPlan();
 			if (result.Error != null)
@@ -528,7 +618,7 @@ namespace HnaVB.Core.Calculation
 				plan.Errors.Add(result.Error);
 				return plan;
 			}
-			Put(plan, At(row, column), result.Reading, result.Value, automatic ? result.AutoPlaces : places, false);
+			Put(plan, At(row, column), result.Reading, percent ? result.PercentValue / 100m : result.Value, automatic ? (percent ? 2 : result.AutoPlaces) : places, false, false, percent);
 			return plan;
 		}
 
@@ -552,7 +642,7 @@ namespace HnaVB.Core.Calculation
 			decimal sum = 0m;
 			int count = 0;
 			var groups = new List<string>();
-			bool hasRoman = false, hasPlain = false;
+			bool hasRoman = false, hasPlain = false, percent = true;
 			var seen = new HashSet<CalcCell>();
 			foreach (int row in DataRows().Where(r => r >= start && r < end))
 			{
@@ -568,6 +658,7 @@ namespace HnaVB.Core.Calculation
 				}
 				sum += v;
 				count++;
+				percent &= HasSign(c);
 				string order = Clean(At(row, 0)?.Text);
 				if (Roman.IsMatch(order))
 				{
@@ -608,7 +699,7 @@ namespace HnaVB.Core.Calculation
 				plan.Errors.Add("Ô của dòng tổng ở cột «" + Headers[column] + "» đang gộp với ô chữ «" + Short(Clean(cell.Text)) + "».");
 				return;
 			}
-			plan.Total = Put(plan, cell, "Tổng «" + Headers[column] + "» (" + count + " số)", sum, places, automatic);
+			plan.Total = Put(plan, cell, "Tổng «" + Headers[column] + "» (" + count + " số)", sum, places, automatic, false, percent);
 			plan.Total.NewRow = totalRow == null;
 		}
 	}
