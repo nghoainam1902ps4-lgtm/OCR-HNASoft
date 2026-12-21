@@ -47,6 +47,9 @@ namespace HnaVB.Core.Calculation
 
 		/// <summary>Dòng tổng cộng phải thêm mới vào cuối bảng.</summary>
 		public bool NewRow;
+
+		/// <summary>Ô của cột phần trăm khi tính theo cột: hiện ra nhưng không tích sẵn.</summary>
+		public bool Optional;
 	}
 
 	/// <summary>Kết quả tính của cả bảng: các ô sẽ ghi, lỗi làm dừng tính, lời nhắc.</summary>
@@ -60,7 +63,7 @@ namespace HnaVB.Core.Calculation
 		public CalcWrite Total;
 	}
 
-	/// <summary>Cộng cột, cộng hàng, nhân cột trên bảng đã đọc ra. Không đụng tới Word nên kiểm thử riêng được.</summary>
+	/// <summary>Tính một ô, tính theo hàng, tính theo cột trên bảng đã đọc ra. Không đụng tới Word nên kiểm thử riêng được.</summary>
 	public sealed class TableCalc
 	{
 		private static readonly Regex TotalText = new Regex(@"^(tổng(?! công ty| cục| giám| kho| đài| liên| bí| thầu)\b|cộng\s*(:|$|\(|\d|[IVX]+\b|tổng\b|dồn\b|trang\b|nhóm\b|phần\b|mục\b|chương\b|cả\b|chung\b))", RegexOptions.IgnoreCase);
@@ -68,6 +71,14 @@ namespace HnaVB.Core.Calculation
 		private static readonly Regex IndexCell = new Regex(@"^\(?\s*(\d{1,2}|[A-Za-z]{1,2})\s*\)?$|^\(?\s*\d{1,2}\s*\)?\s*=.*$");
 
 		private static readonly Regex Roman = new Regex(@"^(?=.)[IVX]+\.?$");
+
+		private static readonly Regex RatioName = new Regex(@"^(tỷ|tỉ) (lệ|trọng)\b|^cơ cấu\b", RegexOptions.IgnoreCase);
+
+		private static readonly Regex ShareName = new Regex(@"tỷ trọng|tỉ trọng|cơ cấu", RegexOptions.IgnoreCase);
+
+		private static readonly Regex PriceName = new Regex(@"đơn giá|^giá\b|định mức|mức (chi|thu|phí)|lãi suất|hệ số", RegexOptions.IgnoreCase);
+
+		private static readonly Regex NameRef = new Regex(@"\[([^\[\]]*)\]");
 
 		private static readonly Regex Currency = new Regex(@"\s*(vnđ|vnd|đồng|đ|₫)\.?$", RegexOptions.IgnoreCase);
 
@@ -381,6 +392,16 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Ô này ghi phần trăm: có dấu «%» trong ô hoặc trên tiêu đề cột.</summary>
 		public bool IsPercent(int row, int column) => HasSign(At(row, column)) || Headers[column].IndexOf('%') >= 0;
 
+		/// <summary>Cột phần trăm: tiêu đề có «%» hoặc là «Tỷ lệ», «Tỷ trọng», «Cơ cấu», hoặc có ô ghi dấu «%».</summary>
+		public bool IsRatioColumn(int column) => Headers[column].IndexOf('%') >= 0 || RatioName.IsMatch(Headers[column]) || DataRows().Any(r => HasSign(At(r, column)));
+
+		/// <summary>Tên hàng để chọn khi tính theo cột: chữ đầu tiên của hàng («Thu nhập»), bỏ số thứ tự.</summary>
+		public string RowLabel(int row)
+		{
+			CalcCell c = Row(row).FirstOrDefault(x => Read(x, out _) == CellKind.Text && !Roman.IsMatch(Clean(x.Text)) && !IndexCell.IsMatch(Clean(x.Text)));
+			return c == null ? "Hàng " + row : Short(Clean(c.Text));
+		}
+
 		public string RowName(int row)
 		{
 			int order = DataRows().ToList().IndexOf(row);
@@ -488,6 +509,295 @@ namespace HnaVB.Core.Calculation
 				AddTotal(plan, target, LastTotalRow(), places, automatic, Chosen(plan, chosen));
 			}
 			return plan;
+		}
+
+		// ------------------------------------------------------------------ theo hàng, theo cột
+
+		private static bool Divides(char op) => op == '/' || op == '%' || op == 't';
+
+		private static decimal Apply(char op, decimal x, decimal y) => op == '+' ? x + y : op == '-' ? x - y : op == '*' ? x * y : op == 't' ? (x - y) / y : x / y;
+
+		private static string Sign(char op) => op == '+' ? " + " : op == '-' ? " − " : op == '*' ? " × " : " ÷ ";
+
+		/// <summary>Theo hàng: cột target = cột a (op) cột b ở mọi dòng số liệu. withTotal: cả dòng tổng; cộng, trừ, nhân thì cộng cột kết quả, chia và phần trăm thì tính lại từ số của dòng tổng.</summary>
+		public CalcPlan EachRow(int target, int a, char op, int b, bool withTotal, int? places, bool automatic, Func<CalcWrite, bool> chosen = null)
+		{
+			if (op == '*')
+			{
+				return Multiply(target, a, b, withTotal, places, automatic, chosen);
+			}
+			CalcPlan plan = TwoColumns(target, a, op, b, places, automatic);
+			if (!withTotal || plan.Errors.Count > 0)
+			{
+				return plan;
+			}
+			if (!Divides(op))
+			{
+				AddTotal(plan, target, LastTotalRow(), places, automatic, Chosen(plan, chosen));
+				return plan;
+			}
+			int? total = LastTotalRow();
+			CalcCell cell = total == null ? null : At(total.Value, target);
+			if (cell == null || cell.Row != total || !TotalOf(a, total.Value, out decimal x) || !TotalOf(b, total.Value, out decimal y))
+			{
+				return plan;
+			}
+			if (y == 0m)
+			{
+				plan.Notes.Add("Dòng tổng: cột «" + Headers[b] + "» bằng 0, không chia được.");
+				return plan;
+			}
+			int row = total.Value;
+			string how = op == 't' ? "(" + VnNumber.Format(x) + " − " + VnNumber.Format(y) + ") ÷ " + VnNumber.Format(y) : VnNumber.Format(x) + " ÷ " + VnNumber.Format(y);
+			Put(plan, cell, RowName(row) + ": " + how, Apply(op, Rate(row, a, x), Rate(row, b, y)), places, automatic, true, op != '/');
+			return plan;
+		}
+
+		/// <summary>Số của cột ở dòng tổng: số đang ghi, chưa ghi thì cộng cả cột.</summary>
+		private bool TotalOf(int column, int totalRow, out decimal value)
+		{
+			value = 0m;
+			if (Read(At(totalRow, column), out ReadNumber n) == CellKind.Number)
+			{
+				value = n.Value;
+				return true;
+			}
+			CalcPlan sum = SumColumn(column, totalRow, null, true);
+			if (sum.Errors.Count > 0 || sum.Total == null)
+			{
+				return false;
+			}
+			value = sum.Total.Exact;
+			return true;
+		}
+
+		/// <summary>Theo cột: hàng target = hàng a (op) hàng b ở từng cột columns. Cột phần trăm hiện ra nhưng không tích sẵn.</summary>
+		public CalcPlan EachColumn(int target, int a, char op, int b, IList<int> columns, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			if (target == a || target == b)
+			{
+				plan.Errors.Add("Hàng kết quả phải khác hai hàng đem tính.");
+				return plan;
+			}
+			foreach (int k in columns)
+			{
+				CalcCell cell = At(target, k);
+				if (cell == null || cell.Row != target || cell.Span > 1 || At(a, k)?.Span > 1 || At(b, k)?.Span > 1)
+				{
+					continue;
+				}
+				bool okA = TryGet(plan, a, k, true, out decimal x), okB = TryGet(plan, b, k, true, out decimal y);
+				if (!okA || !okB)
+				{
+					continue;
+				}
+				if (Divides(op) && y == 0m)
+				{
+					plan.Notes.Add("Cột «" + Headers[k] + "»: hàng «" + RowLabel(b) + "» bằng 0, không chia được.");
+					continue;
+				}
+				bool sum = op == '+' || op == '-';
+				string how = op == 't' ? "(" + Show(a, k) + " − " + Show(b, k) + ") ÷ " + Show(b, k) : Show(a, k, !sum) + Sign(op) + Show(b, k, !sum);
+				CalcWrite w = Put(plan, cell, "Cột «" + Headers[k] + "»: " + how, Apply(op, sum ? x : Rate(a, k, x), sum ? y : Rate(b, k, y)), places, automatic, !sum,
+					op == '%' || op == 't' || (sum && HasSign(At(a, k)) && HasSign(At(b, k))));
+				w.Optional = IsRatioColumn(k);
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có cột nào có đủ hai số để tính.");
+			}
+			return plan;
+		}
+
+		/// <summary>Theo cột, cộng các hàng phía trên cho từng cột columns, ghi vào totalRow (null: thêm một dòng «Tổng cộng»). main: cột lấy tổng để ghi «Bằng chữ». Cột phần trăm, đơn giá, lãi suất hiện ra nhưng không tích sẵn.</summary>
+		public CalcPlan SumColumns(IList<int> columns, int? totalRow, int main, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			foreach (int k in columns)
+			{
+				CalcPlan one = SumColumn(k, totalRow, places, automatic);
+				if (one.Errors.Count > 0)
+				{
+					// cột không có số hoặc dòng tổng gộp ô ở cột đó thì bỏ qua; ô không đọc được thì dừng để khỏi ra tổng thiếu
+					plan.Errors.AddRange(columns.Count == 1 ? one.Errors : one.Errors.Where(e => e.Contains("không đọc được")));
+					continue;
+				}
+				plan.Writes.AddRange(one.Writes);
+				plan.Notes.AddRange(one.Notes.Where(x => !plan.Notes.Contains(x)));
+				one.Total.Optional = columns.Count > 1 && ((IsRatioColumn(k) && !ShareName.IsMatch(Headers[k])) || PriceName.IsMatch(Headers[k]));       // cộng đơn giá, lãi suất thì vô nghĩa
+				if (k == main || plan.Total == null || (plan.Total.Optional && !one.Total.Optional && plan.Total.Cell.Column != main))
+				{
+					plan.Total = one.Total;
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Bảng này không có cột số nào để cộng.");
+			}
+			return plan;
+		}
+
+		private static string Key(string name) => Clean(name).ToLowerInvariant();
+
+		/// <summary>Các tên viết trong ngoặc vuông của công thức, đổi ra số cột (hoặc số hàng) theo names.</summary>
+		private static List<int> Refs(CalcPlan plan, string formula, IDictionary<string, int> names, string what)
+		{
+			var map = names.GroupBy(x => Key(x.Key)).ToDictionary(g => g.Key, g => g.First().Value);
+			var refs = new List<int>();
+			foreach (Match m in NameRef.Matches(formula ?? ""))
+			{
+				if (!map.TryGetValue(Key(m.Groups[1].Value), out int k))
+				{
+					plan.Errors.Add("Không có " + what + " «" + Clean(m.Groups[1].Value) + "». Bấm tên " + what + " bên dưới để đưa vào công thức.");
+					return null;
+				}
+				refs.Add(k);
+			}
+			if (refs.Count == 0)
+			{
+				plan.Errors.Add((formula ?? "").Trim().Length == 0 ? "Gõ công thức, ví dụ [" + names.Keys.FirstOrDefault() + "] x 2." : "Công thức chưa có tên " + what + " nào. Bấm tên " + what + " bên dưới để đưa vào.");
+				return null;
+			}
+			return refs;
+		}
+
+		/// <summary>Số của một ô để thay vào công thức: 7,5 kèm dấu % với ô «7,5%» hoặc cột «Lãi suất (%)».</summary>
+		private NamedNumber Named(int row, int column, decimal value)
+		{
+			bool sign = HasSign(At(row, column)), rate = !sign && Headers[column].IndexOf('%') >= 0;
+			return new NamedNumber { Value = sign ? value * 100m : value, Percent = sign || rate };
+		}
+
+		/// <summary>Công thức có phép chia hoặc phần trăm: dòng tổng phải tính lại từ số của dòng tổng, không cộng cột kết quả.</summary>
+		private static bool HasRatio(string formula) => Regex.IsMatch(NameRef.Replace(formula ?? "", "1"), "[/:÷%‰]");
+
+		private ExpressionResult Evaluate(string formula, IDictionary<string, int> names, Func<int, NamedNumber> value)
+		{
+			var map = names.GroupBy(x => Key(x.Key)).ToDictionary(g => g.Key, g => g.First().Value);
+			return Expression.Evaluate(formula, CommaIsThousand, name => value(map[Key(name)]));
+		}
+
+		/// <summary>Theo hàng, tự gõ: cột target = công thức với tên cột trong ngoặc vuông, «[Năm nay] − [Năm trước]».</summary>
+		public CalcPlan EachRowTyped(int target, string formula, IDictionary<string, int> names, bool withTotal, int? places, bool automatic, Func<CalcWrite, bool> chosen = null)
+		{
+			var plan = new CalcPlan();
+			List<int> refs = Refs(plan, formula, names, "cột");
+			if (refs == null)
+			{
+				return plan;
+			}
+			bool ratio = IsRatioColumn(target);
+			foreach (int row in DataRows())
+			{
+				CalcCell cell = At(row, target);
+				var values = new Dictionary<int, decimal>();
+				if (cell == null || cell.Row != row || !GetAll(refs, k => TryGet(plan, row, k, true, out decimal v) ? v : (decimal?)null, values))
+				{
+					continue;
+				}
+				ExpressionResult result = Evaluate(formula, names, k => Named(row, k, values[k]));
+				if (!Typed(plan, cell, RowName(row), result, ratio, places, automatic))
+				{
+					return plan;
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có dòng nào đủ số để tính theo công thức.");
+			}
+			if (!withTotal || plan.Errors.Count > 0)
+			{
+				return plan;
+			}
+			if (!HasRatio(formula))
+			{
+				AddTotal(plan, target, LastTotalRow(), places, automatic, Chosen(plan, chosen));
+				return plan;
+			}
+			int? total = LastTotalRow();
+			CalcCell at = total == null ? null : At(total.Value, target);
+			var totals = new Dictionary<int, decimal>();
+			if (at != null && at.Row == total && GetAll(refs, k => TotalOf(k, total.Value, out decimal v) ? v : (decimal?)null, totals))
+			{
+				Typed(plan, at, RowName(total.Value), Evaluate(formula, names, k => Named(total.Value, k, totals[k])), ratio, places, automatic);
+			}
+			return plan;
+		}
+
+		/// <summary>Theo cột, tự gõ: hàng target = công thức với tên hàng trong ngoặc vuông, «[Thu nhập] − [Chi phí]», cho từng cột columns.</summary>
+		public CalcPlan EachColumnTyped(int target, string formula, IDictionary<string, int> names, IList<int> columns, int? places, bool automatic)
+		{
+			var plan = new CalcPlan();
+			List<int> refs = Refs(plan, formula, names, "hàng");
+			if (refs == null)
+			{
+				return plan;
+			}
+			if (refs.Contains(target))
+			{
+				plan.Errors.Add("Công thức đang dùng chính hàng kết quả «" + RowLabel(target) + "».");
+				return plan;
+			}
+			string label = RowLabel(target);
+			bool ratio = label.IndexOf('%') >= 0 || RatioName.IsMatch(label);
+			foreach (int k in columns)
+			{
+				CalcCell cell = At(target, k);
+				var values = new Dictionary<int, decimal>();
+				if (cell == null || cell.Row != target || cell.Span > 1 || refs.Any(r => At(r, k)?.Span > 1) || !GetAll(refs, r => TryGet(plan, r, k, true, out decimal v) ? v : (decimal?)null, values))
+				{
+					continue;
+				}
+				ExpressionResult result = Evaluate(formula, names, r => Named(r, k, values[r]));
+				int before = plan.Writes.Count;
+				if (!Typed(plan, cell, "Cột «" + Headers[k] + "»", result, ratio || (IsRatioColumn(k) && result.IsPercent), places, automatic))
+				{
+					return plan;
+				}
+				if (plan.Writes.Count > before)
+				{
+					plan.Writes[before].Optional = IsRatioColumn(k);
+				}
+			}
+			if (plan.Errors.Count == 0 && plan.Writes.Count == 0)
+			{
+				plan.Errors.Add("Không có cột nào đủ số để tính theo công thức.");
+			}
+			return plan;
+		}
+
+		/// <summary>Lấy số cho mọi tên của công thức; thiếu một số thì false.</summary>
+		private static bool GetAll(IEnumerable<int> keys, Func<int, decimal?> get, Dictionary<int, decimal> values)
+		{
+			foreach (int key in keys.Distinct())
+			{
+				decimal? v = get(key);
+				if (v == null)
+				{
+					return false;
+				}
+				values[key] = v.Value;
+			}
+			return true;
+		}
+
+		/// <summary>Ghi kết quả công thức vào ô; công thức sai thì báo và dừng (false), chia cho 0 thì bỏ qua ô đó.</summary>
+		private bool Typed(CalcPlan plan, CalcCell cell, string where, ExpressionResult result, bool ratio, int? places, bool automatic)
+		{
+			if (result.Error != null)
+			{
+				if (result.Error.Contains("chia được cho 0"))
+				{
+					plan.Notes.Add(where + ": " + result.Error.TrimEnd('.').ToLowerInvariant() + ", bỏ qua.");
+					return true;
+				}
+				plan.Errors.Add(result.Error);
+				return false;
+			}
+			bool percent = result.IsPercent || (ratio && result.LooksLikeRatio);
+			Put(plan, cell, where + ": " + result.Reading, percent ? result.PercentValue / 100m : result.Value, automatic ? (percent ? 2 : result.AutoPlaces) : places, false, false, percent);
+			return true;
 		}
 
 		// ------------------------------------------------------------------ tính cho một ô

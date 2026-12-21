@@ -6,7 +6,7 @@
     <AssemblyName>OcrCore</AssemblyName>
     <RootNamespace>OcrTiengViet</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.10</Version>
+    <Version>1.1.0</Version>
     <Product>OCR tiếng Việt (.NET)</Product>
     <NoWarn>CS1591</NoWarn>
   </PropertyGroup>

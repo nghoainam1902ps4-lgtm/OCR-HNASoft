@@ -284,16 +284,15 @@ namespace HnaVB.WordEngine
 				{
 				}
 			}
-			foreach (CalcWrite w in writes)
+			var list = writes.ToList();
+			foreach (CalcWrite w in list.Where(x => !x.NewRow))
 			{
-				if (w.NewRow)
-				{
-					AddTotalRow(table, calc, w, align);
-				}
-				else
-				{
-					WriteCell(table.Cell(w.Cell.Row, w.Cell.WordColumn), w.Result, calc.Read(w.Cell, out _) == CellKind.Empty ? align : null, false);
-				}
+				WriteCell(table.Cell(w.Cell.Row, w.Cell.WordColumn), w.Result, calc.Read(w.Cell, out _) == CellKind.Empty ? align : null, false);
+			}
+			var fresh = list.Where(x => x.NewRow).ToList();
+			if (fresh.Count > 0)
+			{
+				AddTotalRow(table, calc, fresh, align);                       // tổng của mọi cột chung một dòng mới
 			}
 			if (words != null)
 			{
@@ -323,21 +322,25 @@ namespace HnaVB.WordEngine
 			}
 		}
 
-		private static void AddTotalRow(Table table, TableCalc calc, CalcWrite total, WdParagraphAlignment? align)
+		private static void AddTotalRow(Table table, TableCalc calc, List<CalcWrite> totals, WdParagraphAlignment? align)
 		{
 			int last = calc.RowCount;
-			CalcCell target = calc.At(last, total.Cell.Column);
+			var targets = totals.Select(t => calc.At(last, t.Cell.Column)).ToList();
 			object before = Type.Missing;
 			table.Rows.Add(ref before);
 			int row = table.Rows.Count;
-			if (target == null || row <= last)
+			if (targets.Any(t => t == null) || row <= last)
 			{
 				throw new InvalidOperationException("Không thêm được dòng Tổng cộng vào bảng này.");
 			}
-			WriteCell(table.Cell(row, target.WordColumn), total.Result, align, true);
+			for (int i = 0; i < totals.Count; i++)
+			{
+				WriteCell(table.Cell(row, targets[i].WordColumn), totals[i].Result, align, true);
+			}
 			var numbers = calc.NumberColumns();
-			CalcCell label = Enumerable.Range(0, calc.ColumnCount).Select(k => calc.At(last, k)).FirstOrDefault(c => c != null && c != target && !numbers.Contains(c.Column) && calc.Read(c, out _) == CellKind.Text)
-				?? Enumerable.Range(0, total.Cell.Column).Select(k => calc.At(last, k)).LastOrDefault(c => c != null && c != target && !numbers.Contains(c.Column));
+			int first = totals.Min(t => t.Cell.Column);
+			CalcCell label = Enumerable.Range(0, calc.ColumnCount).Select(k => calc.At(last, k)).FirstOrDefault(c => c != null && !targets.Contains(c) && !numbers.Contains(c.Column) && calc.Read(c, out _) == CellKind.Text)
+				?? Enumerable.Range(0, first).Select(k => calc.At(last, k)).LastOrDefault(c => c != null && !targets.Contains(c) && !numbers.Contains(c.Column));
 			if (label != null)
 			{
 				WriteCell(table.Cell(row, label.WordColumn), "Tổng cộng", null, true);

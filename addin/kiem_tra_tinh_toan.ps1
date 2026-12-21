@@ -76,4 +76,30 @@ $b = Bang 'STT|Chỉ tiêu|Số tiền|Tỷ lệ (%)', '1|A|200.000|', '2|B|300.
 $b = Bang 'STT|Chỉ tiêu|Kế hoạch|Thực hiện|Tỷ lệ (%)|<', 'STT|Chỉ tiêu|Kế hoạch|Thực hiện|So KH|Tỷ trọng', '1|A|200|190||', '2|B|400|500||'; Dung 'tiêu đề gộp có (%)' "$($b.HeaderRows) $($b.SignOf(2)) $($b.SignOf(4)) $(Ghi $b.TwoColumns(4, 3, '%', 2, $null, $true, $null))" '2  False 3.5=95 4.5=125'
 $dl = 'Chỉ tiêu|Quý I|Quý II|Cả năm', 'A|10%|20%|', 'B|5%|15%|', 'Tổng cộng|||'; $b = Bang $dl; Dung 'cộng hàng %, có tổng' (Ghi $b.SumRows(3, [int[]](1, 2), $true, $null, $true)) '2.4=30% 3.4=20% 4.4=50%'; $b = Bang $dl; $b.PercentSign[3] = $false; Dung 'cộng hàng %, có tổng, không dấu' (Ghi $b.SumRows(3, [int[]](1, 2), $true, $null, $true)) '2.4=30 3.4=20 4.4=50'
 Dung 'trong câu, không dấu' $chu::Percent(95, 2, $false) '95'
+# theo hàng, theo cột: trừ, chia giữa hai cột hoặc hai hàng, công thức tự gõ với tên cột, tên hàng
+function Ten([string[]]$ten, [int[]]$so) { $d = New-Object 'Collections.Generic.Dictionary[string,int]'; for ($i = 0; $i -lt $ten.Count; $i++) { $d[$ten[$i]] = $so[$i] }; , $d }
+$cot = New-Object 'Collections.Generic.List[int]'; 1, 2 | ForEach-Object { $cot.Add($_) }
+$dl = 'Chỉ tiêu|Năm trước|Năm nay|Chênh lệch|Tỷ lệ (%)', 'Thu nhập|1.500|1.800||', 'Chi phí|1.100|1.250||', 'Lợi nhuận||||'; $b = Bang $dl
+Dung 'tên hàng' "$($b.RowLabel(2)) $($b.RowLabel(4))" 'Thu nhập Lợi nhuận'; Dung 'cột phần trăm' "$($b.IsRatioColumn(1)) $($b.IsRatioColumn(4))" 'False True'
+Dung 'theo hàng: trừ' (Ghi $b.EachRow(3, 2, '-', 1, $false, $null, $true)) '2.4=300 3.4=150'; Dung 'theo hàng: % cột (%)' (Ghi $b.EachRow(4, 2, '%', 1, $false, $null, $true)) '2.5=120 3.5=113,64'
+Dung 'theo cột: trừ' (Ghi $b.EachColumn(4, 2, '-', 3, $cot, $null, $true)) '4.2=400 4.3=550'; Dung 'theo cột: hàng kết quả trùng' (Ghi $b.EachColumn(2, 2, '-', 3, $cot, $null, $true)) '!Hàng kết quả phải khác hai hàng đem tính.'
+Dung 'theo cột: tự gõ' (Ghi $b.EachColumnTyped(4, '[Thu nhập] − [chi  phí]', (Ten 'Thu nhập', 'Chi phí', 'Lợi nhuận' 2, 3, 4), $cot, $null, $true)) '4.2=400 4.3=550'
+Dung 'theo hàng: tự gõ' (Ghi $b.EachRowTyped(3, '[Năm nay] - [Năm trước]', (Ten 'Năm trước', 'Năm nay' 1, 2), $false, $null, $true)) '2.4=300 3.4=150'
+Dung 'tự gõ: không có tên' ((Ghi $b.EachRowTyped(3, '[Năm sau] - 1', (Ten 'Năm trước', 'Năm nay' 1, 2), $false, $null, $true)) -like '!Không có cột «Năm sau»*') $true
+Dung 'tự gõ: chưa có tên' ((Ghi $b.EachRowTyped(3, '5 x 2', (Ten 'Năm trước', 'Năm nay' 1, 2), $false, $null, $true)) -like '!Công thức chưa có tên cột*') $true
+Dung 'tự gõ: dùng hàng kết quả' ((Ghi $b.EachColumnTyped(4, '[Lợi nhuận] x 2', (Ten 'Thu nhập', 'Lợi nhuận' 2, 4), $cot, $null, $true)) -like '!Công thức đang dùng chính hàng kết quả*') $true
+$dl = 'STT|Chỉ tiêu|Kế hoạch|Thực hiện|Tỷ lệ|Còn thiếu', '1|A|200|190||', '2|B|400|500||', 'Tổng cộng|<|600|690||'; $b = Bang $dl; $n = Ten 'Kế hoạch', 'Thực hiện' 2, 3
+Dung 'theo hàng: %, cả dòng tổng' (Ghi $b.EachRow(4, 3, '%', 2, $true, $null, $true)) '2.5=95% 3.5=125% 4.4=115%'; Dung 'theo hàng: trừ, cộng dòng tổng' (Ghi $b.EachRow(5, 2, '-', 3, $true, $null, $true)) '2.6=10 3.6=-100 4.5=-90'
+Dung 'tự gõ chia, cả dòng tổng' (Ghi $b.EachRowTyped(4, '[Thực hiện] : [Kế hoạch]', $n, $true, $null, $true)) '2.5=95% 3.5=125% 4.4=115%'; Dung 'tự gõ trừ, cộng dòng tổng' (Ghi $b.EachRowTyped(5, '[Kế hoạch] - [Thực hiện]', $n, $true, $null, $true)) '2.6=10 3.6=-100 4.5=-90'
+$dl[3] = 'Tổng cộng|<||||'; $b = Bang $dl; Dung 'theo hàng: dòng tổng chưa có số' (Ghi $b.EachRow(4, 3, '%', 2, $true, $null, $true)) '2.5=95% 3.5=125% 4.4=115%'
+$p = $b.SumColumns($b.NumberColumns(), 4, 3, $null, $true); Dung 'theo cột: cộng mọi cột' "$(Ghi $p) $($p.Total.Result)" '4.2=600 4.3=690 690'
+$p = (Bang 'Tên|A|B', 'Hà Nội|10|25', 'Huế|30|45').SumColumns([int[]](1, 2), $null, 1, $null, $true); Dung 'theo cột: thêm một dòng' "$(Ghi $p) $(($p.Writes | ForEach-Object NewRow) -join ',')" '4.0=40 4.0=70 True,True'
+$b = Bang 'Chỉ tiêu|Năm trước|Năm nay|Tỷ lệ (%)', 'Thu nhập|1.500|1.800|120', 'Chi phí|1.100|1.250|113,64', 'Lợi nhuận|||'; $p = $b.EachColumn(4, 2, '-', 3, [int[]](1, 2, 3), $null, $true)
+Dung 'theo cột: cột % không tích sẵn' "$(Ghi $p) $(($p.Writes | ForEach-Object Optional) -join ',')" '4.2=400 4.3=550 4.4=6,36 False,False,True'
+$b = Bang 'Chỉ tiêu|Q1|Q2', 'Kế hoạch|200|400', 'Thực hiện|190|500', 'Tỷ lệ HT||'; Dung 'theo cột: %' (Ghi $b.EachColumn(4, 3, '%', 2, $cot, $null, $true)) '4.2=95% 4.3=125%'
+Dung 'theo cột: tự gõ %' (Ghi $b.EachColumnTyped(4, '[Thực hiện] : [Kế hoạch] x 100%', (Ten 'Kế hoạch', 'Thực hiện' 2, 3), $cot, $null, $true)) '4.2=95% 4.3=125%'
+foreach ($t in @('Khoản|Gốc|Lãi suất|Tiền lãi', '7,5%'), @('Khoản|Gốc|Lãi suất (%)|Tiền lãi', '7,5')) { $b = Bang $t[0], "A|100.000.000|$($t[1])|"
+    Dung "tự gõ nhân lãi suất $($t[1])" (Ghi $b.EachRowTyped(3, '[Gốc] x [Lãi suất]', (Ten 'Gốc', 'Lãi suất' 1, 2), $false, $null, $true)) '2.4=7.500.000' }
+$p = (Bang 'Tên|A|B|C', 'x|5|0|').EachRowTyped(3, '[A] : [B]', (Ten 'A', 'B' 1, 2), $false, $null, $true); Dung 'tự gõ chia 0' "$($p.Notes.Count) $($p.Errors[0])" '1 Không có dòng nào đủ số để tính theo công thức.'
+$b = Bang 'STT|Tên hàng|Số lượng|Đơn giá|Thành tiền', '1|Máy in|2|3.500.000|7.000.000', '2|Giấy A4|50|85.000|4.250.000', '|Tổng cộng|||'; $p = $b.SumColumns($b.NumberColumns(), 4, 4, $null, $true); Dung 'theo cột: không tích sẵn đơn giá' "$(Ghi $p) $(($p.Writes | ForEach-Object Optional) -join ',') $($p.Total.Result)" '4.3=52 4.4=3.585.000 4.5=11.250.000 False,True,False 11.250.000'
 if ($sai) { "$sai / $so phép thử sai"; exit 1 }; "$so phép thử đều đúng"

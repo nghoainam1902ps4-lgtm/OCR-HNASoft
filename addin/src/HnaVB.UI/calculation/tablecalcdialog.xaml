@@ -33,11 +33,10 @@
         </Border>
         <StackPanel Grid.Row="1" Margin="20,14,20,12">
             <Border Background="#F1F5F9" CornerRadius="10" Margin="0,0,0,10">
-              <UniformGrid Name="pnlTabs" Columns="4">
+              <UniformGrid Name="pnlTabs" Columns="3">
                 <RadioButton Name="tabCell" GroupName="Tab" Content="Ô này" Style="{StaticResource FluentSegmentedRadioButton}" Padding="8,7" Checked="Tab_Changed" />
-                <RadioButton Name="tabColumn" GroupName="Tab" Padding="8,7" Content="Cộng cột" Style="{StaticResource FluentSegmentedRadioButton}" Checked="Tab_Changed" />
-                <RadioButton Name="tabRow" GroupName="Tab" Padding="8,7" Content="Cộng hàng" Style="{StaticResource FluentSegmentedRadioButton}" Checked="Tab_Changed" />
-                <RadioButton Name="tabProduct" GroupName="Tab" Padding="8,7" Content="Nhân cột" Style="{StaticResource FluentSegmentedRadioButton}" Checked="Tab_Changed" />
+                <RadioButton Name="tabRow" GroupName="Tab" Padding="8,7" Content="Theo hàng" ToolTip="Mỗi hàng ra một kết quả, ghi vào một cột" Style="{StaticResource FluentSegmentedRadioButton}" Checked="Tab_Changed" />
+                <RadioButton Name="tabColumn" GroupName="Tab" Padding="8,7" Content="Theo cột" ToolTip="Mỗi cột số ra một kết quả, ghi vào một hàng" Style="{StaticResource FluentSegmentedRadioButton}" Checked="Tab_Changed" />
               </UniformGrid>
             </Border>
             <Border Name="pnlUnclear" Background="{StaticResource AccentAmberLightBrush}" BorderBrush="{StaticResource AccentAmberBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed">
@@ -71,24 +70,48 @@
                   </StackPanel>
                   <CheckBox Name="chkAllRows" Content="Làm như vậy cho mọi dòng của cột này" Style="{StaticResource FluentCheckBox}" Margin="0,6,0,0" Checked="Cell_Changed" Unchecked="Cell_Changed" />
                 </StackPanel>
-                <StackPanel Name="pnlColumn">
-                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Cộng cột:" Width="80" VerticalAlignment="Center" /><ComboBox Name="cboSum" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" /></DockPanel>
-                  <DockPanel><TextBlock Text="Ghi vào:" Width="80" VerticalAlignment="Center" /><ComboBox Name="cboSumRow" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" /></DockPanel>
-                </StackPanel>
                 <StackPanel Name="pnlRow">
-                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Cột kết quả:" Width="80" VerticalAlignment="Center" /><ComboBox Name="cboRowTarget" Style="{StaticResource FluentComboBox}" SelectionChanged="RowTarget_Changed" /></DockPanel>
-                  <TextBlock Text="là tổng của các cột:" Margin="0,0,0,2" />
-                  <ItemsControl Name="lstSources">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Text}" IsChecked="{Binding IsChecked, Mode=TwoWay}" Style="{StaticResource FluentCheckBox}" Margin="0,3,16,3" Click="Choice_Changed" /></DataTemplate></ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <TextBlock Text="Mỗi hàng ra một kết quả, ghi vào cột đã chọn." FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,8" />
+                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Cột kết quả:" Width="90" VerticalAlignment="Center" /><ComboBox Name="cboRowTarget" AutomationProperties.Name="Cột kết quả" Style="{StaticResource FluentComboBox}" SelectionChanged="RowTarget_Changed" /></DockPanel>
+                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Phép tính:" Width="90" VerticalAlignment="Center" /><ComboBox Name="cboRowOp" AutomationProperties.Name="Phép tính theo hàng" Style="{StaticResource FluentComboBox}" SelectionChanged="RowOp_Changed" /></DockPanel>
+                  <StackPanel Name="pnlRowSum" Margin="90,0,0,0">
+                    <TextBlock Text="gồm các cột:" Margin="0,0,0,2" />
+                    <ItemsControl Name="lstSources">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Text}" IsChecked="{Binding IsChecked, Mode=TwoWay}" Style="{StaticResource FluentCheckBox}" Margin="0,3,16,3" Click="Choice_Changed" /></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <StackPanel Name="pnlRowTwo" Orientation="Horizontal" Margin="90,0,0,0">
+                    <ComboBox Name="cboA" AutomationProperties.Name="Cột thứ nhất" Width="110" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
+                    <TextBlock Name="txtRowSign" FontSize="14" Margin="7,0" VerticalAlignment="Center" />
+                    <ComboBox Name="cboB" AutomationProperties.Name="Cột thứ hai" Width="110" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
+                  </StackPanel>
+                  <StackPanel Name="pnlRowTyped" Margin="90,0,0,0">
+                    <TextBox Name="txtRowFormula" AutomationProperties.Name="Công thức theo hàng" Style="{StaticResource FluentTextBox}" FontSize="13.5" Padding="8,5" TextChanged="Formula_Changed" />
+                    <TextBlock Text="Bấm tên cột để đưa vào công thức:" FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,6,0,2" />
+                    <ItemsControl Name="lstRowNames">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate><DataTemplate><Button Content="{Binding Text}" Tag="{Binding Insert}" ToolTip="{Binding Tip}" Style="{StaticResource FluentSecondaryButton}" Padding="8,3" Margin="0,2,6,2" FontSize="11.5" Focusable="False" Click="Name_Click" /></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </StackPanel>
-                <StackPanel Name="pnlProduct" Orientation="Horizontal">
-                  <ComboBox Name="cboTarget" Width="132" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
-                  <TextBlock Text="=" FontSize="15" Margin="8,0" VerticalAlignment="Center" />
-                  <ComboBox Name="cboA" Width="118" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
-                  <TextBlock Text="×" FontSize="15" Margin="8,0" VerticalAlignment="Center" />
-                  <ComboBox Name="cboB" Width="118" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
+                <StackPanel Name="pnlColumn">
+                  <TextBlock Text="Mỗi cột số ra một kết quả, ghi vào hàng đã chọn." FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,8" />
+                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Hàng kết quả:" Width="90" VerticalAlignment="Center" /><ComboBox Name="cboColRow" AutomationProperties.Name="Hàng kết quả" Style="{StaticResource FluentComboBox}" SelectionChanged="ColRow_Changed" /></DockPanel>
+                  <DockPanel Margin="0,0,0,8"><TextBlock Text="Phép tính:" Width="90" VerticalAlignment="Center" /><ComboBox Name="cboColOp" AutomationProperties.Name="Phép tính theo cột" Style="{StaticResource FluentComboBox}" SelectionChanged="ColOp_Changed" /></DockPanel>
+                  <StackPanel Name="pnlColTwo" Orientation="Horizontal" Margin="90,0,0,0">
+                    <ComboBox Name="cboRowA" AutomationProperties.Name="Hàng thứ nhất" Width="110" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
+                    <TextBlock Name="txtColSign" FontSize="14" Margin="7,0" VerticalAlignment="Center" />
+                    <ComboBox Name="cboRowB" AutomationProperties.Name="Hàng thứ hai" Width="110" Style="{StaticResource FluentComboBox}" SelectionChanged="Choice_Changed" />
+                  </StackPanel>
+                  <StackPanel Name="pnlColTyped" Margin="90,0,0,0">
+                    <TextBox Name="txtColFormula" AutomationProperties.Name="Công thức theo cột" Style="{StaticResource FluentTextBox}" FontSize="13.5" Padding="8,5" TextChanged="Formula_Changed" />
+                    <TextBlock Text="Bấm tên hàng để đưa vào công thức:" FontSize="11.5" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,6,0,2" />
+                    <ItemsControl Name="lstColNames">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate><DataTemplate><Button Content="{Binding Text}" Tag="{Binding Insert}" ToolTip="{Binding Tip}" Style="{StaticResource FluentSecondaryButton}" Padding="8,3" Margin="0,2,6,2" FontSize="11.5" Focusable="False" Click="Name_Click" /></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </StackPanel>
               </StackPanel>
             </Border>

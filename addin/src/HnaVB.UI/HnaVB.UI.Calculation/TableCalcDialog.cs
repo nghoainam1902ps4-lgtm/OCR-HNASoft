@@ -14,7 +14,7 @@ namespace HnaVB.UI.Calculation;
 
 public enum TableTask { Auto, Cell, SumAbove, SumLeft, SumColumn, SumRow, Product, Check }
 
-/// <summary>Cộng cột, cộng hàng, nhân cột trong bảng đang đặt con trỏ. Ô đang có số khác kết quả không tự ghi đè.</summary>
+/// <summary>Tính một ô, tính theo hàng (ghi vào một cột), tính theo cột (ghi vào một hàng) trong bảng đang đặt con trỏ. Ô đang có số khác kết quả không tự ghi đè.</summary>
 public partial class TableCalcDialog : Window
 {
 	public sealed class Choice
@@ -71,6 +71,19 @@ public partial class TableCalcDialog : Window
 
 	private const string Ops = "+-*/%t";
 
+	/// <summary>Phép tính theo hàng; «p»: phần trăm so với dòng tổng, «f»: tự gõ công thức.</summary>
+	private static readonly string[] RowOpNames = { "Cộng các cột", "Trừ (−)", "Nhân (×)", "Chia (÷)", "% so với", "% tăng giảm so với", "% so với dòng tổng", "Tự gõ công thức" };
+
+	private const string RowOps = "s-*/%tpf";
+
+	private static readonly string[] ColOpNames = { "Cộng các hàng phía trên", "Cộng (+)", "Trừ (−)", "Chia (÷)", "% so với", "% tăng giảm so với", "Tự gõ công thức" };
+
+	private const string ColOps = "s+-/%tf";
+
+	private static readonly Regex RatioHeader = new("tỷ lệ|tỉ lệ|tỷ trọng|tỉ trọng|cơ cấu|%", RegexOptions.IgnoreCase), ShareHeader = new("tỷ trọng|tỉ trọng|cơ cấu", RegexOptions.IgnoreCase),
+		GrowthHeader = new("tăng|giảm|chênh lệch", RegexOptions.IgnoreCase), ChangeHeader = new("chênh lệch|tăng|giảm|so với", RegexOptions.IgnoreCase),
+		RestHeader = new("còn lại|còn|thiếu|thừa|lợi nhuận|thuần", RegexOptions.IgnoreCase);
+
 	private static readonly string[] StatNames = { "Trung bình", "Lớn nhất", "Nhỏ nhất", "Đếm" };
 
 	private static readonly string[] Stats = { "tb", "max", "min", "dem" };
@@ -89,7 +102,18 @@ public partial class TableCalcDialog : Window
 
 	private readonly VndReadingOptions options;
 
-	private bool ready, roundChosen, percentChosen, signChosen;
+	private bool ready, roundChosen, percentChosen, signChosen, rowOpChosen, colOpChosen;
+
+	private readonly int[] product;
+
+	/// <summary>Phép tính đang chọn trước khi đổi, để điền sẵn công thức tự gõ.</summary>
+	private char rowOpBefore = 's', colOpBefore = 's';
+
+	/// <summary>Các hàng nhận kết quả khi cộng (dòng tổng, ô đang đứng, dòng thêm mới) và mọi hàng của bảng.</summary>
+	private List<Choice> sumRows, bodyRows;
+
+	/// <summary>Hàng đang đặt con trỏ khi mở hộp.</summary>
+	private int cursorRow;
 
 	private CalcPlan plan;
 
@@ -121,37 +145,36 @@ public partial class TableCalcDialog : Window
 		txtSubtitle.Text = "Bảng " + calc.ColumnCount + " cột, " + calc.DataRows().Count() + " dòng số liệu" + (total != null ? ", có dòng tổng" : ", chưa có dòng tổng");
 		cboRound.ItemsSource = RoundChoices.Names;
 
-		// cộng cột: cột đang đứng, không phải cột số thì cột số cuối cùng
-		cboSum.ItemsSource = Columns(numbers);
-		Select(cboSum, numbers.Contains(column) ? column : numbers.DefaultIfEmpty(-1).Last());
-		var rows = new List<Choice>();
+		// theo cột: các hàng nhận kết quả
+		cursorRow = row;
+		sumRows = new List<Choice>();
 		for (int r = calc.HeaderRows + 1; r <= calc.RowCount; r++)
 		{
 			if (calc.IsTotalRow(r))
 			{
-				rows.Add(new Choice { Text = r == total ? "Dòng tổng cuối bảng" : "Dòng cộng ở hàng " + r, Value = r });
+				sumRows.Add(new Choice { Text = r == total ? "Dòng tổng cuối bảng" : "Dòng cộng ở hàng " + r, Value = r });
 			}
 		}
-		bool below = row > calc.HeaderRows && !calc.IsTotalRow(row) && column >= 0 && calc.Read(calc.At(row, column), out _) == CellKind.Empty && !calc.DataRows().Any(r => r > row);
+		bool below = row > calc.HeaderRows && !calc.IsTotalRow(row) && calc.NumbersInRow(row, -1).Count == 0 && !calc.DataRows().Any(r => r > row);
 		if (below)
 		{
-			rows.Add(new Choice { Text = "Ô đang đặt con trỏ (hàng " + row + ")", Value = row });
+			sumRows.Add(new Choice { Text = "Hàng đang đặt con trỏ (hàng " + row + ")", Value = row });
 		}
-		rows.Add(new Choice { Text = "Thêm dòng “Tổng cộng” ở cuối bảng", Value = NewRow });
-		cboSumRow.ItemsSource = rows;
-		Select(cboSumRow, rows.Any(x => x.Value == row) ? row : total ?? (below ? row : NewRow));
+		sumRows.Add(new Choice { Text = "Thêm dòng “Tổng cộng” ở cuối bảng", Value = NewRow });
+		var body = Enumerable.Range(calc.HeaderRows + 1, Math.Max(calc.RowCount - calc.HeaderRows, 0)).ToList();
+		bodyRows = body.Select(r => new Choice { Value = r, Text = calc.RowLabel(r) + (body.Count(x => calc.RowLabel(x) == calc.RowLabel(r)) > 1 ? " (hàng " + r + ")" : "") }).ToList();
+		cboColOp.ItemsSource = ColOpNames;
+		cboRowA.ItemsSource = bodyRows;
+		cboRowB.ItemsSource = bodyRows;
+		lstColNames.ItemsSource = bodyRows.Select(x => new Chip { Text = x.Text, Insert = "[" + x.Text + "]", Tip = "Đưa hàng «" + x.Text + "» vào công thức" }).ToList();
 
-		// nhân cột, cộng hàng
-		int[] product = calc.GuessProduct();
-		cboTarget.ItemsSource = Columns(targets);
+		// theo hàng
+		product = calc.GuessProduct();
+		cboRowOp.ItemsSource = RowOpNames;
+		cboRowTarget.ItemsSource = Columns(targets);
 		cboA.ItemsSource = Columns(numbers);
 		cboB.ItemsSource = Columns(numbers);
-		Select(cboTarget, product?[0] ?? (targets.Contains(column) ? column : targets.DefaultIfEmpty(-1).Last()));
-		Select(cboA, product?[1] ?? numbers.DefaultIfEmpty(-1).First());
-		Select(cboB, product?[2] ?? numbers.Skip(1).DefaultIfEmpty(-1).First());
-		cboRowTarget.ItemsSource = Columns(targets);
-		Select(cboRowTarget, targets.Contains(column) && row > calc.HeaderRows && calc.Read(calc.At(row, column), out _) == CellKind.Empty ? column : targets.DefaultIfEmpty(-1).Last());
-		FillSources();
+		lstRowNames.ItemsSource = Columns(numbers).Select(x => new Chip { Text = x.Text, Insert = "[" + x.Text + "]", Tip = "Đưa cột «" + x.Text + "» vào công thức" }).ToList();
 
 		chkTotal.IsChecked = settings.TableTotal;
 		chkWords.IsChecked = settings.TableWords;
@@ -165,6 +188,7 @@ public partial class TableCalcDialog : Window
 			pnlUnclear.Visibility = Visibility.Visible;
 		}
 		FillCell(product, task);
+		TableTask asked = task;
 		if (hasCell && (task == TableTask.Auto || task == TableTask.Cell || task == TableTask.SumAbove || task == TableTask.SumLeft))
 		{
 			task = TableTask.Cell;
@@ -179,10 +203,134 @@ public partial class TableCalcDialog : Window
 			bool acrossColumn = !onTotal && column >= 0 && Regex.IsMatch(calc.Headers[column], "^(tổng|cộng)", RegexOptions.IgnoreCase) && numbers.Count(k => k != column) > 1;      // đứng ở cột «Tổng»
 			task = product != null && (!onTotal || NeedsProduct(product)) ? TableTask.Product : acrossColumn ? TableTask.SumRow : TableTask.SumColumn;
 		}
-		(task == TableTask.Cell ? tabCell : task == TableTask.Product ? tabProduct : task == TableTask.SumRow ? tabRow : tabColumn).IsChecked = true;
+		Select(cboRowTarget, task == TableTask.Product && product != null ? product[0] : targets.Contains(column) ? column : targets.DefaultIfEmpty(-1).Last());
+		FillSources();
+		GuessRow(task == TableTask.Product ? '*' : task == TableTask.SumRow ? 's' : null);
+		GuessColumn(row, asked == TableTask.SumColumn ? 's' : null);
+		(task == TableTask.Cell ? tabCell : task == TableTask.Product || task == TableTask.SumRow ? tabRow : tabColumn).IsChecked = true;
 		ready = true;
 		Recalculate();
 	}
+
+	private char RowOp => RowOps[Math.Max(cboRowOp.SelectedIndex, 0)];
+
+	private char ColOp => ColOps[Math.Max(cboColOp.SelectedIndex, 0)];
+
+	/// <summary>Chọn sẵn phép tính theo hàng theo tên cột kết quả: «Tỷ lệ» chia, «Chênh lệch» trừ, «Thành tiền» nhân…</summary>
+	private void GuessRow(char? forced)
+	{
+		int target = Value(cboRowTarget);
+		if (target < 0)
+		{
+			return;
+		}
+		bool before = ready;
+		ready = false;
+		string header = calc.Headers[target];
+		var numbers = calc.NumberColumns().Where(k => k != target).ToList();
+		var plain = numbers.Where(k => !calc.IsRatioColumn(k)).ToList();
+		var left = plain.Where(k => k < target).ToList();
+		bool isProduct = product != null && product[0] == target;
+		bool ratio = RatioHeader.IsMatch(header), share = ShareHeader.IsMatch(header), growth = ratio && GrowthHeader.IsMatch(header);
+		bool change = ChangeHeader.IsMatch(header), rest = RestHeader.IsMatch(header);
+		// cột «Chênh lệch», «Còn lại» là kết quả của cột khác: tỷ lệ so hai cột số liệu gốc, không lấy cột chênh lệch làm số chia
+		var source = left.Where(k => !ChangeHeader.IsMatch(calc.Headers[k]) && !RestHeader.IsMatch(calc.Headers[k])).ToList();
+		bool afterChange = ratio && !share && source.Count > 1 && source.Count < left.Count;
+		char op = forced ?? (isProduct ? '*' : share || (ratio && plain.Count < 2) ? 'p' : growth || afterChange ? 't' : ratio ? '%' : change || rest ? '-' : 's');
+		var pair = ratio && source.Count > 1 ? source : left.Count > 1 ? left : plain.Count > 1 ? plain : numbers;
+		if (isProduct && op == '*')
+		{
+			Select(cboA, product[1]);
+			Select(cboB, product[2]);
+		}
+		else if (pair.Count > 1)
+		{
+			// tỷ lệ, chênh lệch: lấy cột sau so với cột trước (Thực hiện với Kế hoạch); còn lại: cột trước trừ cột sau
+			bool laterFirst = ratio || change;
+			Select(cboA, pair[pair.Count - (laterFirst ? 1 : 2)]);
+			Select(cboB, pair[pair.Count - (laterFirst ? 2 : 1)]);
+		}
+		if (op == 'p')
+		{
+			Select(cboA, plain.Where(k => k < target).DefaultIfEmpty(plain.DefaultIfEmpty(-1).First()).Last());
+		}
+		cboRowOp.SelectedIndex = RowOps.IndexOf(op);
+		rowOpBefore = op;
+		ready = before;
+	}
+
+	/// <summary>Chọn sẵn phép tính theo cột theo hàng đang đứng: «Lợi nhuận», «Còn lại» trừ hai hàng phía trên, «Tỷ lệ» chia; còn lại cộng.</summary>
+	private void GuessColumn(int row, char? forced)
+	{
+		bool before = ready;
+		ready = false;
+		bool inBody = row > calc.HeaderRows && row <= calc.RowCount;
+		string label = inBody ? calc.RowLabel(row) : "";
+		var above = calc.DataRows().Where(r => r < row).ToList();
+		bool ratio = Regex.IsMatch(label, "tỷ lệ|tỉ lệ|%", RegexOptions.IgnoreCase), growth = ratio && GrowthHeader.IsMatch(label);
+		bool change = ChangeHeader.IsMatch(label), rest = RestHeader.IsMatch(label);
+		// tỷ lệ đứng sau hàng «Chênh lệch»: % tăng giảm của hai hàng số liệu gốc
+		var source = above.Where(r => !ChangeHeader.IsMatch(calc.RowLabel(r))).ToList();
+		if (ratio && source.Count > 1 && source.Count < above.Count)
+		{
+			above = source;
+			growth = true;
+		}
+		char op = forced ?? (!inBody || calc.IsTotalRow(row) || above.Count < 2 ? 's' : growth ? 't' : ratio ? '%' : change || rest ? '-' : 's');
+		cboColOp.SelectedIndex = ColOps.IndexOf(op);
+		colOpBefore = op;
+		FillColumnRows(op);
+		if (op == 's')
+		{
+			int? total = calc.LastTotalRow();
+			Select(cboColRow, sumRows.Any(x => x.Value == row) ? row : total ?? NewRow);
+		}
+		else
+		{
+			Select(cboColRow, row);
+		}
+		if (above.Count > 1)
+		{
+			bool laterFirst = ratio || change;
+			Select(cboRowA, above[above.Count - (laterFirst ? 1 : 2)]);
+			Select(cboRowB, above[above.Count - (laterFirst ? 2 : 1)]);
+		}
+		else if (bodyRows.Count > 1)
+		{
+			Select(cboRowA, bodyRows[0].Value);
+			Select(cboRowB, bodyRows[1].Value);
+		}
+		ready = before;
+	}
+
+	/// <summary>Cộng thì ghi vào dòng tổng hoặc dòng thêm mới; phép khác ghi vào hàng nào cũng được.</summary>
+	private void FillColumnRows(char op)
+	{
+		List<Choice> rows = op == 's' ? sumRows : bodyRows;
+		if (cboColRow.ItemsSource == rows)
+		{
+			return;
+		}
+		// trừ, chia, tự gõ: ghi vào hàng đang đặt con trỏ nếu đó không phải dòng tổng
+		int old = op != 's' && bodyRows.Any(x => x.Value == cursorRow) && !calc.IsTotalRow(cursorRow) ? cursorRow : Value(cboColRow);
+		cboColRow.ItemsSource = rows;
+		Select(cboColRow, rows.Any(x => x.Value == old) ? old : op == 's' ? calc.LastTotalRow() ?? NewRow : bodyRows.Select(x => x.Value).DefaultIfEmpty(-1).Last());
+	}
+
+	private static string SignText(char op) => op == '+' ? "+" : op == '-' ? "−" : op == '*' ? "×" : op == '/' ? "÷" : op == '%' ? "so với" : op == 't' ? "tăng giảm so với" : op == 'p' ? "so với dòng tổng" : "";
+
+	/// <summary>Công thức tự gõ điền sẵn theo phép tính vừa chọn, để thấy cách viết.</summary>
+	private static string Prefill(char op, string a, string b, IEnumerable<string> all)
+	{
+		string x = "[" + a + "]", y = "[" + b + "]";
+		return a == null ? "" : op == 's' ? string.Join(" + ", all.Select(n => "[" + n + "]")) : b == null || op == 'p' ? x
+			: op == '+' ? x + " + " + y : op == '-' ? x + " − " + y : op == '*' ? x + " x " + y : op == '/' ? x + " : " + y : op == '%' ? x + " : " + y + " x 100%" : "(" + x + " − " + y + ") : " + y + " x 100%";
+	}
+
+	/// <summary>Công thức có phép chia hoặc phần trăm: dòng tổng tính lại từ số của dòng tổng.</summary>
+	private static bool HasRatio(string formula) => Regex.IsMatch(Regex.Replace(formula ?? "", @"\[[^\[\]]*\]", "1"), "[/:÷%‰]");
+
+	private static Dictionary<string, int> Names(ComboBox box) => box.Items.Cast<Choice>().GroupBy(x => x.Text).ToDictionary(g => g.Key, g => g.First().Value);
 
 	/// <summary>Chuẩn bị thẻ «Ô này»: các cột có số cùng hàng, số bấm chọn, phép tính chọn sẵn theo chỗ đang đứng.</summary>
 	private void FillCell(int[] product, TableTask task)
@@ -190,7 +338,7 @@ public partial class TableCalcDialog : Window
 		if (!hasCell)
 		{
 			tabCell.Visibility = Visibility.Collapsed;
-			pnlTabs.Columns = 3;
+			pnlTabs.Columns = 2;
 			return;
 		}
 		CalcCell cell = calc.At(cellRow, cellColumn);
@@ -205,6 +353,13 @@ public partial class TableCalcDialog : Window
 		var plain = left.Where(k => !IsPercent(k)).ToList();
 		var pair = plain.Count > 1 && !isProduct ? plain : left.Count > 1 ? left : across;
 		bool change = Regex.IsMatch(calc.Headers[cellColumn], "chênh lệch|tăng|giảm|so với", RegexOptions.IgnoreCase), rest = Regex.IsMatch(calc.Headers[cellColumn], "còn lại|còn|thiếu|thừa", RegexOptions.IgnoreCase);
+		// tỷ lệ đứng sau cột «Chênh lệch»: % tăng giảm của hai cột số liệu gốc
+		var source = plain.Where(k => !ChangeHeader.IsMatch(calc.Headers[k]) && !RestHeader.IsMatch(calc.Headers[k])).ToList();
+		if (ratio && !share && !isProduct && source.Count > 1 && source.Count < plain.Count)
+		{
+			pair = source;
+			growth = true;
+		}
 		ratioColumn = ratio || calc.DataRows().Any(r => calc.At(r, cellColumn) != null && calc.IsPercent(r, cellColumn));
 		cboCellA.ItemsSource = Columns(across);
 		cboCellB.ItemsSource = Columns(across);
@@ -295,7 +450,7 @@ public partial class TableCalcDialog : Window
 	/// <summary>Ô «Chỉ ghi số» hiện khi kết quả là phần trăm; chọn sẵn theo tiêu đề và các ô của cột, không rõ thì theo lần trước.</summary>
 	private void UpdateSign()
 	{
-		CalcWrite ratio = plan.Errors.Count > 0 ? null : plan.Writes.FirstOrDefault(w => w.Ratio);
+		CalcWrite ratio = plan.Errors.Count > 0 ? null : plan.Writes.Where(w => w.Ratio).OrderBy(w => w.Optional).FirstOrDefault();
 		chkNoSign.Visibility = ratio != null ? Visibility.Visible : Visibility.Collapsed;
 		if (ratio == null)
 		{
@@ -310,10 +465,13 @@ public partial class TableCalcDialog : Window
 
 	private void Sign_Changed(object sender, RoutedEventArgs e)
 	{
-		if (ready && plan.Writes.FirstOrDefault(w => w.Ratio) is CalcWrite ratio)
+		if (ready && plan.Writes.Any(w => w.Ratio))
 		{
 			signChosen = true;
-			calc.PercentSign[ratio.Cell.Column] = chkNoSign.IsChecked != true;
+			foreach (int k in plan.Writes.Where(w => w.Ratio).Select(w => w.Cell.Column).Distinct())
+			{
+				calc.PercentSign[k] = chkNoSign.IsChecked != true;
+			}
 			Forget();
 			Recalculate();
 		}
@@ -425,7 +583,11 @@ public partial class TableCalcDialog : Window
 	{
 		int target = Value(cboRowTarget);
 		var sources = Columns(calc.NumberColumns().Where(k => k != target));
-		sources.ForEach(x => x.IsChecked = true);
+		sources.ForEach(x => x.IsChecked = !calc.IsRatioColumn(x.Value));                // không cộng tỷ lệ % vào số tiền
+		if (sources.All(x => !x.IsChecked))
+		{
+			sources.ForEach(x => x.IsChecked = true);
+		}
 		lstSources.ItemsSource = sources;
 	}
 
@@ -435,35 +597,25 @@ public partial class TableCalcDialog : Window
 		{
 			return;
 		}
-		bool product = tabProduct.IsChecked == true, row = tabRow.IsChecked == true, cell = tabCell.IsChecked == true;
+		bool row = tabRow.IsChecked == true, cell = tabCell.IsChecked == true, column = !row && !cell;
+		char rowOp = RowOp, colOp = ColOp;
 		pnlCell.Visibility = cell ? Visibility.Visible : Visibility.Collapsed;
-		pnlProduct.Visibility = product ? Visibility.Visible : Visibility.Collapsed;
 		pnlRow.Visibility = row ? Visibility.Visible : Visibility.Collapsed;
-		pnlColumn.Visibility = product || row || cell ? Visibility.Collapsed : Visibility.Visible;
-		chkTotal.Visibility = product || row ? Visibility.Visible : Visibility.Collapsed;
-		chkTotal.Content = calc.LastTotalRow() != null ? "Cộng luôn vào dòng tổng cuối bảng" : "Thêm dòng “Tổng cộng” ở cuối bảng";
+		pnlColumn.Visibility = column ? Visibility.Visible : Visibility.Collapsed;
+		pnlRowSum.Visibility = rowOp == 's' ? Visibility.Visible : Visibility.Collapsed;
+		pnlRowTwo.Visibility = "-*/%tp".IndexOf(rowOp) >= 0 ? Visibility.Visible : Visibility.Collapsed;
+		cboB.Visibility = rowOp == 'p' ? Visibility.Collapsed : Visibility.Visible;
+		txtRowSign.Text = SignText(rowOp);
+		pnlRowTyped.Visibility = rowOp == 'f' ? Visibility.Visible : Visibility.Collapsed;
+		pnlColTwo.Visibility = "+-/%t".IndexOf(colOp) >= 0 ? Visibility.Visible : Visibility.Collapsed;
+		txtColSign.Text = SignText(colOp);
+		pnlColTyped.Visibility = colOp == 'f' ? Visibility.Visible : Visibility.Collapsed;
+		bool ratioOp = "/%t".IndexOf(rowOp) >= 0 || (rowOp == 'f' && HasRatio(txtRowFormula.Text));
+		chkTotal.Visibility = row && rowOp != 'p' && (!ratioOp || calc.LastTotalRow() != null) ? Visibility.Visible : Visibility.Collapsed;
+		chkTotal.Content = ratioOp ? "Tính cả dòng tổng cuối bảng" : calc.LastTotalRow() != null ? "Cộng luôn vào dòng tổng cuối bảng" : "Thêm dòng “Tổng cộng” ở cuối bảng";
 		int? places = RoundChoices.Places(cboRound.SelectedIndex);
-		bool total = chkTotal.IsChecked == true, automatic = !roundChosen;
-		if (cell)
-		{
-			plan = RecalculateCell(places, automatic);
-		}
-		else if (product)
-		{
-			plan = Value(cboTarget) < 0 || Value(cboA) < 0 || Value(cboB) < 0 ? Failed("Bảng này chưa có đủ hai cột số để nhân.")
-				: Value(cboTarget) == Value(cboA) || Value(cboTarget) == Value(cboB) ? Failed("Cột kết quả phải khác hai cột đem nhân.")
-				: calc.Multiply(Value(cboTarget), Value(cboA), Value(cboB), total, places, automatic, IsOn);
-		}
-		else if (row)
-		{
-			var sources = lstSources.Items.Cast<Choice>().Where(x => x.IsChecked).Select(x => x.Value).ToList();
-			plan = Value(cboRowTarget) < 0 || sources.Count == 0 ? Failed("Chọn cột kết quả và ít nhất một cột để cộng.") : calc.SumRows(Value(cboRowTarget), sources, total, places, automatic, IsOn);
-		}
-		else
-		{
-			int at = Value(cboSumRow);
-			plan = Value(cboSum) < 0 ? Failed("Bảng này không có cột số nào để cộng.") : calc.SumColumn(Value(cboSum), at == NewRow ? null : at, places, automatic);
-		}
+		bool total = chkTotal.IsChecked == true && chkTotal.Visibility == Visibility.Visible, automatic = !roundChosen;
+		plan = cell ? RecalculateCell(places, automatic) : row ? PlanRow(places, automatic, total, IsOn) : PlanColumn(places, automatic);
 		UpdateSign();
 		if (automatic)
 		{
@@ -479,6 +631,11 @@ public partial class TableCalcDialog : Window
 			: fresh == 0 ? "Mọi số đều đúng, không cần ghi gì." : fresh + " ô sẽ được ghi" + (right > 0 ? ", " + right + " ô đã đúng." : ".");
 		txtSummary.Foreground = (Brush)FindResource(plan.Errors.Count > 0 || conflicts > 0 ? "AccentAmberTextBrush" : fresh == 0 ? "SuccessGreenTextBrush" : "TextPrimaryBrush");
 		var notes = plan.Errors.Take(6).Concat(plan.Notes.Take(4)).ToList();
+		var optional = plan.Errors.Count > 0 ? new List<string>() : plan.Writes.Where(w => w.Optional && !w.AlreadyRight && !ticked.ContainsKey(w.Cell)).Select(w => "«" + calc.Headers[w.Cell.Column] + "»").Distinct().ToList();
+		if (optional.Count > 0)
+		{
+			notes.Add("Cột " + string.Join(", ", optional) + " không tích sẵn vì cộng, trừ cột phần trăm hay đơn giá thường không có nghĩa: tích vào nếu vẫn muốn ghi.");
+		}
 		if (plan.Errors.Count > 0 && plan.Errors.Any(x => x.Contains("không đọc được")))
 		{
 			notes.Add("Sửa các ô này rồi tính lại. Add-in không bỏ qua để tránh ra tổng thiếu.");
@@ -511,16 +668,65 @@ public partial class TableCalcDialog : Window
 		btnOk.IsEnabled = plan.Errors.Count == 0 && (fresh + conflicts > 0 || (chkWords.IsChecked == true && words != null));
 	}
 
+	/// <summary>Theo hàng: cột kết quả = phép tính giữa các cột ở mọi dòng số liệu.</summary>
+	private CalcPlan PlanRow(int? places, bool automatic, bool total, Func<CalcWrite, bool> chosen)
+	{
+		int target = Value(cboRowTarget), a = Value(cboA), b = Value(cboB);
+		char op = RowOp;
+		if (target < 0)
+		{
+			return Failed("Bảng này chưa có cột nào để ghi kết quả.");
+		}
+		if (op == 's')
+		{
+			var sources = lstSources.Items.Cast<Choice>().Where(x => x.IsChecked).Select(x => x.Value).ToList();
+			return sources.Count == 0 ? Failed("Chọn ít nhất một cột để cộng.") : calc.SumRows(target, sources, total, places, automatic, chosen);
+		}
+		if (op == 'f')
+		{
+			return calc.EachRowTyped(target, txtRowFormula.Text, Names(cboA), total, places, automatic, chosen);
+		}
+		if (a < 0 || (op != 'p' && b < 0))
+		{
+			return Failed("Bảng này chưa có đủ cột số để tính.");
+		}
+		if (target == a || (op != 'p' && target == b))
+		{
+			return Failed("Cột kết quả phải khác cột đem tính.");
+		}
+		return op == 'p' ? calc.Share(target, a, places, automatic) : calc.EachRow(target, a, op, b, total, places, automatic, chosen);
+	}
+
+	/// <summary>Theo cột: hàng kết quả = phép tính giữa các hàng ở mọi cột số.</summary>
+	private CalcPlan PlanColumn(int? places, bool automatic)
+	{
+		var columns = calc.NumberColumns();
+		int target = Value(cboColRow);
+		char op = ColOp;
+		if (columns.Count == 0)
+		{
+			return Failed("Bảng này không có cột số nào để tính.");
+		}
+		if (op == 's')
+		{
+			return calc.SumColumns(columns, target == NewRow ? null : target, columns.Contains(cellColumn) ? cellColumn : columns.Last(), places, automatic);
+		}
+		if (target < 0)
+		{
+			return Failed("Chọn hàng ghi kết quả.");
+		}
+		return op == 'f' ? calc.EachColumnTyped(target, txtColFormula.Text, Names(cboRowA), columns, places, automatic)
+			: Value(cboRowA) < 0 || Value(cboRowB) < 0 ? Failed("Bảng này chưa có đủ hai hàng để tính.") : calc.EachColumn(target, Value(cboRowA), op, Value(cboRowB), columns, places, automatic);
+	}
+
 	/// <summary>Dòng tổng đang ghi đúng nếu mọi ô sai phía trên được sửa: đừng để người dùng tưởng chính dòng tổng sai.</summary>
 	private bool RightAfterFix()
 	{
-		int? places = RoundChoices.Places(cboRound.SelectedIndex);
-		CalcPlan all = tabProduct.IsChecked == true ? calc.Multiply(Value(cboTarget), Value(cboA), Value(cboB), true, places, !roundChosen, w => true)
-			: tabRow.IsChecked == true ? calc.SumRows(Value(cboRowTarget), lstSources.Items.Cast<Choice>().Where(x => x.IsChecked).Select(x => x.Value).ToList(), true, places, !roundChosen, w => true) : null;
+		CalcPlan all = tabRow.IsChecked == true ? PlanRow(RoundChoices.Places(cboRound.SelectedIndex), !roundChosen, true, w => true) : null;
 		return all?.Total != null && all.Total.AlreadyRight;
 	}
 
-	private bool IsOn(CalcWrite write) => ticked.TryGetValue(write.Cell, out bool on) ? on : !write.Conflict;
+	private bool IsOn(CalcWrite write) => ticked.TryGetValue(write.Cell, out bool on) ? on : !write.Conflict && !write.Optional;
 
 	private void Line_Click(object sender, RoutedEventArgs e)
 	{
@@ -572,8 +778,91 @@ public partial class TableCalcDialog : Window
 		{
 			Forget();
 			FillSources();
+			if (!rowOpChosen)
+			{
+				GuessRow(null);
+			}
 			Recalculate();
 		}
+	}
+
+	private void RowOp_Changed(object sender, SelectionChangedEventArgs e)
+	{
+		if (!ready)
+		{
+			return;
+		}
+		rowOpChosen = true;
+		if (RowOp == 'f' && txtRowFormula.Text.Trim().Length == 0)
+		{
+			txtRowFormula.Text = Prefill(rowOpBefore, (cboA.SelectedItem as Choice)?.Text, (cboB.SelectedItem as Choice)?.Text, lstSources.Items.Cast<Choice>().Where(x => x.IsChecked).Select(x => x.Text));
+		}
+		rowOpBefore = RowOp;
+		Forget();
+		Recalculate();
+	}
+
+	private void ColOp_Changed(object sender, SelectionChangedEventArgs e)
+	{
+		if (!ready)
+		{
+			return;
+		}
+		colOpChosen = true;
+		ready = false;
+		FillColumnRows(ColOp);
+		ready = true;
+		if (ColOp == 'f' && txtColFormula.Text.Trim().Length == 0)
+		{
+			// cộng các hàng phía trên: điền sẵn tên các hàng số liệu phía trên hàng kết quả
+			int target = Value(cboColRow);
+			var above = calc.DataRows().Where(r => target == NewRow || r < target).ToList();
+			txtColFormula.Text = Prefill(colOpBefore, (cboRowA.SelectedItem as Choice)?.Text, (cboRowB.SelectedItem as Choice)?.Text, bodyRows.Where(x => above.Contains(x.Value)).Select(x => x.Text));
+		}
+		colOpBefore = ColOp;
+		Forget();
+		Recalculate();
+	}
+
+	private void ColRow_Changed(object sender, SelectionChangedEventArgs e)
+	{
+		if (!ready)
+		{
+			return;
+		}
+		if (!colOpChosen && Value(cboColRow) > 0)
+		{
+			int row = Value(cboColRow);
+			GuessColumn(row, null);
+		}
+		Forget();
+		Recalculate();
+	}
+
+	private void Formula_Changed(object sender, TextChangedEventArgs e)
+	{
+		if (ready)
+		{
+			Forget();
+			Recalculate();
+		}
+	}
+
+	/// <summary>Bấm tên cột (hàng): đưa «[Tên]» vào công thức ở chỗ con trỏ.</summary>
+	private void Name_Click(object sender, RoutedEventArgs e)
+	{
+		TextBox box = tabRow.IsChecked == true ? txtRowFormula : txtColFormula;
+		string name = (string)((Button)sender).Tag;
+		int at = box.SelectionStart;
+		string before = box.Text.Substring(0, at), after = box.Text.Substring(at + box.SelectionLength);
+		char last = before.TrimEnd().LastOrDefault();
+		if (char.IsDigit(last) || last == ']' || last == ')')
+		{
+			before = before.TrimEnd() + " + ";                           // bấm liền hai tên: hiểu là cộng, sửa được
+		}
+		box.Text = before + name + after;
+		box.SelectionStart = (before + name).Length;
+		box.Focus();
 	}
 
 	private void Unclear_Changed(object sender, RoutedEventArgs e)

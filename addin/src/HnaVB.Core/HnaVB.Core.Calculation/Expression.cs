@@ -50,6 +50,14 @@ namespace HnaVB.Core.Calculation
 		public int Length;
 	}
 
+	/// <summary>Số mang tên trong công thức «[Năm nay] − [Năm trước]»: Value là số viết ra (7,5 với 7,5%), Percent: số đó là phần trăm.</summary>
+	public struct NamedNumber
+	{
+		public decimal Value;
+
+		public bool Percent;
+	}
+
 	/// <summary>Tính biểu thức viết kiểu văn bản tiếng Việt: «17.350.000 x 8,5%», «(1,2 triệu + 350.000) : 2», «2.000.000 + 10%».</summary>
 	public static class Expression
 	{
@@ -89,7 +97,10 @@ namespace HnaVB.Core.Calculation
 		private static readonly HashSet<string> Money = new HashSet<string> { "đồng", "đ", "vnđ", "vnd", "₫" };
 
 		/// <summary>secondReading: số mập mờ («1,234») hiểu theo cách thứ hai (hàng nghìn).</summary>
-		public static ExpressionResult Evaluate(string text, bool secondReading = false)
+		public static ExpressionResult Evaluate(string text, bool secondReading = false) => Evaluate(text, secondReading, null);
+
+		/// <summary>names: số của tên viết trong ngoặc vuông «[Năm nay]»; không có tên đó thì báo FormatException. null: ngoặc vuông là ngoặc thường.</summary>
+		public static ExpressionResult Evaluate(string text, bool secondReading, Func<string, NamedNumber> names)
 		{
 			var result = new ExpressionResult();
 			try
@@ -111,7 +122,7 @@ namespace HnaVB.Core.Calculation
 				{
 					return Fail(result, "«" + body.Trim() + "» là ngày tháng, không phải phép chia.");
 				}
-				var tokens = Read(body, secondReading, result);
+				var tokens = Read(body, secondReading, result, names);
 				int at = 0;
 				var reading = new StringBuilder();
 				Operand value = Sum(tokens, ref at, reading);
@@ -145,7 +156,7 @@ namespace HnaVB.Core.Calculation
 			return result;
 		}
 
-		private static List<Token> Read(string text, bool secondReading, ExpressionResult result)
+		private static List<Token> Read(string text, bool secondReading, ExpressionResult result, Func<string, NamedNumber> names)
 		{
 			var tokens = new List<Token>();
 			var unclear = new List<KeyValuePair<Token, ReadNumber>>();
@@ -157,6 +168,18 @@ namespace HnaVB.Core.Calculation
 				if (c == ' ')
 				{
 					i++;
+					continue;
+				}
+				if (c == '[' && names != null)
+				{
+					int end = text.IndexOf(']', i);
+					if (end < 0)
+					{
+						throw new FormatException("Thiếu dấu «]» sau «" + text.Substring(i) + "».");
+					}
+					NamedNumber named = names(text.Substring(i + 1, end - i - 1));
+					tokens.Add(new Token { Kind = Kind.Number, Value = named.Value, Percent = named.Percent, Symbol = '%' });
+					i = end + 1;
 					continue;
 				}
 				if (char.IsDigit(c))
