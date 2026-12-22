@@ -5,9 +5,9 @@ using System.Runtime.Versioning;
 
 [assembly: AssemblyCompany("HNA Soft")]
 [assembly: AssemblyConfiguration("Release")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
-[assembly: AssemblyInformationalVersion("1.1.1")]
-[assembly: AssemblyProduct("HNA Văn bản 1.1.1")]
+[assembly: AssemblyFileVersion("1.1.2.0")]
+[assembly: AssemblyInformationalVersion("1.1.2")]
+[assembly: AssemblyProduct("HNA Văn bản 1.1.2")]
 [assembly: AssemblyTitle("HnaVB.Core")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
 [assembly: AssemblyCopyright("HNA Soft - Nguyễn Hoài Nam.")]

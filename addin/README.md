@@ -12,7 +12,7 @@ Cần .NET SDK và Visual Studio có C++.
 
 Bản portable, không có bộ cài: giải nén ra một thư mục trên ổ đĩa của máy, mở `HNA-VanBan.exe` rồi bấm **Bật trong Word**. Cửa sổ này tự tìm các bản Word trên máy (`TimWord.cs`; biến `HNA_WORD` ép danh sách để thử). Muốn bỏ thì bấm **Gỡ khỏi Word**: chỉ bỏ khai báo với Word, không xóa thư mục hay cấu hình; cần xóa hẳn thì tự xóa thư mục. Dòng lệnh: `HNA-VanBan.exe /bat`, `/tat` (không hiện cửa sổ).
 
-Có hai gói, nội dung như nhau, chỉ khác tệp bật add-in: `HNA-VanBan-exe.zip` có `HNA-VanBan.exe`, `HNA-VanBan-bat.zip` có `Bat-Tat-HNA-VanBan.bat` thay cho nó. Máy cơ quan chặn chạy tệp .exe thì dùng gói .bat (menu: 1 bật, 2 gỡ; dòng lệnh `/bat`, `/tat`). Tệp này ghi đúng các khóa như `HNA-VanBan.exe`, chỉ dùng `reg.exe` có sẵn của Windows. OCR và kiểm tra chính tả chạy bằng tệp .exe riêng nên vẫn cần máy cho chạy .exe.
+Có hai gói, nội dung như nhau, chỉ khác tệp bật add-in: `HNA-VanBan-exe.zip` có `HNA-VanBan.exe`, `HNA-VanBan-bat.zip` có `Bat-Tat-HNA-VanBan.bat` thay cho nó. Máy cơ quan chặn chạy tệp .exe thì dùng gói .bat (menu: 1 bật, 2 gỡ, 4 chọn bản Word sẽ mở như ô chọn Word của `HNA-VanBan.exe`, nhớ chung tệp `%APPDATA%\HnaVB\word.txt`; dòng lệnh `/bat`, `/tat`, `/word` liệt kê các bản Word tìm thấy). Tệp này ghi đúng các khóa như `HNA-VanBan.exe`, chỉ dùng `reg.exe` có sẵn của Windows. OCR và kiểm tra chính tả chạy bằng tệp .exe riêng nên vẫn cần máy cho chạy .exe.
 
 ```text
 HNA-VanBan\
