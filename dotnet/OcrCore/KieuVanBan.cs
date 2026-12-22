@@ -213,6 +213,7 @@ namespace OcrTiengViet
                 Saved = Dicts(data, "kieu").Where(k => Json.Str(k, "id").Length > 0).ToList();
                 DuPhong = ReadFallback(data);
                 daNhap = ((Value(data, "da_nhap") as IEnumerable<object>) ?? new object[0]).Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToList();
+                RepairImported();
                 // kiểu tự tạo của phiên bản cũ nằm trong thư mục app: chuyển một lần sang tệp chung
                 string oldPath = Path.Combine(Dir, UserFile);
                 if (string.Equals(Path.GetFullPath(oldPath), Path.GetFullPath(UserPath), StringComparison.OrdinalIgnoreCase) || !File.Exists(oldPath)) return;
@@ -220,6 +221,19 @@ namespace OcrTiengViet
                 if (!Import(Dicts(old, "kieu"))) return;
                 if (!existed) DuPhong = ReadFallback(old);
                 try { Write(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+
+            /// <summary>Add-in đến bản 1.1.2 chuyển quy chuẩn có sẵn từ cấu hình cũ sang tệp chung mà để trống tên cơ quan cấp trên,
+            /// nên tên Agribank không còn được ngắt thành hai dòng: lấy lại giá trị của quy chuẩn có sẵn.</summary>
+            void RepairImported()
+            {
+                foreach (var k in Saved)
+                {
+                    string id = Json.Str(k, "id");
+                    var b = Find(Builtin, id);
+                    if (b == null || !daNhap.Contains(id) || Json.Str(k, "co_quan_tren_chu").Trim().Length > 0) continue;
+                    if (Json.Str(b, "co_quan_tren_chu").Trim().Length > 0) k["co_quan_tren_chu"] = Json.Str(b, "co_quan_tren_chu");
+                }
             }
 
             /// <summary>Thêm các kiểu chưa từng chuyển sang tệp chung; false nếu không có gì mới.</summary>

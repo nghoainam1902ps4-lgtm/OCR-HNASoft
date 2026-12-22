@@ -236,6 +236,13 @@ class _Store:
         self.saved = {k["id"]: k for k in data.get("kieu", []) if isinstance(k, dict) and k.get("id")}
         self.du_phong = _du_phong(data)
         self.da_nhap = [str(x) for x in data.get("da_nhap", [])]
+        # add-in đến bản 1.1.2 chuyển quy chuẩn có sẵn từ cấu hình cũ mà để trống tên cơ quan cấp trên (tên Agribank
+        # không còn ngắt thành hai dòng): lấy lại giá trị của quy chuẩn có sẵn
+        for kid in self.da_nhap:
+            k, b = self.saved.get(kid), self.builtin.get(kid)
+            if (k is not None and b is not None and not str(k.get("co_quan_tren_chu") or "").strip()
+                    and str(b.get("co_quan_tren_chu") or "").strip()):
+                k["co_quan_tren_chu"] = b["co_quan_tren_chu"]
         # kiểu tự tạo của phiên bản cũ nằm trong thư mục app: chuyển một lần sang tệp chung
         if user_dir() != DIR and (DIR / USER_FILE).exists():
             old = _read(DIR / USER_FILE)

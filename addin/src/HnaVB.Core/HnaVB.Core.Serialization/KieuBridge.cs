@@ -241,7 +241,8 @@ namespace HnaVB.Core.Serialization
 				var first = UserPersonalization.FirstReleaseBuiltIns().ToDictionary(c => c.Id, c => c, StringComparer.OrdinalIgnoreCase);
 				var current = new HashSet<string>(Load().Select(Fingerprint));
 				var moved = old.Where(c => c?.Id != null && !string.IsNullOrEmpty(c.RightHeaderTitle)).Where(c => !current.Contains(Fingerprint(c)))
-					.Where(c => !first.TryGetValue(c.Id, out var f) || Fingerprint(WithTextOf(c, f)) != Fingerprint(f)).ToList();
+					.Where(c => !first.TryGetValue(c.Id, out var f) || Fingerprint(WithTextOf(c, f)) != Fingerprint(f))
+					.Where(c => !Builtins.ContainsKey(KindId(c.Id)) || Fingerprint(WithTextOf(c, StandardOf(c))) != Fingerprint(StandardOf(c))).ToList();          // quy chuẩn có sẵn chưa sửa: không chép
 				if (moved.Count > 0 && KieuStore.Import(moved.Select(WithNewFields).Select(ToKind))) NoteOwnWrite();
 			}
 			catch (Exception ex)
@@ -257,7 +258,21 @@ namespace HnaVB.Core.Serialization
 			return WithNewFields(o, text);
 		}
 
-		private static RulePackConfig WithNewFields(RulePackConfig c) { return c.RecipientColumnMm > 0 ? c : WithNewFields(c.Clone(), Standard(c.BaseType)); }
+		private static RulePackConfig WithNewFields(RulePackConfig c)
+		{
+			if (c.RecipientColumnMm <= 0) return WithNewFields(c.Clone(), StandardOf(c));
+			if (!string.IsNullOrWhiteSpace(c.ParentAgencyLines)) return c;
+			var o = c.Clone();
+			o.ParentAgencyLines = StandardOf(c).ParentAgencyLines;          // cấu hình cũ chưa có tên cơ quan cấp trên (Agribank ngắt hai dòng)
+			return o;
+		}
+
+		/// <summary>Giá trị chuẩn cùng mã (quy chuẩn có sẵn, kể cả Agribank), không thì theo loại gốc.</summary>
+		private static RulePackConfig StandardOf(RulePackConfig c)
+		{
+			string id = KindId(c.Id);
+			return Builtins.ContainsKey(id) ? ToConfig(KieuStore.Standard(id).Values) : Standard(c.BaseType);
+		}
 
 		private static RulePackConfig WithNewFields(RulePackConfig c, RulePackConfig from)
 		{

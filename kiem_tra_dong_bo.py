@@ -416,6 +416,25 @@ def main() -> int:
             back = res.get("kieu", [])
             lost = [f"{todo[i][0]}: {m} {v!r} / {b.get(m)!r}" for i, (k, b) in enumerate(zip(clean, back)) for m, v in k.items() if m not in ("id", "co_san") and b.get(m) != v]
             check(len(back) == len(clean) and not lost, f"add-in giữ nguyên cả {len(kv.schema())} thông số", " ; ".join(lost[:4]) or (r.stderr or r.stdout)[-500:])
+
+            # 5: cấu hình chuyển từ add-in cũ để trống tên cơ quan cấp trên (tên Agribank không ngắt hai dòng): cả hai bản lấy lại
+            # giá trị của quy chuẩn có sẵn, giữ nguyên chỉnh sửa khác của người dùng
+            hong = tmp / "hong"
+            hong.mkdir()
+            shutil.copy2(ROOT / "kieu_van_ban" / "kieu_co_san.json", hong)
+            std = next(k for k in kv.info()["goc"] if k["id"] == "agribank")
+            (hong / "kieu_tu_tao.json").write_text(json.dumps({"phien_ban": 3, "du_phong": "agribank", "da_nhap": ["agribank"],
+                                                              "kieu": [dict(std, co_quan_tren_chu="", le_trai=33)]}, ensure_ascii=False), encoding="utf-8")
+            env = dict(os.environ, KIEU_VAN_BAN_DIR=str(hong))
+            r = subprocess.run([sys.executable, "-X", "utf8", "-c", "import kieu_van_ban as k; g = k.get('agribank'); print(g['co_quan_tren_chu'] + '|' + str(float(g['le_trai'])))"],
+                               cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            py = r.stdout.strip()
+            ps = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $g = [Reflection.Assembly]::LoadFrom('%s').GetType('OcrTiengViet.KieuStore')::Get('agribank').Values; "
+                  "$g['co_quan_tren_chu'] + '|' + ([double]$g['le_trai']).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)" % ADDIN_DLL)
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            cs = r.stdout.strip()
+            want = std["co_quan_tren_chu"] + "|33.0"
+            check(py == want and cs == want, "cấu hình cũ thiếu tên cơ quan cấp trên được lấy lại (Python và .NET)", f"{py!r} / {cs!r} {r.stderr[-300:]}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("KẾT QUẢ: " + ("ba bản khớp nhau." if not errors else f"{len(errors)} mục LỆCH – sửa cho khớp trước khi đóng gói."))

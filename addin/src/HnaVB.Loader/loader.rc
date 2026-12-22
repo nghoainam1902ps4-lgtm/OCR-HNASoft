@@ -1,7 +1,7 @@
 #include <winver.h>
 1 VERSIONINFO
-FILEVERSION 1,1,2,0
-PRODUCTVERSION 1,1,2,0
+FILEVERSION 1,1,3,0
+PRODUCTVERSION 1,1,3,0
 FILETYPE VFT_DLL
 BEGIN
   BLOCK "StringFileInfo"
@@ -10,9 +10,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "HNA Soft"
       VALUE "FileDescription", "HNA Van ban - bo nap add-in Word"
-      VALUE "FileVersion", "1.1.2"
+      VALUE "FileVersion", "1.1.3"
       VALUE "ProductName", "HNA Van ban"
-      VALUE "ProductVersion", "1.1.2"
+      VALUE "ProductVersion", "1.1.3"
     END
   END
   BLOCK "VarFileInfo"
