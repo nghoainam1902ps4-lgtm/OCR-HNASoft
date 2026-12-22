@@ -7,17 +7,17 @@ Add-in COM cho Word 2010 trở lên (32-bit và 64-bit, .NET Framework 4.8): chu
 Cần .NET SDK và Visual Studio có C++.
 
 ```powershell
-.venv\Scripts\python.exe addin\dong_goi.py           # kiểm tra đồng bộ, dựng, chạy thử -> dist\HNA-VanBan.zip
+.venv\Scripts\python.exe addin\dong_goi.py           # kiểm tra đồng bộ, dựng, chạy thử -> dist\HNA-VanBan-exe.zip, dist\HNA-VanBan-bat.zip
 ```
 
 Bản portable, không có bộ cài: giải nén ra một thư mục trên ổ đĩa của máy, mở `HNA-VanBan.exe` rồi bấm **Bật trong Word**. Cửa sổ này tự tìm các bản Word trên máy (`TimWord.cs`; biến `HNA_WORD` ép danh sách để thử). Muốn bỏ thì bấm **Gỡ khỏi Word**: chỉ bỏ khai báo với Word, không xóa thư mục hay cấu hình; cần xóa hẳn thì tự xóa thư mục. Dòng lệnh: `HNA-VanBan.exe /bat`, `/tat` (không hiện cửa sổ).
 
-Máy cơ quan chặn chạy tệp .exe thì dùng `Bat-Tat-HNA-VanBan.bat` (menu: 1 bật, 2 gỡ; dòng lệnh `/bat`, `/tat`). Tệp này ghi đúng các khóa như `HNA-VanBan.exe`, chỉ dùng `reg.exe` có sẵn của Windows. OCR và kiểm tra chính tả chạy bằng tệp .exe riêng nên vẫn cần máy cho chạy .exe.
+Có hai gói, nội dung như nhau, chỉ khác tệp bật add-in: `HNA-VanBan-exe.zip` có `HNA-VanBan.exe`, `HNA-VanBan-bat.zip` có `Bat-Tat-HNA-VanBan.bat` thay cho nó. Máy cơ quan chặn chạy tệp .exe thì dùng gói .bat (menu: 1 bật, 2 gỡ; dòng lệnh `/bat`, `/tat`). Tệp này ghi đúng các khóa như `HNA-VanBan.exe`, chỉ dùng `reg.exe` có sẵn của Windows. OCR và kiểm tra chính tả chạy bằng tệp .exe riêng nên vẫn cần máy cho chạy .exe.
 
 ```text
 HNA-VanBan\
-  HNA-VanBan.exe    bật / tắt add-in trong Word
-  Bat-Tat-HNA-VanBan.bat   cùng việc, cho máy chặn chạy .exe
+  HNA-VanBan.exe    bật / tắt add-in trong Word (gói .exe)
+  Bat-Tat-HNA-VanBan.bat   cùng việc, cho máy chặn chạy .exe (gói .bat)
   Thu_vien\         mọi DLL của add-in
   OCR\              app OCR tiếng Việt kèm theo
   templates\  SpellCheck\  docs\  licenses\

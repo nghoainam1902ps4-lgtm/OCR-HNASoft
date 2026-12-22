@@ -166,7 +166,7 @@ call :ghi "%KADDIN%" /v LoadBehavior /t REG_DWORD /d 3
 call :ghi "%KADDIN%" /v CommandLineSafe /t REG_DWORD /d 0
 for %%v in (14.0 15.0 16.0) do call :phuc_hoi %%v
 if defined HONG (
-  set "LOI=Không ghi được vào registry của người dùng (HKCU). Máy có thể đang chặn reg.exe: hãy dùng HNA-VanBan.exe hoặc nhờ quản trị."
+  set "LOI=Không ghi được vào registry của người dùng (HKCU). Máy có thể đang chặn reg.exe: hãy dùng gói HNA-VanBan-exe.zip (HNA-VanBan.exe) hoặc nhờ quản trị."
   exit /b 1
 )
 exit /b 0

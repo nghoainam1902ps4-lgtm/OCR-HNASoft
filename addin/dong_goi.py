@@ -1,9 +1,9 @@
-"""Đóng gói add-in Word «HNA Văn bản» (bản portable: giải nén là dùng) -> build/addin_stage/HNA-VanBan và dist/HNA-VanBan.zip, kèm chạy thử bộ chính tả.
+"""Đóng gói add-in Word «HNA Văn bản» (bản portable: giải nén là dùng) -> build/addin_stage/HNA-VanBan (có cả hai tệp bật add-in) và hai gói dist/HNA-VanBan-exe.zip, dist/HNA-VanBan-bat.zip (mỗi gói một tệp bật), kèm chạy thử bộ chính tả.
 
     .venv\\Scripts\\python.exe addin\\dong_goi.py [--khong-nen]
 
 Gói:  HNA-VanBan.exe (bật / tắt add-in trong Word ngay tại thư mục giải nén, không cài đặt)
-      Bat-Tat-HNA-VanBan.bat (cùng việc, cho máy chặn chạy tệp .exe: chỉ dùng reg.exe của Windows)
+      hoặc Bat-Tat-HNA-VanBan.bat (gói -bat; cùng việc, cho máy chặn chạy tệp .exe: chỉ dùng reg.exe của Windows)
       Thu_vien\\ (HnaVB.Loader32/64.dll – Word nạp; HnaVB.*.dll – add-in .NET, AnyCPU)
       OCR\\ (nguyên app OCR-TiengViet .NET 64-bit, kèm HnaVB.ChinhTa.exe – tiến trình chính tả dùng chung thư viện, mô hình)
       templates\\  SpellCheck\\  docs\\
@@ -14,7 +14,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STAGE = ROOT / "build" / "addin_stage" / "HNA-VanBan"
-ZIP = ROOT / "dist" / "HNA-VanBan.zip"
+# mỗi gói bỏ tệp bật của gói kia: máy chặn .exe dùng gói -bat (không có HNA-VanBan.exe)
+ZIPS = {ROOT / "dist" / "HNA-VanBan-exe.zip": "Bat-Tat-HNA-VanBan.bat", ROOT / "dist" / "HNA-VanBan-bat.zip": "HNA-VanBan.exe"}
+ZIP_CU = ROOT / "dist" / "HNA-VanBan.zip"
 NET = ROOT / "build" / "dotnet_stage" / "OCR-TiengViet-NET"
 SRC = HERE / "src"
 sys.path.insert(0, str(ROOT / "installer"))
@@ -135,9 +137,11 @@ if __name__ == "__main__":
     size = sum(f.stat().st_size for f in STAGE.rglob("*") if f.is_file())
     print(f"  [OK] goi: {STAGE} ({size / 1e6:.0f} MB)")
     if "--khong-nen" not in sys.argv:
-        ZIP.parent.mkdir(exist_ok=True)
-        with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-            for f in sorted(STAGE.rglob("*")):
-                if f.is_file():
-                    z.write(f, f.relative_to(STAGE.parent))
-        print(f"  [OK] {ZIP} ({ZIP.stat().st_size / 1e6:.0f} MB)")
+        ZIP_CU.unlink(missing_ok=True)  # tên gói cũ (đến 1.1.1 có cả hai tệp bật)
+        for zp, bo in ZIPS.items():
+            zp.parent.mkdir(exist_ok=True)
+            with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+                for f in sorted(STAGE.rglob("*")):
+                    if f.is_file() and f != STAGE / bo:
+                        z.write(f, f.relative_to(STAGE.parent))
+            print(f"  [OK] {zp} ({zp.stat().st_size / 1e6:.0f} MB, khong co {bo})")
