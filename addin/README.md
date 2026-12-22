@@ -12,9 +12,12 @@ Cần .NET SDK và Visual Studio có C++.
 
 Bản portable, không có bộ cài: giải nén ra một thư mục trên ổ đĩa của máy, mở `HNA-VanBan.exe` rồi bấm **Bật trong Word**. Cửa sổ này tự tìm các bản Word trên máy (`TimWord.cs`; biến `HNA_WORD` ép danh sách để thử). Muốn bỏ thì bấm **Gỡ khỏi Word**: chỉ bỏ khai báo với Word, không xóa thư mục hay cấu hình; cần xóa hẳn thì tự xóa thư mục. Dòng lệnh: `HNA-VanBan.exe /bat`, `/tat` (không hiện cửa sổ).
 
+Máy cơ quan chặn chạy tệp .exe thì dùng `Bat-Tat-HNA-VanBan.bat` (menu: 1 bật, 2 gỡ; dòng lệnh `/bat`, `/tat`). Tệp này ghi đúng các khóa như `HNA-VanBan.exe`, chỉ dùng `reg.exe` có sẵn của Windows. OCR và kiểm tra chính tả chạy bằng tệp .exe riêng nên vẫn cần máy cho chạy .exe.
+
 ```text
 HNA-VanBan\
   HNA-VanBan.exe    bật / tắt add-in trong Word
+  Bat-Tat-HNA-VanBan.bat   cùng việc, cho máy chặn chạy .exe
   Thu_vien\         mọi DLL của add-in
   OCR\              app OCR tiếng Việt kèm theo
   templates\  SpellCheck\  docs\  licenses\
@@ -51,7 +54,7 @@ Add-in không phụ thuộc và không đụng tới add-in nào khác: tên, Pr
 - add-in .NET khác bị Word chặn không kéo theo add-in này;
 - mã chạy trong AppDomain riêng, không lẫn thư viện hay giao diện WPF với add-in khác.
 
-`HNA-VanBan.exe` chỉ ghi vài khóa của chính add-in trong HKCU (Word bắt buộc có khai báo này mới nạp add-in), không đổi thiết lập bảo mật của Word.
+`HNA-VanBan.exe` (và `Bat-Tat-HNA-VanBan.bat`) chỉ ghi vài khóa của chính add-in trong HKCU (Word bắt buộc có khai báo này mới nạp add-in), không đổi thiết lập bảo mật của Word.
 
 ## Lưu ý khi phát triển
 

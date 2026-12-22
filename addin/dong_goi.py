@@ -3,6 +3,7 @@
     .venv\\Scripts\\python.exe addin\\dong_goi.py [--khong-nen]
 
 Gói:  HNA-VanBan.exe (bật / tắt add-in trong Word ngay tại thư mục giải nén, không cài đặt)
+      Bat-Tat-HNA-VanBan.bat (cùng việc, cho máy chặn chạy tệp .exe: chỉ dùng reg.exe của Windows)
       Thu_vien\\ (HnaVB.Loader32/64.dll – Word nạp; HnaVB.*.dll – add-in .NET, AnyCPU)
       OCR\\ (nguyên app OCR-TiengViet .NET 64-bit, kèm HnaVB.ChinhTa.exe – tiến trình chính tả dùng chung thư viện, mô hình)
       templates\\  SpellCheck\\  docs\\
@@ -53,6 +54,10 @@ def stage():
     lib = STAGE / "Thu_vien"
     lib.mkdir(parents=True)
     shutil.copy2(SRC / "HnaVB.KhoiDong" / "bin" / "Release" / "net48" / "HNA-VanBan.exe", STAGE / "HNA-VanBan.exe")
+    # tệp .bat phải giữ CRLF và UTF-8 không BOM (chcp 65001), dù kho git lấy về theo kiểu nào
+    bat = (HERE / "Bat-Tat-HNA-VanBan.bat").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    assert not bat.startswith(b"\xef\xbb\xbf"), "Bat-Tat-HNA-VanBan.bat khong duoc co BOM"
+    (STAGE / "Bat-Tat-HNA-VanBan.bat").write_bytes(bat)
     out = SRC / "HnaVB.Addin" / "bin" / "Release" / "net48"
     for n in ["HnaVB.Addin.dll", "HnaVB.Core.dll", "HnaVB.UI.dll", "HnaVB.WordEngine.dll"]:
         shutil.copy2(out / n, lib / n)
@@ -66,7 +71,7 @@ def stage():
     shutil.copytree(HERE / "SpellCheck", STAGE / "SpellCheck")
     shutil.copytree(HERE / "docs", STAGE / "docs")
     shutil.copytree(NET / "licenses", STAGE / "licenses")
-    roi = [f.name for f in STAGE.iterdir() if f.is_file() and f.name != "HNA-VanBan.exe"]
+    roi = [f.name for f in STAGE.iterdir() if f.is_file() and f.name not in ("HNA-VanBan.exe", "Bat-Tat-HNA-VanBan.bat")]
     assert not roi, f"tep roi o thu muc goc: {roi}"
 
 
