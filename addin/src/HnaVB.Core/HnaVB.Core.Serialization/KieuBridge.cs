@@ -186,7 +186,10 @@ namespace HnaVB.Core.Serialization
 		public static void Attach(UserPersonalization p)
 		{
 			if (p == null) return;
-			ImportOnce(p.RulePackConfigs);
+			// Tệp cấu hình riêng của add-in vẫn chép kèm các quy chuẩn (thiếu thông số mới): chỉ chuyển một lần, không thì quy chuẩn đã
+			// xoá hay đã khôi phục bên app OCR lại sống dậy mỗi lần mở Word.
+			if (!p.KindsMigrated) ImportOnce(p.RulePackConfigs);
+			p.KindsMigrated = true;
 			p.RulePackConfigs = Load();
 			Remember(p);
 		}
@@ -203,6 +206,10 @@ namespace HnaVB.Core.Serialization
 			Save(changed, gone);
 			Remember(p);
 		}
+
+		/// <summary>Quy chuẩn trong bản sao lưu của bản add-in đầu tiên (chưa có phần «kieu»): bổ sung thông số mới rồi mới ghi, không
+		/// thì từ khoá nhận biết của mọi quy chuẩn có sẵn bị xoá trắng.</summary>
+		public static void SaveOld(IEnumerable<RulePackConfig> old) { Save(old.Where(c => c?.Id != null && !string.IsNullOrEmpty(c.RightHeaderTitle)).Select(WithNewFields).ToList()); }
 
 		public static void Save(IEnumerable<RulePackConfig> changed, IEnumerable<string> gone = null)
 		{
@@ -258,12 +265,18 @@ namespace HnaVB.Core.Serialization
 			return WithNewFields(o, text);
 		}
 
+		/// <summary>Cấu hình cũ chưa có các thông số thêm về sau: lấy của quy chuẩn chuẩn cùng mã (không thì theo loại gốc).</summary>
 		private static RulePackConfig WithNewFields(RulePackConfig c)
 		{
-			if (c.RecipientColumnMm <= 0) return WithNewFields(c.Clone(), StandardOf(c));
-			if (!string.IsNullOrWhiteSpace(c.ParentAgencyLines)) return c;
+			var std = StandardOf(c);
 			var o = c.Clone();
-			o.ParentAgencyLines = StandardOf(c).ParentAgencyLines;          // cấu hình cũ chưa có tên cơ quan cấp trên (Agribank ngắt hai dòng)
+			if (o.RecipientColumnMm <= 0) { o.RecipientColumnMm = std.RecipientColumnMm; o.ItalicCanCu = std.ItalicCanCu; }
+			if (string.IsNullOrWhiteSpace(o.ParentAgencyLines)) o.ParentAgencyLines = std.ParentAgencyLines;          // Agribank ngắt hai dòng
+			if (Builtins.ContainsKey(KindId(o.Id)))
+			{
+				o.KindBase = std.KindBase;          // quy chuẩn có sẵn không đổi được gốc; cấu hình cũ đọc lên thành nd30 cho cả Agribank
+				if (string.IsNullOrWhiteSpace(o.DetectKeywords)) o.DetectKeywords = std.DetectKeywords;
+			}
 			return o;
 		}
 
@@ -276,7 +289,8 @@ namespace HnaVB.Core.Serialization
 
 		private static RulePackConfig WithNewFields(RulePackConfig c, RulePackConfig from)
 		{
-			c.ParentAgencyLines = from.ParentAgencyLines; c.ItalicCanCu = from.ItalicCanCu; c.RecipientColumnMm = from.RecipientColumnMm; c.DetectKeywords = c.IsBuiltIn ? from.DetectKeywords : c.DetectKeywords;
+			c.ParentAgencyLines = from.ParentAgencyLines; c.ItalicCanCu = from.ItalicCanCu; c.RecipientColumnMm = from.RecipientColumnMm;
+			if (c.IsBuiltIn || Builtins.ContainsKey(KindId(c.Id))) { c.DetectKeywords = from.DetectKeywords; c.KindBase = from.KindBase; }
 			return c;
 		}
 	}

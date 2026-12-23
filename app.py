@@ -27,8 +27,9 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 import pymupdf
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps
+from starlette.datastructures import Headers
 
 import bang_bieu
 import kieu_van_ban
@@ -415,6 +416,47 @@ def _run_job(job: Job):
                 p.status = "cancelled"
 
 
+def _drop_sources(job: Job) -> None:
+    """Xoá bản sao file gốc (src_*) của tác vụ đã xong / lỗi / huỷ. Sau bước OCR không còn chỗ nào đọc lại file gốc:
+    Word và Excel dựng từ chữ và vị trí chữ đang giữ trong bộ nhớ. Ảnh xem trước (preview_*) còn hiện trên trang
+    nên giữ tới khi tắt app. Xoá không được (file đang mở) thì bỏ qua, lần dọn uploads sau sẽ xoá."""
+    for f in job.dir.glob("src_*"):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
+def _clean_uploads() -> None:
+    """Xoá uploads\\ (bản sao file gốc, ảnh xem trước). File Word/Excel đã xuất trong outputs\\ thì giữ."""
+    shutil.rmtree(UPLOAD_DIR, ignore_errors=True)
+
+
+_console_handler = None   # giữ tham chiếu tới hàm đã đăng ký với Windows (ctypes không tự giữ)
+
+
+def _clean_on_console_close() -> None:
+    """Đóng cửa sổ đen (cách tắt app thường dùng), đăng xuất hay tắt máy thì Windows dừng tiến trình ngay, không
+    chạy finally/atexit. Đăng ký hàm dọn uploads cho các sự kiện đó; trả 0 để Windows xử lý tiếp như cũ
+    (Ctrl+C vẫn tới uvicorn). Không đăng ký được thì thôi: lần mở app sau vẫn dọn."""
+    global _console_handler
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+        def handler(event):
+            if event in (2, 5, 6):   # CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT
+                _clean_uploads()
+            return 0
+
+        if ctypes.windll.kernel32.SetConsoleCtrlHandler(handler, 1):
+            _console_handler = handler
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _vintern_status() -> tuple[str, str]:
     """(trạng thái, ghi chú). Trạng thái: missing | idle | loading | ready | error."""
     if not VINTERN_LIBS or (engine.state != "ready" and not vintern_complete()):
@@ -548,23 +590,62 @@ def _worker():
             print("LOI nap model:", exc, flush=True)
     while True:
         job = JOB_QUEUE.get()
-        if job.cancel:
-            job.status = "cancelled"
-            job.finished = time.time()
-            continue
-        if job.opts["engine"] == "vintern" and engine.state != "ready":
-            try:
-                engine.load()
-            except Exception as exc:  # noqa: BLE001
-                job.status, job.error, job.finished = "error", f"Không nạp được model: {exc}", time.time()
+        try:
+            if job.cancel:
+                job.status = "cancelled"
+                job.finished = time.time()
                 continue
-        _run_job(job)
+            if job.opts["engine"] == "vintern" and engine.state != "ready":
+                try:
+                    engine.load()
+                except Exception as exc:  # noqa: BLE001
+                    job.status, job.error, job.finished = "error", f"Không nạp được model: {exc}", time.time()
+                    continue
+            _run_job(job)
+        finally:
+            _drop_sources(job)   # tác vụ đã ở trạng thái cuối (xong / lỗi / huỷ): không giữ bản scan trên đĩa
 
 
 # ----------------------------------------------------------------------------
 # API
 # ----------------------------------------------------------------------------
 app = FastAPI(title="Vintern OCR")
+
+# Chỉ nhận yêu cầu từ chính trang của app trên máy này (bản .NET cùng quy tắc). Trang web lạ đang mở trong trình duyệt
+# gửi được POST multipart / không có thân tới 127.0.0.1 mà không qua bước hỏi trước CORS: thay vie_agri.traineddata,
+# bắt tải Vintern, tạo tác vụ. Cổng cố định (OCR_PORT, mặc định 8686; cổng bận thì app không mở cổng khác).
+LOCAL_HOSTS = (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+LOCAL_ORIGINS = tuple(f"http://{h}" for h in LOCAL_HOSTS)
+NOT_LOCAL = "Chỉ nhận yêu cầu từ chính trang của app trên máy này."
+
+
+def _foreign_request(host: Optional[str], origin: Optional[str], fetch_site: Optional[str]) -> bool:
+    """True nếu yêu cầu không đến từ trang của app: Host không phải 127.0.0.1/localhost đúng cổng (tên miền lạ trỏ
+    về máy này), hoặc có Origin khác địa chỉ app, hoặc Sec-Fetch-Site = cross-site. Trang web không tự đặt được ba
+    header này. Không có Origin lẫn Sec-Fetch-Site (script kiểm tra, urllib) thì vẫn nhận."""
+    if (host or "").strip().lower() not in LOCAL_HOSTS:
+        return True
+    if origin is not None and origin not in LOCAL_ORIGINS:
+        return True
+    return fetch_site is not None and fetch_site.strip().lower() == "cross-site"
+
+
+class _LocalOnly:
+    """Middleware: trả 403 cho MỌI yêu cầu HTTP không đến từ trang của app (xem _foreign_request)."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            h = Headers(scope=scope)
+            if _foreign_request(h.get("host"), h.get("origin"), h.get("sec-fetch-site")):
+                await JSONResponse({"detail": NOT_LOCAL}, status_code=403)(scope, receive, send)
+                return
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(_LocalOnly)
 
 
 @app.get("/")
@@ -732,6 +813,7 @@ async def create_job(
         },
     )
     job.dir.mkdir(parents=True, exist_ok=True)
+    rejected = None
     try:
         for i, up in enumerate(files):
             name = Path(up.filename or f"file_{i}").name
@@ -753,12 +835,17 @@ async def create_job(
                 for f in range(n_frames):
                     label = name if n_frames == 1 else f"{name} – trang {f + 1}/{n_frames}"
                     job.pages.append(Page(label=label, source=dest, page_index=f))
+        if not job.pages:
+            raise ValueError("Không có trang nào để xử lý.")
     except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        rejected = str(exc)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, f"Không đọc được file: {exc}") from exc
-    if not job.pages:
-        raise HTTPException(400, "Không có trang nào để xử lý.")
+        rejected = f"Không đọc được file: {exc}"
+    if rejected is not None:
+        # Bị từ chối: không để lại file vừa tải lên (chưa có tác vụ nào giữ). Xoá ở đây chứ không trong khối except:
+        # ở trong đó PyMuPDF còn mở file PDF hỏng (traceback còn giữ), Windows không cho xoá.
+        shutil.rmtree(job.dir, ignore_errors=True)
+        raise HTTPException(400, rejected)
     JOBS[job_id] = job
     JOB_QUEUE.put(job)
     return job.to_dict()
@@ -878,11 +965,17 @@ def main():
             return
     shutil.rmtree(UPLOAD_DIR, ignore_errors=True)  # dọn file tạm của lần chạy trước
     UPLOAD_DIR.mkdir(exist_ok=True)
+    _clean_on_console_close()
     threading.Thread(target=_worker, daemon=True).start()
     print(f"\n  App OCR tieng Viet dang chay tai: {url}\n  (Nhan Ctrl+C de tat)\n", flush=True)
     if os.environ.get("OCR_NO_BROWSER") != "1":
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    try:
+        uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    finally:
+        # Tắt bằng Ctrl+C: dọn ngay, không đợi lần mở sau. Không dùng atexit vì OCR-TiengViet.exe của bản đóng gói
+        # thoát bằng os._exit (sitecustomize), atexit không chạy. Chỉ tới đây khi chính tiến trình này giữ cổng.
+        _clean_uploads()
 
 
 if __name__ == "__main__":

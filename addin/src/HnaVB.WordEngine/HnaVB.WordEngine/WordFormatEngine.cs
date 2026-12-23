@@ -98,6 +98,10 @@ namespace HnaVB.WordEngine
 
 		public event Action<int, int, string> ProgressChanged;
 
+		/// <summary>Dấu phẩy, chấm phẩy, hai chấm viết liền chữ phía sau («Việt Nam,Chi nhánh», «Điều 5,khoản 2;điểm a», «Kính gửi:Các»).
+		/// Số («1,5», «1.234,56», «10:30») không khớp vì sau dấu là chữ số.</summary>
+		private static readonly Regex MissingSpaceAfterPunct = new Regex("(?<=[\\p{L}\\p{N})\\]”’\"%])[,;](?=[\\p{L}“‘(\\[])|(?<=\\p{L}):(?=\\p{L})");
+
 		private static bool IsManualFillPlaceholderPrefix(string prefix)
 		{
 			if (string.IsNullOrEmpty(prefix))
@@ -106,6 +110,32 @@ namespace HnaVB.WordEngine
 			}
 			string input = prefix.TrimEnd();
 			return ManualFillPlaceholderRegex.IsMatch(input);
+		}
+
+		/// <summary>Khoảng trắng đứng sau «ngày», «tháng», «năm», «số» chỉ là chỗ để trống điền tay khi liền sau nó là chỗ điền: hết dòng,
+		/// dấu chấm lửng, gạch, chữ số hay «tháng», «năm» kế tiếp. «Việt Nam , Chi nhánh», «hàng năm , các» thì không phải.</summary>
+		private static bool IsManualFillGap(string text, int runStart, int runEnd)
+		{
+			if (!IsManualFillPlaceholderPrefix(text.Substring(0, runStart)))
+			{
+				return false;
+			}
+			if (runEnd >= text.Length)
+			{
+				return true;
+			}
+			char c = text[runEnd];
+			return ".…_/-\r\a\v".IndexOf(c) >= 0 || char.IsDigit(c) || Regex.IsMatch(text.Substring(runEnd), "^(?i)(?:th[áa]ng|n[ăa]m)\\b");
+		}
+
+		/// <summary>Dấu câu nằm trong địa chỉ web, thư điện tử: giữ nguyên.</summary>
+		private static bool IsInUrlOrEmail(string text, int index)
+		{
+			int s = index, e = index;
+			while (s > 0 && !char.IsWhiteSpace(text[s - 1])) s--;
+			while (e < text.Length && !char.IsWhiteSpace(text[e])) e++;
+			string token = text.Substring(s, e - s);
+			return token.Contains("://") || token.Contains("@") || token.StartsWith("www.", StringComparison.OrdinalIgnoreCase);
 		}
 
 		public WordFormatEngine()
@@ -651,6 +681,16 @@ namespace HnaVB.WordEngine
 								{
 									ComReleaser.Release(ref comObj3);
 								}
+							}
+						}
+						if (standardizeOptions.PunctuationAndSpaces && document != null)
+						{
+							try
+							{
+								CleanupInlineSpacing(document, comObj2);
+							}
+							catch
+							{
 							}
 						}
 						ComReleaser.Release(ref comObj2);
@@ -1521,12 +1561,13 @@ namespace HnaVB.WordEngine
 			return LeadInEnding.IsMatch(text.Replace("\r", "").Replace("\a", "").Trim());
 		}
 
-		private static int CleanupInlineSpacing(Document doc)
+		/// <summary>only: chỉ dọn các đoạn này (chuẩn hoá vùng chọn); bỏ trống là cả văn bản.</summary>
+		private static int CleanupInlineSpacing(Document doc, Paragraphs only = null)
 		{
 			try
 			{
-				string input = doc.Content.Text ?? "";
-				if (!MultiSpaceRun.IsMatch(input) && !SpaceBeforePunct.IsMatch(input) && !SpaceAfterOpenParen.IsMatch(input))
+				string input = (only == null ? doc.Content.Text : null) ?? "";
+				if (only == null && !MultiSpaceRun.IsMatch(input) && !SpaceBeforePunct.IsMatch(input) && !SpaceAfterOpenParen.IsMatch(input) && !MissingSpaceAfterPunct.IsMatch(input))
 				{
 					return 0;
 				}
@@ -1535,7 +1576,7 @@ namespace HnaVB.WordEngine
 			{
 			}
 			int num = 0;
-			Paragraphs comObj = doc.Paragraphs;
+			Paragraphs comObj = only ?? doc.Paragraphs;
 			int count = comObj.Count;
 			for (int i = 1; i <= count; i++)
 			{
@@ -1546,7 +1587,8 @@ namespace HnaVB.WordEngine
 					comObj2 = comObj[i];
 					Range comObj3 = comObj2.Range;
 					string text = comObj3.Text ?? "";
-					if (text.Length < 3 || text.IndexOf('\t') >= 0 || (!MultiSpaceRun.IsMatch(text) && !SpaceBeforePunct.IsMatch(text) && !SpaceAfterOpenParen.IsMatch(text)) || comObj3.Fields.Count > 0)
+					// Đoạn có tab vẫn dọn: ba mẫu dưới không bao giờ khớp khoảng trắng nằm sát tab, còn dãy 4 dấu cách trở lên được giữ.
+					if (text.Length < 3 || (!MultiSpaceRun.IsMatch(text) && !SpaceBeforePunct.IsMatch(text) && !SpaceAfterOpenParen.IsMatch(text) && !MissingSpaceAfterPunct.IsMatch(text)) || comObj3.Fields.Count > 0)
 					{
 						continue;
 					}
@@ -1554,7 +1596,7 @@ namespace HnaVB.WordEngine
 					bool[] array = new bool[text.Length];
 					foreach (Match item in MultiSpaceRun.Matches(text))
 					{
-						if (!IsManualFillPlaceholderPrefix(text.Substring(0, item.Index)) && (item.Length < 4 || flag))
+						if (!IsManualFillGap(text, item.Index, item.Index + item.Length) && (item.Length < 4 || flag))
 						{
 							for (int j = item.Index + 1; j < item.Index + item.Length; j++)
 							{
@@ -1564,7 +1606,7 @@ namespace HnaVB.WordEngine
 					}
 					foreach (Match item2 in SpaceBeforePunct.Matches(text))
 					{
-						if (IsManualFillPlaceholderPrefix(text.Substring(0, item2.Index)) || (item2.Length >= 4 && !flag))
+						if (IsManualFillGap(text, item2.Index, item2.Index + item2.Length) || (item2.Length >= 4 && !flag))
 						{
 							continue;
 						}
@@ -1616,6 +1658,27 @@ namespace HnaVB.WordEngine
 						ComReleaser.Release(ref comObj4);
 						num3 = num4 - 1;
 					}
+					// Thêm dấu cách còn thiếu sau dấu câu, từ cuối đoạn lên để vị trí phía trước không đổi.
+					text = comObj3.Text ?? "";
+					start = comObj3.Start;
+					MatchCollection missing = MissingSpaceAfterPunct.Matches(text);
+					for (int m = missing.Count - 1; m >= 0; m--)
+					{
+						Match match = missing[m];
+						if (IsInUrlOrEmail(text, match.Index))
+						{
+							continue;
+						}
+						object Start2 = start + match.Index;
+						object End2 = start + match.Index + 1;
+						Range comObj5 = doc.Range(ref Start2, ref End2);
+						if (comObj5.Text == match.Value)
+						{
+							comObj5.InsertAfter(" ");
+							num++;
+						}
+						ComReleaser.Release(ref comObj5);
+					}
 					ComReleaser.Release(ref comObj3);
 				}
 				catch
@@ -1626,7 +1689,10 @@ namespace HnaVB.WordEngine
 					ComReleaser.Release(ref comObj2);
 				}
 			}
-			ComReleaser.Release(ref comObj);
+			if (only == null)
+			{
+				ComReleaser.Release(ref comObj);
+			}
 			return num;
 		}
 

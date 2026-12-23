@@ -510,12 +510,16 @@ namespace HnaVB.WordEngine
 			{
 				using (new SafeUndoScope(doc.Application, "HNA Văn bản Cài Đặt Căn Lề Trang"))
 				{
+					int sectionNo = 0;
 					foreach (Section item in (forCurrentSectionOnly && doc.Application.Selection != null && doc.Application.Selection.Sections != null) ? doc.Application.Selection.Sections : doc.Sections)
 					{
+						sectionNo++;
 						try
 						{
 							PageSetup comObj = item.PageSetup;
-							WdOrientation wdOrientation = (isLandscape ? WdOrientation.wdOrientLandscape : WdOrientation.wdOrientPortrait);
+							// Áp cho cả văn bản: phần sau (phụ lục) đang để ngang thì giữ ngang, không xoay dọc theo phần chính.
+							bool landscape = isLandscape || (!forCurrentSectionOnly && sectionNo > 1 && comObj.Orientation == WdOrientation.wdOrientLandscape);
+							WdOrientation wdOrientation = (landscape ? WdOrientation.wdOrientLandscape : WdOrientation.wdOrientPortrait);
 							if (comObj.Orientation != wdOrientation)
 							{
 								comObj.Orientation = wdOrientation;
@@ -547,8 +551,8 @@ namespace HnaVB.WordEngine
 								num2 = ((customHeightMm > 0f) ? customHeightMm : 297f);
 								targetPaper = WdPaperSize.wdPaperCustom;
 							}
-							float num3 = UnitConverter.MmToPt(isLandscape ? num2 : num);
-							float num4 = UnitConverter.MmToPt(isLandscape ? num : num2);
+							float num3 = UnitConverter.MmToPt(landscape ? num2 : num);
+							float num4 = UnitConverter.MmToPt(landscape ? num : num2);
 							PageSetupFormatter.ApplyPaperSizeIfNeeded(comObj, targetPaper, num3, num4);
 							if (Math.Abs(comObj.PageWidth - num3) > 0.5f)
 							{

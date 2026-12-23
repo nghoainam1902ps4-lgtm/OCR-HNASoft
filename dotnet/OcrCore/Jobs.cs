@@ -44,6 +44,62 @@ namespace OcrTiengViet
         public DateTime? Started, Finished;
     }
 
+    /// <summary>Thư mục tạm của app trong %TEMP% (ocr_tieng_viet): ảnh xem trước từng trang của một lần OCR, tệp Word giao cho
+    /// add-in. Đó là ảnh và chữ của văn bản người dùng quét nên không để lại sau khi dùng xong. Mọi lệnh xoá chỉ nhận thư mục con
+    /// trực tiếp của thư mục này (tên do app tự đặt, không lấy từ người dùng) và bỏ qua lỗi.</summary>
+    public static class OcrTemp
+    {
+        public static string Root { get { return Path.Combine(Path.GetTempPath(), "ocr_tieng_viet"); } }
+
+        /// <summary>Thư mục ảnh xem trước của một lần OCR; tên mang số tiến trình để lúc dọn biết app tạo ra nó còn chạy không.</summary>
+        public static string JobDir(string id) { return Path.Combine(Root, "p" + Process.GetCurrentProcess().Id + "_" + id); }
+
+        /// <summary>Xoá một thư mục con trực tiếp của thư mục tạm (thư mục ảnh của một lần OCR, thư mục tệp Word); đường dẫn khác thì bỏ qua.</summary>
+        public static void Remove(string dir)
+        {
+            try
+            {
+                if (dir == null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(dir)), Path.GetFullPath(Root), StringComparison.OrdinalIgnoreCase)) return;
+                if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return;      // lối tắt thư mục: không phải của app
+                Directory.Delete(dir, true);
+            }
+            catch { }
+        }
+
+        /// <summary>Thư mục p&lt;số tiến trình&gt;_… mà tiến trình đó không còn: app tạo ra nó đã tắt. Không chắc thì coi như còn chạy.</summary>
+        static bool OwnerGone(string name)
+        {
+            var m = Regex.Match(name, @"^p(\d+)_");
+            int pid;
+            if (!m.Success || !int.TryParse(m.Groups[1].Value, out pid)) return false;
+            try { using (Process.GetProcessById(pid)) return false; }
+            catch (ArgumentException) { return true; }       // không còn tiến trình mang số này
+            catch { return false; }
+        }
+
+        /// <summary>Dọn lúc mở / đóng app: xoá thư mục con của lần chạy trước bị tắt ngang (app tạo ra nó không còn chạy) và mọi
+        /// thư mục đã quá một ngày. Thư mục của cửa sổ app khác đang mở, tệp Word vừa giao mà Word chưa mở xong thì để yên.
+        /// Xoá cả thư mục ảnh xem trước của chế độ dòng lệnh bản cũ (ocr_tieng_viet_cli; nay không ghi nữa).</summary>
+        public static void Sweep()
+        {
+            try
+            {
+                string cli = Root + "_cli";
+                if (Directory.Exists(cli) && (File.GetAttributes(cli) & FileAttributes.ReparsePoint) == 0) Directory.Delete(cli, true);
+            }
+            catch { }
+            try
+            {
+                var root = new DirectoryInfo(Root);
+                if (!root.Exists) return;
+                DateTime old = DateTime.UtcNow.AddDays(-1);
+                foreach (var d in root.GetDirectories())
+                    if ((d.CreationTimeUtc < old && d.LastWriteTimeUtc < old) || OwnerGone(d.Name)) Remove(d.FullName);
+            }
+            catch { }
+        }
+    }
+
     /// <summary>Xử lý trang: đọc ảnh, chọn model, OCR (tự đọc kỹ), sửa chính tả – như app._run_job bản Python.</summary>
     public static class OcrPipeline
     {
@@ -103,7 +159,8 @@ namespace OcrTiengViet
             int scan;
             var image = LoadPage(page, out dpi, out scan);
             page.ScanDpi = scan;
-            try { Imaging.SavePreview(image, Path.Combine(job.Dir, "preview_" + idx + ".jpg")); page.HasPreview = true; } catch { }
+            if (job.Dir != null)              // chế độ dòng lệnh không xem trước: không ghi ảnh trang ra đĩa
+                try { Imaging.SavePreview(image, Path.Combine(job.Dir, "preview_" + idx + ".jpg")); page.HasPreview = true; } catch { }
             var sw = Stopwatch.StartNew();
             page.Model = TesseractEngine.ModelFor(o.Lang, page.ScanDpi);
             // Scan đủ nét: xoá dấu chìm xám, chữ thấm mặt sau, dấu đỏ trước khi nhận dạng

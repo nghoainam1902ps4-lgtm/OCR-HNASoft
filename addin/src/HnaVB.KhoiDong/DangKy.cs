@@ -44,12 +44,29 @@ namespace HnaVB.KhoiDong
             return string.Equals(Path.GetFileName(dir), "Thu_vien", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(dir) : dir;
         }
 
-        /// <summary>Khai báo còn đủ cho thư mục này (đúng đường dẫn cả hai bộ nạp, Word chưa tự tắt add-in).</summary>
+        /// <summary>Khai báo còn đủ cho thư mục này (đúng đường dẫn cả hai bộ nạp, Word chưa tự tắt và chưa chặn add-in).</summary>
         public static bool Du(string dir)
         {
             foreach (var b in BoNap())
                 if (!string.Equals(Doc(b.Key + @"\CLSID\" + ClsAddin + @"\InprocServer32", ""), Path.Combine(dir, "Thu_vien", b.Value), StringComparison.OrdinalIgnoreCase)) return false;
-            return Doc(KhoaAddin, "LoadBehavior") == "3";
+            return Doc(KhoaAddin, "LoadBehavior") == "3" && !BiChan(false);
+        }
+
+        /// <summary>Word đang chặn chính add-in này: mục của nó trong Resiliency\DisabledItems, có sau một lần Word sập mà người dùng đồng ý tắt add-in
+        /// (LoadBehavior vẫn là 3 nhưng Word không nạp). bo: bỏ các mục chặn đó, mục của add-in khác giữ nguyên.</summary>
+        static bool BiChan(bool bo)
+        {
+            bool co = false;
+            foreach (var v in Words)
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Office\" + v + @"\Word\Resiliency\DisabledItems", bo))
+                    if (k != null)
+                        foreach (var n in k.GetValueNames())
+                            if (k.GetValue(n) is byte[] b && Encoding.Unicode.GetString(b).IndexOf("HnaVB.Loader", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                co = true;
+                                if (bo) k.DeleteValue(n);
+                            }
+            return co;
         }
 
         public static void Bat(string dir)
@@ -74,16 +91,12 @@ namespace HnaVB.KhoiDong
             Ghi(KhoaAddin, "Description", "Chuẩn hóa thể thức văn bản và kiểm tra chính tả tiếng Việt - HNA Soft");
             Ghi(KhoaAddin, "LoadBehavior", 3);
             Ghi(KhoaAddin, "CommandLineSafe", 0);
+            BiChan(true);
             foreach (var v in Words)
             {
-                string word = @"Software\Microsoft\Office\" + v + @"\Word", res = word + @"\Resiliency";
-                // Word từng chặn chính add-in này (sau một lần Word sập): bỏ mục chặn của nó, các mục khác giữ nguyên.
-                using (var k = Registry.CurrentUser.OpenSubKey(res + @"\DisabledItems", true))
-                    if (k != null)
-                        foreach (var n in k.GetValueNames())
-                            if (k.GetValue(n) is byte[] b && Encoding.Unicode.GetString(b).IndexOf("HnaVB.Loader", StringComparison.OrdinalIgnoreCase) >= 0) k.DeleteValue(n);
+                string word = @"Software\Microsoft\Office\" + v + @"\Word";
                 // như bấm «Always enable this add-in»: Word 2013 trở lên hay tự tắt add-in khởi động quá 1 giây
-                if (v != "14.0" && Registry.CurrentUser.OpenSubKey(word) != null) Ghi(res + @"\DoNotDisableAddinList", ProgId, 1);
+                if (v != "14.0" && Registry.CurrentUser.OpenSubKey(word) != null) Ghi(word + @"\Resiliency\DoNotDisableAddinList", ProgId, 1);
             }
         }
 

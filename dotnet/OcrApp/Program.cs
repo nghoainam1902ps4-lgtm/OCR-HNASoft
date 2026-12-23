@@ -89,6 +89,9 @@ namespace OcrTiengViet.App
         [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
         [DllImport("kernel32.dll")] static extern bool AllocConsole();
         [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+        delegate bool CtrlHandler(int type);
+        [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(CtrlHandler handler, bool add);
+        static CtrlHandler onConsoleClose;       // giữ tham chiếu để bộ dọn rác không thu mất
 
         /// <summary>exe là ứng dụng cửa sổ: khi chạy dòng lệnh thì gắn vào cửa sổ dòng lệnh đã gọi nó (nếu đầu ra chưa bị
         /// chuyển hướng), hoặc mở cửa sổ dòng lệnh mới (chế độ web).</summary>
@@ -146,7 +149,10 @@ namespace OcrTiengViet.App
             Console.WriteLine("\n  App OCR tieng Viet (.NET) dang chay tai: " + url + "\n  (Dong cua so nay hoac nhan Ctrl+C de tat)\n");
             if (Environment.GetEnvironmentVariable("OCR_NO_BROWSER") != "1")
                 new System.Threading.Timer(_ => OpenBrowser(url), null, 1000, System.Threading.Timeout.Infinite);
-            AppDomain.CurrentDomain.ProcessExit += (s, e) => SpellCorrector.Shutdown();
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => { server.Cleanup(); SpellCorrector.Shutdown(); };
+            // Ctrl+C, đóng cửa sổ dòng lệnh: tiến trình bị tắt ngay, không qua ProcessExit – dọn uploads tại đây.
+            onConsoleClose = type => { server.Cleanup(); return false; };
+            SetConsoleCtrlHandler(onConsoleClose, true);
             server.Run();
             return 0;
         }
@@ -214,8 +220,8 @@ namespace OcrTiengViet.App
                 else files.Add(a);
             }
             if (files.Count == 0) { Help(); return 2; }
-            var job = new OcrJob { Id = "cli", Name = Path.GetFileName(files[0]), Options = o, Dir = Path.Combine(Path.GetTempPath(), "ocr_tieng_viet_cli") };
-            Directory.CreateDirectory(job.Dir);
+            OcrTemp.Sweep();
+            var job = new OcrJob { Id = "cli", Name = Path.GetFileName(files[0]), Options = o };      // Dir = null: không ghi ảnh xem trước
             foreach (string f in files)
             {
                 string ext = Path.GetExtension(f).ToLowerInvariant();

@@ -62,6 +62,14 @@ VINTERN_ROOTS = [
     "torch", "torchvision", "transformers", "numpy", "huggingface_hub",
     "accelerate", "timm", "einops", "safetensors",
 ]
+# Gói mà thư viện Vintern cần nhưng danh sách wheel (vintern_wheels.json) KHÔNG có, vì danh sách = gói của Vintern
+# trừ đi gói đã nằm trong sp-core lúc lập. Danh sách được lưu đệm và dùng lại, nên sp-core mà bớt các gói này thì
+# «Tải Vintern» tải xong vẫn không chạy (requests -> import certifi). check_vintern_needs_core() kiểm tra mỗi lần dựng.
+VINTERN_NEEDS_CORE = {
+    "requests": ["certifi", "idna"],
+    "torch": ["typing-extensions"],
+    "huggingface-hub": ["typing-extensions"],
+}
 
 # Phần của Python không cần khi chạy app
 RUNTIME_SKIP_DIRS = {
@@ -103,18 +111,27 @@ def size_mb(path: Path) -> float:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1048576
 
 
-def closure(roots: list[str]) -> dict[str, metadata.Distribution]:
-    """Các gói trong roots cùng toàn bộ gói mà chúng phụ thuộc (đang cài trong .venv)."""
+def closure(roots: list[str], required: bool = False) -> dict[str, metadata.Distribution]:
+    """Các gói trong roots cùng toàn bộ gói mà chúng phụ thuộc (đang cài trong .venv).
+
+    required=True (thư viện dùng chung, đóng thẳng vào bản cài): thiếu gói nào trong .venv thì dừng, vì bỏ qua là
+    bản cài thiếu thư viện mà lúc dựng không ai thấy. required=False (thư viện Vintern): chỉ cảnh báo, vì .venv của
+    máy chỉ dùng Tesseract không cài torch/transformers và khi đó dùng danh sách wheel đã lưu."""
     found: dict[str, metadata.Distribution] = {}
-    stack = list(roots)
+    missing: dict[str, str] = {}   # gói thiếu -> gói cần nó
+    stack = [(r, "") for r in roots]
     while stack:
-        name = canonicalize_name(stack.pop())
-        if name in found:
+        raw, needed_by = stack.pop()
+        name = canonicalize_name(raw)
+        if name in found or name in missing:
             continue
         try:
             dist = metadata.distribution(name)
         except metadata.PackageNotFoundError:
-            log(f"  [canh bao] khong thay goi '{name}' trong .venv - bo qua")
+            if required:
+                missing[name] = needed_by
+            else:
+                log(f"  [canh bao] khong thay goi '{name}' trong .venv - bo qua")
             continue
         found[name] = dist
         if name in NO_DEPS:
@@ -122,8 +139,34 @@ def closure(roots: list[str]) -> dict[str, metadata.Distribution]:
         for spec in dist.requires or []:
             req = Requirement(spec)
             if req.marker is None or req.marker.evaluate({"extra": ""}):
-                stack.append(req.name)
+                stack.append((req.name, name))
+    if missing:
+        names = sorted(missing)
+        detail = ", ".join(n + (f" (can cho {missing[n]})" if missing[n] else "") for n in names)
+        raise SystemExit(
+            f"[LOI] .venv thieu goi cua thu vien dung chung (sp-core): {detail}\n"
+            "      Khong dong goi: ban cai se thieu thu vien nay. Cai vao .venv roi chay lai:\n"
+            "        .venv\\Scripts\\python.exe -m pip install -r requirements.txt\n"
+            f"      (hoac chi goi thieu:  .venv\\Scripts\\python.exe -m pip install {' '.join(names)})")
     return found
+
+
+def check_vintern_needs_core(manifest: Path, core: dict[str, metadata.Distribution]) -> None:
+    """Dừng nếu danh sách wheel của Vintern cần một gói mà cả danh sách lẫn sp-core đều không có.
+
+    Chỉ kiểm tra các cặp ghi trong VINTERN_NEEDS_CORE (vd có requests thì sp-core phải có certifi), không đọc lại
+    phụ thuộc của từng wheel: máy dựng thường không cài thư viện Vintern nên không có metadata để đọc. Gói mới của
+    Vintern mà cần thêm gói trong sp-core thì thêm vào VINTERN_NEEDS_CORE."""
+    import json
+
+    wheels = {canonicalize_name(w["name"]) for w in json.loads(manifest.read_text(encoding="utf-8"))["wheels"]}
+    have = wheels | set(core)
+    lacking = sorted({f"{need} (can cho {pkg})" for pkg, needs in VINTERN_NEEDS_CORE.items() if pkg in wheels
+                      for need in map(canonicalize_name, needs) if need not in have})
+    if lacking:
+        raise SystemExit(
+            f"[LOI] {manifest.name} can goi khong co trong danh sach wheel lan sp-core: {', '.join(lacking)}\n"
+            "      «Tai Vintern» se tai xong roi loi. Them goi do vao CORE_ROOTS / requirements.txt va cai vao .venv.")
 
 
 def _fetch(url: str, method: str = "GET"):
@@ -479,6 +522,7 @@ def make_icon(path: Path) -> None:
 
 
 def stage() -> None:
+    core = closure(CORE_ROOTS, required=True)   # thiếu gói thì dừng ngay ở đây, trước khi xoá build\stage cũ
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
@@ -491,12 +535,12 @@ def stage() -> None:
     stage_runtime(STAGE / "runtime")
 
     log("3/5 Thu vien dung chung...")
-    core = closure(CORE_ROOTS)
     copy_dists(core, STAGE / "sp-core")
 
     log("4/5 Thu vien cua Vintern (khong dong goi - app tai ve khi bam «Tai Vintern»)...")
     vintern = {k: v for k, v in closure(VINTERN_ROOTS).items() if k not in core}
     write_vintern_manifest(vintern, STAGE / "app" / "vintern_wheels.json")
+    check_vintern_needs_core(STAGE / "app" / "vintern_wheels.json", core)
 
     log("5/5 Tesseract...")
     stage_tesseract(STAGE / "tesseract")

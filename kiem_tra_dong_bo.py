@@ -417,24 +417,46 @@ def main() -> int:
             lost = [f"{todo[i][0]}: {m} {v!r} / {b.get(m)!r}" for i, (k, b) in enumerate(zip(clean, back)) for m, v in k.items() if m not in ("id", "co_san") and b.get(m) != v]
             check(len(back) == len(clean) and not lost, f"add-in giữ nguyên cả {len(kv.schema())} thông số", " ; ".join(lost[:4]) or (r.stderr or r.stdout)[-500:])
 
-            # 5: cấu hình chuyển từ add-in cũ để trống tên cơ quan cấp trên (tên Agribank không ngắt hai dòng): cả hai bản lấy lại
-            # giá trị của quy chuẩn có sẵn, giữ nguyên chỉnh sửa khác của người dùng
+            # 5: cấu hình chuyển từ add-in cũ để trống tên cơ quan cấp trên (tên Agribank không ngắt hai dòng), từ khoá nhận biết
+            # (tự nhận diện hỏng) và ghi gốc nd30 cho Agribank: cả hai bản lấy lại giá trị của quy chuẩn có sẵn, giữ nguyên chỉnh
+            # sửa khác của người dùng
             hong = tmp / "hong"
             hong.mkdir()
             shutil.copy2(ROOT / "kieu_van_ban" / "kieu_co_san.json", hong)
             std = next(k for k in kv.info()["goc"] if k["id"] == "agribank")
-            (hong / "kieu_tu_tao.json").write_text(json.dumps({"phien_ban": 3, "du_phong": "agribank", "da_nhap": ["agribank"],
-                                                              "kieu": [dict(std, co_quan_tren_chu="", le_trai=33)]}, ensure_ascii=False), encoding="utf-8")
             env = dict(os.environ, KIEU_VAN_BAN_DIR=str(hong))
-            r = subprocess.run([sys.executable, "-X", "utf8", "-c", "import kieu_van_ban as k; g = k.get('agribank'); print(g['co_quan_tren_chu'] + '|' + str(float(g['le_trai'])))"],
-                               cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            py = r.stdout.strip()
-            ps = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $g = [Reflection.Assembly]::LoadFrom('%s').GetType('OcrTiengViet.KieuStore')::Get('agribank').Values; "
-                  "$g['co_quan_tren_chu'] + '|' + ([double]$g['le_trai']).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)" % ADDIN_DLL)
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            cs = r.stdout.strip()
-            want = std["co_quan_tren_chu"] + "|33.0"
-            check(py == want and cs == want, "cấu hình cũ thiếu tên cơ quan cấp trên được lấy lại (Python và .NET)", f"{py!r} / {cs!r} {r.stderr[-300:]}")
+            PY = "import kieu_van_ban as k; g = k.get('agribank'); print('|'.join([g['co_quan_tren_chu'], str(float(g['le_trai'])), g['goc'], ','.join(g['nhan_biet'])]))"
+            PS = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $g = [Reflection.Assembly]::LoadFrom('%s').GetType('OcrTiengViet.KieuStore')::Get('agribank').Values; "
+                  "$g['co_quan_tren_chu'] + '|' + ([double]$g['le_trai']).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + '|' + $g['goc'] + '|' + ($g['nhan_biet'] -join ',')" % ADDIN_DLL)
+
+            def doc(lenh):
+                r = subprocess.run(lenh, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                return r.stdout.strip() or (r.stderr or "")[-300:]
+
+            def hai_ban():
+                return doc([sys.executable, "-X", "utf8", "-c", PY]), doc(["powershell", "-NoProfile", "-Command", PS])
+
+            cu = {"phien_ban": 3, "du_phong": "agribank", "da_nhap": ["agribank"], "kieu": [dict(std, co_quan_tren_chu="", le_trai=33, goc="nd30", nhan_biet=[])]}
+            (hong / "kieu_tu_tao.json").write_text(json.dumps(cu, ensure_ascii=False), encoding="utf-8")
+            py, cs = hai_ban()
+            want = "|".join([std["co_quan_tren_chu"], "33.0", "agribank", ",".join(std["nhan_biet"])])
+            check(py == want and cs == want, "cấu hình cũ thiếu tên cơ quan cấp trên, từ khoá nhận biết, sai gốc được lấy lại (Python và .NET)", f"{py!r} / {cs!r}")
+
+            # 6: chỉ sửa chữa một lần – người dùng để trống tên cơ quan cấp trên rồi lưu thì lần đọc sau vẫn trống
+            doc([sys.executable, "-X", "utf8", "-c", "import kieu_van_ban as k; k.edit({'luu': [dict(k.get('agribank'), co_quan_tren_chu='')]})"])
+            py, cs = hai_ban()
+            want = "|".join(["", "33.0", "agribank", ",".join(std["nhan_biet"])])
+            check(py == want and cs == want, "người dùng để trống tên cơ quan cấp trên thì giữ trống (Python và .NET)", f"{py!r} / {cs!r}")
+
+            # 7: tệp của người dùng hỏng (ghi dở) hay rỗng: cả hai bản dùng quy chuẩn có sẵn, tệp hỏng được đổi tên để giữ lại
+            want = "|".join([std["co_quan_tren_chu"], "%.1f" % std["le_trai"], "agribank", ",".join(std["nhan_biet"])])
+            got = []
+            for text in ('{"kieu": [', ""):
+                for lenh in ([sys.executable, "-X", "utf8", "-c", PY], ["powershell", "-NoProfile", "-Command", PS]):
+                    (hong / "kieu_tu_tao.json").write_text(text, encoding="utf-8")
+                    got.append(doc(lenh))
+            giu = len(list(hong.glob("kieu_tu_tao.json.hong-*")))
+            check(all(g == want for g in got) and giu >= 1, "tệp quy chuẩn của người dùng hỏng hoặc rỗng: dùng quy chuẩn có sẵn, giữ lại tệp hỏng (Python và .NET)", f"{got!r} giữ {giu}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("KẾT QUẢ: " + ("ba bản khớp nhau." if not errors else f"{len(errors)} mục LỆCH – sửa cho khớp trước khi đóng gói."))

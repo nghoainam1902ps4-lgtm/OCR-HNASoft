@@ -66,7 +66,8 @@ namespace HnaVB.Core.Calculation
 	/// <summary>Tính một ô, tính theo hàng, tính theo cột trên bảng đã đọc ra. Không đụng tới Word nên kiểm thử riêng được.</summary>
 	public sealed class TableCalc
 	{
-		private static readonly Regex TotalText = new Regex(@"^(tổng(?! công ty| cục| giám| kho| đài| liên| bí| thầu)\b|cộng\s*(:|$|\(|\d|[IVX]+\b|tổng\b|dồn\b|trang\b|nhóm\b|phần\b|mục\b|chương\b|cả\b|chung\b))", RegexOptions.IgnoreCase);
+		// «Tổng» chỉ nhận theo danh sách cho phép («Tổng», «Tổng số», «Tổng I», «Tổng (1+2)», «Tổng nhóm 1», «Tổng cộng…», «Tổng thanh toán», «Tổng chung»), không loại trừ từng tên: nhận nhầm «Tổng dư nợ» thì âm thầm bỏ một dòng số liệu khỏi tổng và ghi đè nó, còn sót một nhãn lạ thì người dùng thấy ngay vì bảng báo «chưa có dòng tổng»
+		private static readonly Regex TotalText = new Regex(@"^(tổng\s+cộng\b|tổng(\s+số)?(\s+tiền|\s+giá\s+trị)?\s+thanh\s+toán\b|tổng\s+(chung|toàn\s+bộ)\b|tổng(\s+số)?(\s+tiền)?(\s+(nhóm|phần|mục|chương))?\s*((?-i:[IVX]+|[A-Z])\s*)?($|[^\p{L}\s])|cộng\s*(:|$|\(|\d|[IVX]+\b|tổng\b|dồn\b|trang\b|nhóm\b|phần\b|mục\b|chương\b|cả\b|chung\b))", RegexOptions.IgnoreCase);
 
 		private static readonly Regex IndexCell = new Regex(@"^\(?\s*(\d{1,2}|[A-Za-z]{1,2})\s*\)?$|^\(?\s*\d{1,2}\s*\)?\s*=.*$");
 
@@ -75,6 +76,9 @@ namespace HnaVB.Core.Calculation
 		private static readonly Regex RatioName = new Regex(@"^(tỷ|tỉ) (lệ|trọng)\b|^cơ cấu\b", RegexOptions.IgnoreCase);
 
 		private static readonly Regex ShareName = new Regex(@"tỷ trọng|tỉ trọng|cơ cấu", RegexOptions.IgnoreCase);
+
+		/// <summary>Dấu «%» trên tiêu đề là đơn vị của cột («Tỷ lệ (%)», «Lãi suất (%/năm)», «% hoàn thành»), không phải mức ghi kèm tên cột («Thuế GTGT (10%)», «Chiết khấu 5%»).</summary>
+		private static readonly Regex PercentUnit = new Regex(@"(?<!\d\s*)%");
 
 		private static readonly Regex PriceName = new Regex(@"đơn giá|^giá\b|định mức|mức (chi|thu|phí)|lãi suất|hệ số", RegexOptions.IgnoreCase);
 
@@ -223,13 +227,23 @@ namespace HnaVB.Core.Calculation
 			return numbers.Count < filled.Count && numbers.All(c => Regex.IsMatch(Clean(c.Text), "^(19|20)\\d\\d$"));
 		}
 
+		/// <summary>Dòng 2 ghi năm chỉ là tiêu đề khi không mở đầu bằng tên dòng («| 2024 | 2025 | +/-»), hoặc các năm nằm dưới ô tiêu đề gộp; «Lương | 2000» dưới «Nội dung | Số tiền» là số liệu.</summary>
+		private bool IsSecondYearRow(List<CalcCell> filled) => IsYearRow(filled) && (IsNumber(filled[0]) || filled.Where(IsNumber).All(c => !(At(1, c.Column) is CalcCell up) || up.Span > 1));
+
+		/// <summary>Dòng 1 lấy số làm tên cột: «Kỳ hạn (tháng) | 6 | 12», «Nhóm nợ | 1 | 2 | 3». Chỉ nhận từ hai số nguyên ngắn trở lên: «Dư nợ gốc | 500.000.000» ở bảng không có tiêu đề là số liệu.</summary>
+		private bool IsNumberedHeader(List<CalcCell> filled)
+		{
+			var numbers = filled.Where(IsNumber).ToList();
+			return RowCount > 1 && !IsNumber(filled[0]) && numbers.Count > 1 && numbers.All(c => Regex.IsMatch(Clean(c.Text), @"^\d{1,4}$"));
+		}
+
 		private int CountHeaderRows()
 		{
 			int row = 1;
 			for (; row <= RowCount; row++)
 			{
 				List<CalcCell> filled = Row(row).Where(c => Clean(c.Text).Length > 0).ToList();
-				if (filled.Any(IsNumber) && !IsIndexRow(filled) && !(row <= 2 && IsYearRow(filled)))
+				if (filled.Any(IsNumber) && !IsIndexRow(filled) && !(row == 1 ? IsYearRow(filled) || IsNumberedHeader(filled) : row == 2 && IsSecondYearRow(filled)))
 				{
 					break;
 				}
@@ -384,16 +398,16 @@ namespace HnaVB.Core.Calculation
 			{
 				return true;
 			}
-			return Enumerable.Range(1, HeaderRows).Any(r => Clean(At(r, column)?.Text).IndexOf('%') >= 0) ? false : (bool?)null;
+			return Enumerable.Range(1, HeaderRows).Any(r => PercentUnit.IsMatch(Clean(At(r, column)?.Text))) ? false : (bool?)null;
 		}
 
 		private bool WritesSign(int column) => PercentSign.TryGetValue(column, out bool chosen) ? chosen : SignOf(column) ?? !NoSign;
 
-		/// <summary>Ô này ghi phần trăm: có dấu «%» trong ô hoặc trên tiêu đề cột.</summary>
-		public bool IsPercent(int row, int column) => HasSign(At(row, column)) || Headers[column].IndexOf('%') >= 0;
+		/// <summary>Ô này ghi phần trăm: có dấu «%» trong ô hoặc tiêu đề cột ghi đơn vị «%».</summary>
+		public bool IsPercent(int row, int column) => HasSign(At(row, column)) || PercentUnit.IsMatch(Headers[column]);
 
-		/// <summary>Cột phần trăm: tiêu đề có «%» hoặc là «Tỷ lệ», «Tỷ trọng», «Cơ cấu», hoặc có ô ghi dấu «%».</summary>
-		public bool IsRatioColumn(int column) => Headers[column].IndexOf('%') >= 0 || RatioName.IsMatch(Headers[column]) || DataRows().Any(r => HasSign(At(r, column)));
+		/// <summary>Cột phần trăm: tiêu đề ghi đơn vị «%» hoặc là «Tỷ lệ», «Tỷ trọng», «Cơ cấu», hoặc có ô ghi dấu «%».</summary>
+		public bool IsRatioColumn(int column) => PercentUnit.IsMatch(Headers[column]) || RatioName.IsMatch(Headers[column]) || DataRows().Any(r => HasSign(At(r, column)));
 
 		/// <summary>Tên hàng để chọn khi tính theo cột: chữ đầu tiên của hàng («Thu nhập»), bỏ số thứ tự.</summary>
 		public string RowLabel(int row)
@@ -464,7 +478,7 @@ namespace HnaVB.Core.Calculation
 		}
 
 		/// <summary>Số ở cột «Lãi suất (%)» ghi 7,5 không kèm dấu «%»: khi nhân, chia phải hiểu là 7,5%.</summary>
-		private decimal Rate(int row, int column, decimal value) => Headers[column].IndexOf('%') >= 0 && !HasSign(At(row, column)) ? value / 100m : value;
+		private decimal Rate(int row, int column, decimal value) => PercentUnit.IsMatch(Headers[column]) && !HasSign(At(row, column)) ? value / 100m : value;
 
 		private string Show(int row, int column, bool rate = false)
 		{
@@ -610,7 +624,7 @@ namespace HnaVB.Core.Calculation
 			return plan;
 		}
 
-		/// <summary>Theo cột, cộng các hàng phía trên cho từng cột columns, ghi vào totalRow (null: thêm một dòng «Tổng cộng»). main: cột lấy tổng để ghi «Bằng chữ». Cột phần trăm, đơn giá, lãi suất hiện ra nhưng không tích sẵn.</summary>
+		/// <summary>Theo cột, cộng các hàng phía trên cho từng cột columns, ghi vào totalRow (null: thêm một dòng «Tổng cộng»). main: cột lấy tổng để ghi «Bằng chữ»; -1: cột cuối cùng trong các cột được tích sẵn. Cột phần trăm, đơn giá, lãi suất hiện ra nhưng không tích sẵn.</summary>
 		public CalcPlan SumColumns(IList<int> columns, int? totalRow, int main, int? places, bool automatic)
 		{
 			var plan = new CalcPlan();
@@ -626,7 +640,7 @@ namespace HnaVB.Core.Calculation
 				plan.Writes.AddRange(one.Writes);
 				plan.Notes.AddRange(one.Notes.Where(x => !plan.Notes.Contains(x)));
 				one.Total.Optional = columns.Count > 1 && ((IsRatioColumn(k) && !ShareName.IsMatch(Headers[k])) || PriceName.IsMatch(Headers[k]));       // cộng đơn giá, lãi suất thì vô nghĩa
-				if (k == main || plan.Total == null || (plan.Total.Optional && !one.Total.Optional && plan.Total.Cell.Column != main))
+				if (k == main || plan.Total == null || (plan.Total.Cell.Column != main && (!one.Total.Optional || plan.Total.Optional)))
 				{
 					plan.Total = one.Total;
 				}
@@ -665,7 +679,7 @@ namespace HnaVB.Core.Calculation
 		/// <summary>Số của một ô để thay vào công thức: 7,5 kèm dấu % với ô «7,5%» hoặc cột «Lãi suất (%)».</summary>
 		private NamedNumber Named(int row, int column, decimal value)
 		{
-			bool sign = HasSign(At(row, column)), rate = !sign && Headers[column].IndexOf('%') >= 0;
+			bool sign = HasSign(At(row, column)), rate = !sign && PercentUnit.IsMatch(Headers[column]);
 			return new NamedNumber { Value = sign ? value * 100m : value, Percent = sign || rate };
 		}
 
@@ -740,7 +754,7 @@ namespace HnaVB.Core.Calculation
 				return plan;
 			}
 			string label = RowLabel(target);
-			bool ratio = label.IndexOf('%') >= 0 || RatioName.IsMatch(label);
+			bool ratio = PercentUnit.IsMatch(label) || RatioName.IsMatch(label);
 			foreach (int k in columns)
 			{
 				CalcCell cell = At(target, k);

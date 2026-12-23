@@ -57,11 +57,17 @@ namespace HnaVB.WordEngine.Builders
 								continue;
 							}
 							string[] array = text3.Split(new char[3] { '\r', '\n', '\v' }, StringSplitOptions.RemoveEmptyEntries);
+							bool recipientCell = false;
 							for (int k = 0; k < array.Length; k++)
 							{
 								string text4 = array[k].Trim();
 								if (string.IsNullOrEmpty(text4))
 								{
+									continue;
+								}
+								if (recipientCell)
+								{
+									headerData.RecipientLines.Add(text4);
 									continue;
 								}
 								string text5 = ConvertToUnsigned(text4).ToUpperInvariant();
@@ -86,7 +92,7 @@ namespace HnaVB.WordEngine.Builders
 											text = text4;
 										}
 									}
-									else if (text5.Contains("NGAY ") && (text5.Contains("THANG ") || text5.Contains("NAM ")))
+									else if (HeaderRebuilder.IsHeaderDateText(text5))
 									{
 										if (string.IsNullOrEmpty(text2))
 										{
@@ -97,6 +103,8 @@ namespace HnaVB.WordEngine.Builders
 									{
 										if (text5.StartsWith("KINH GUI") || text5.StartsWith("KINH TRINH") || RegexPatterns.DirectRecipient.IsMatch(text4))
 										{
+											recipientCell = true;
+											headerData.RecipientLines.Add(text4);
 											continue;
 										}
 										if (RegexPatterns.DispatchSubject.IsMatch(text4) || text5.StartsWith("V/V ") || text5.StartsWith("V/V:") || text5.StartsWith("V/V.") || (!string.IsNullOrEmpty(headerData.DispatchSubject) && !HeaderRebuilder.IsNationalOrMottoText(text5) && !RegexPatterns.AdminAgency.IsMatch(text4) && !RegexPatterns.PartyAgency.IsMatch(text4)))
@@ -160,7 +168,7 @@ namespace HnaVB.WordEngine.Builders
 								{
 									text = text6;
 								}
-								else if (string.IsNullOrEmpty(text2) && text7.Contains("NGAY ") && (text7.Contains("THANG ") || text7.Contains("NAM ")))
+								else if (string.IsNullOrEmpty(text2) && HeaderRebuilder.IsHeaderDateText(text7))
 								{
 									text2 = text6;
 								}
@@ -230,7 +238,7 @@ namespace HnaVB.WordEngine.Builders
 									text = text10;
 								}
 							}
-							else if (text11.Contains("NGAY ") && (text11.Contains("THANG ") || text11.Contains("NAM ")))
+							else if (HeaderRebuilder.IsHeaderDateText(text11))
 							{
 								flag = true;
 								if (string.IsNullOrEmpty(text2))

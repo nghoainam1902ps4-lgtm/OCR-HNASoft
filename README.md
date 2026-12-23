@@ -358,7 +358,7 @@ Gói ban đầu 148 MB (giải nén 282 MB); hiện 76 MB (122 MB), không tách
   ProtonX trên 353 dòng thử (từng token, từng câu); bản đóng gói nén 4/8-bit (xem trên).
 - Dòng dài được chia thành đoạn ≤ 40 từ (mô hình chỉ viết ra tối đa 128 token). So bản OCR với câu mô hình viết lại:
   khác dấu → tự sửa (trong tên riêng thì tô vàng); khác chữ → tự sửa khi từ OCR không phải âm tiết tiếng Việt và lệch
-  1–2 chữ (`1ý` → `lý`, `llội` → `Hội`), còn lại tô vàng; thêm/bớt từ, số, chữ viết tắt, tiếng nước ngoài, thuật ngữ
+  1–2 chữ (`Đ1ều` → `Điều`, `llội` → `Hội`), còn lại tô vàng; thêm/bớt từ, số (kể cả `12` → `13`, `2a` → `la`), chữ viết tắt, tiếng nước ngoài, thuật ngữ
   trong từ điển nghiệp vụ: không đụng tới.
 - Từ điển (như VBTM, thư mục `tu_dien\`): `tudien.txt` (từ điển chính của VBTM, ~79.000 từ), `tudung.txt` (từ đúng:
   không bao giờ sửa / tô vàng), `tusai.txt` (từ sai: luôn tô vàng; viết `từ sai => từ đúng` thì tự sửa). Từ điển dùng để:

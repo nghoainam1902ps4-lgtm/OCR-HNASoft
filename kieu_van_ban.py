@@ -29,6 +29,7 @@ USER_FILE = "kieu_tu_tao.json"
 TU_DONG = "tu_dong"
 MAC_DINH = "nd30"             # nền cho thông số thiếu
 DU_PHONG = "agribank"         # văn bản không nhận biết được thì dùng (người dùng đổi được)
+SUA_CHUA = 1                  # mức sửa chữa dữ liệu cũ đã ghi vào tệp (sua_chua): mỗi mức chỉ làm một lần
 _lock = threading.Lock()
 
 
@@ -58,10 +59,24 @@ def _retry(action):
             time.sleep(0.05)
 
 
-def _read(path: Path) -> dict:
+def _read(path: Path, user: bool = False) -> dict:
+    """user: tệp của người dùng – hỏng (mất điện lúc đang ghi, sửa tay sai) thì đổi tên để giữ lại và coi như chưa có gì;
+    không thì mọi lần xuất Word và cả màn hình cài đặt đều báo lỗi, không tự sửa được."""
     try:
-        data = json.loads(_retry(lambda: path.read_text(encoding="utf-8-sig")))
+        text = _retry(lambda: path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
+        return {}
+    if not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        if not user:
+            raise
+        try:
+            path.rename(path.with_name(path.name + time.strftime(".hong-%Y%m%d-%H%M%S")))
+        except OSError:
+            pass
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -139,7 +154,10 @@ def _sanitize(kind: dict, fields: list[dict], builtin: dict[str, dict]) -> dict:
     """Giữ thông số đúng kiểu dữ liệu, trong khoảng cho phép; thiếu thì lấy theo quy chuẩn gốc của kiểu."""
     kind = _upgrade(kind)
     kid = str(kind.get("id") or "")
-    goc = kind.get("goc") if kind.get("goc") in builtin else kid if kid in builtin else MAC_DINH
+    goc = kind.get("goc")
+    if kid in builtin:
+        goc = builtin[kid].get("goc") or kid    # quy chuẩn có sẵn không đổi được gốc (add-in cũ từng ghi nd30 cho Agribank)
+    goc = goc if goc in builtin else kid if kid in builtin else MAC_DINH
     base = builtin.get(kid) or builtin.get(goc) or {}
     out = {"id": kid, "co_san": kid in builtin}
     for f in fields:
@@ -232,20 +250,26 @@ class _Store:
         self.builtin = {k["id"]: k for k in raw}
         path = user_dir() / USER_FILE
         existed = path.exists()
-        data = _read(path)
+        data = _read(path, user=True)
         self.saved = {k["id"]: k for k in data.get("kieu", []) if isinstance(k, dict) and k.get("id")}
         self.du_phong = _du_phong(data)
         self.da_nhap = [str(x) for x in data.get("da_nhap", [])]
-        # add-in đến bản 1.1.2 chuyển quy chuẩn có sẵn từ cấu hình cũ mà để trống tên cơ quan cấp trên (tên Agribank
-        # không còn ngắt thành hai dòng): lấy lại giá trị của quy chuẩn có sẵn
-        for kid in self.da_nhap:
-            k, b = self.saved.get(kid), self.builtin.get(kid)
-            if (k is not None and b is not None and not str(k.get("co_quan_tren_chu") or "").strip()
-                    and str(b.get("co_quan_tren_chu") or "").strip()):
-                k["co_quan_tren_chu"] = b["co_quan_tren_chu"]
+        # add-in đến bản 1.1.3 chuyển quy chuẩn có sẵn từ cấu hình cũ mà để trống tên cơ quan cấp trên (tên Agribank không
+        # còn ngắt thành hai dòng) và từ khoá nhận biết (tự nhận diện không còn nhận ra văn bản Công an, Công đoàn...): lấy
+        # lại giá trị của quy chuẩn có sẵn. Lần ghi kế tiếp lưu kết quả kèm sua_chua, từ đó không sửa nữa (mỗi mức một lần,
+        # sau đó người dùng sửa sao giữ vậy).
+        if not isinstance(data.get("sua_chua"), (int, float)) or data["sua_chua"] < SUA_CHUA:
+            for kid in self.da_nhap:
+                k, b = self.saved.get(kid), self.builtin.get(kid)
+                if k is None or b is None:
+                    continue
+                if not str(k.get("co_quan_tren_chu") or "").strip() and str(b.get("co_quan_tren_chu") or "").strip():
+                    k["co_quan_tren_chu"] = b["co_quan_tren_chu"]
+                if not k.get("nhan_biet") and b.get("nhan_biet"):
+                    k["nhan_biet"] = list(b["nhan_biet"])
         # kiểu tự tạo của phiên bản cũ nằm trong thư mục app: chuyển một lần sang tệp chung
         if user_dir() != DIR and (DIR / USER_FILE).exists():
-            old = _read(DIR / USER_FILE)
+            old = _read(DIR / USER_FILE, user=True)
             new = [k for k in old.get("kieu", []) if isinstance(k, dict) and k.get("id")
                    and k["id"] not in self.da_nhap and k["id"] not in self.saved]
             if new:
@@ -285,7 +309,8 @@ class _Store:
             v.pop("co_san")
             kinds.append(v)
         data = {"ghi_chu": "Quy chuẩn thể thức tự tạo / đã chỉnh sửa, dùng chung cho OCR Python, OCR .NET và add-in Word HNA Văn bản.",
-                "phien_ban": 3, "du_phong": self.fallback_id(), "da_nhap": self.da_nhap, "kieu": kinds}
+                "phien_ban": 3, "du_phong": self.fallback_id(), "da_nhap": self.da_nhap, "sua_chua": SUA_CHUA,
+                "kieu": kinds}
         tmp = folder / f"{USER_FILE}.{uuid.uuid4().hex[:8]}.tmp"
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         try:

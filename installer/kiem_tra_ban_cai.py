@@ -4,7 +4,8 @@
 
 build_installer.py --test gọi file này. Đi qua đường xử lý thật của app (_run_job) với Tesseract cho:
 ảnh PNG, PDF chữ vector, PDF scan 300 dpi (có bước làm sạch trang scan), rồi xuất Word.
-Thiếu gói nào (vd numpy chỉ có khi tải Vintern) thì báo lỗi và trả mã 1.
+Thiếu gói nào (vd numpy chỉ có khi tải Vintern) thì báo lỗi và trả mã 1. Cuối cùng kiểm tra certifi nạp được từ
+thư viện của bản cài (nút «Tải Vintern» cần, mà đường xử lý Tesseract không đụng tới nên thiếu cũng không lộ ra).
 """
 import os
 import shutil
@@ -89,7 +90,23 @@ def main() -> int:
     if not app.VINTERN_LIBS and not app._vintern_downloadable():
         print("  [LOI] khong co vintern_wheels.json - nguoi dung se khong tai duoc Vintern")
         failed += 1
+    failed += not check_certifi()
     return 1 if failed else 0
+
+
+def check_certifi() -> bool:
+    """certifi phải nằm trong thư viện của bản cài: «Tải Vintern» (huggingface_hub -> requests -> import certifi) và
+    tải qua HTTPS trên máy ít chứng chỉ gốc cần nó, mà danh sách wheel của Vintern không kèm (coi như đã có sẵn)."""
+    try:
+        import certifi
+
+        pem = Path(certifi.where())
+        ok = pem.is_file() and pem.stat().st_size > 10_000
+        note = f"{pem} ({pem.stat().st_size // 1024} KB)" if ok else f"khong thay bo chung chi {pem}"
+    except ImportError as exc:
+        ok, note = False, f"khong nap duoc ({exc}) - «Tai Vintern» se loi sau khi tai xong thu vien"
+    print(f"  [{'OK' if ok else 'LOI'}] certifi: {note}")
+    return ok
 
 
 if __name__ == "__main__":

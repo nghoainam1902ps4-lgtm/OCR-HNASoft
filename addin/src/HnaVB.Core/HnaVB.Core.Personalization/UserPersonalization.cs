@@ -529,6 +529,9 @@ namespace HnaVB.Core.Personalization
 		/// <summary>Trạng thái các quy chuẩn lúc đọc từ cấu hình chung (KieuBridge); null: không đọc từ đó.</summary>
 		public Dictionary<string, string> RulePackBaseline { get; set; }
 
+		/// <summary>Các quy chuẩn trong tệp cấu hình riêng của add-in đã được chuyển sang cấu hình chung (kieu_da_chuyen).</summary>
+		public bool KindsMigrated { get; set; }
+
 		public void EnsureAllBuiltInRulePacks()
 		{
 			if (RulePackConfigs == null)

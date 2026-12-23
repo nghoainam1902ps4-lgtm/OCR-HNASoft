@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -30,9 +31,11 @@ namespace OcrTiengViet
     /// Mô hình viết lại từng câu; chỉ những chỗ khác bản OCR mới được xét, theo các luật:
     /// - sửa do luật cụm cố định của ProtonX (quốc hiệu, địa danh, ngày tháng bằng chữ...): tự sửa;
     /// - chỉ khác dấu (phõ → phố, Uy → Ủy): tự sửa, trừ khi nằm trong tên riêng (Hà My, Bính Ngọ) thì tô vàng;
-    /// - khác chữ (1ý → lý, llội → Hội): tự sửa khi từ OCR không phải âm tiết tiếng Việt và chỉ lệch 1–2 chữ;
+    /// - khác chữ (llội → Hội): tự sửa khi từ OCR không phải âm tiết tiếng Việt và chỉ lệch 1–2 chữ;
     ///   còn lại tô vàng nếu lệch ít, bỏ qua nếu lệch nhiều (mô hình đoán bừa);
-    /// - thêm / bớt / gộp từ, số, chữ viết tắt, đoạn tiếng nước ngoài, thuật ngữ trong từ điển nghiệp vụ: không đụng tới.</summary>
+    /// - từ có chữ số (12, 15168, NĐ13, khoản2): không bao giờ tự sửa – toàn số hoặc chỉ một chữ cái thì bỏ qua, còn lại tô vàng;
+    ///   riêng chữ cái bị đọc thành chữ số (1ần → lần, Đ1ều → Điều) vẫn xét như từ thường, năm vô lý (2925 → 2025) thì tô vàng;
+    /// - thêm / bớt / gộp từ, chữ viết tắt, đoạn tiếng nước ngoài, thuật ngữ trong từ điển nghiệp vụ: không đụng tới.</summary>
     public static class SpellCorrector
     {
         public const char MarkAppliedOpen = '', MarkAppliedClose = '', MarkReviewOpen = '', MarkReviewClose = '';
@@ -299,13 +302,58 @@ namespace OcrTiengViet
 
         static bool UseDict { get { return Dict.HasMain; } }
 
+        /// <summary>str.isdigit của Python: chữ số thập phân và chữ số trên / dưới dòng (², ₃).</summary>
+        static bool IsPyDigit(char ch) { return CharUnicodeInfo.GetDigitValue(ch) >= 0; }
+
+        /// <summary>Các dãy chữ số của một đoạn, theo thứ tự, để biết chỗ sửa có đổi số nào không.</summary>
+        static string DigitRuns(string text)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < text.Length; i++)
+                if (IsPyDigit(text[i])) sb.Append(text[i]);
+                else if (sb.Length > 0 && sb[sb.Length - 1] != ' ') sb.Append(' ');
+            return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>Một chữ cái bị OCR đọc thành chữ số («1ần» → «lần», «Đ1ều» → «Điều», «h0i» → «hỏi»): cùng độ dài, đúng một chữ số
+        /// không đứng cuối, có từ hai chữ cái trở lên, bản sửa không còn chữ số. Đây là sửa chữ chứ không phải đổi số, nên vẫn xét như
+        /// từ thường. Chữ số đứng cuối («a1», «khoản2»), ký hiệu in hoa («NĐ13») hay số kèm một chữ («2a», «5b» của điểm, khoản) thì không.</summary>
+        static bool IsMisreadLetter(string s, string o)
+        {
+            return s.Length == o.Length && s.Count(IsPyDigit) == 1 && !IsPyDigit(s[s.Length - 1]) && !o.Any(IsPyDigit) && s.Any(char.IsLower) && s.Count(char.IsLetter) >= 2;
+        }
+
+        /// <summary>Năm bốn chữ số vô lý được mô hình sửa một chữ số thành năm hợp lý («2925» → «2025»): chỉ tô vàng để người dùng xem.</summary>
+        static bool IsYearFix(string s, string o)
+        {
+            int a, b;
+            return s.Length == 4 && o.Length == 4 && int.TryParse(s, out a) && int.TryParse(o, out b) && (a < 1900 || a > 2100) && b >= 1900 && b <= 2100
+                && Enumerable.Range(0, 4).Count(i => s[i] != o[i]) == 1;
+        }
+
+        /// <summary>Từ OCR có chữ số: không bao giờ tự sửa, quyết định như _decide của bản Python (spell_correct.py).
+        /// null = bỏ qua, false = tô vàng.</summary>
+        static bool? DecideDigits(string s, string o)
+        {
+            var parts = WordRe.Matches(s).Cast<Match>().Select(m => m.Value).ToList();
+            string letters = string.Concat(parts.ToArray());
+            if (letters.Length <= 1) return null;                                           // toàn số (12, 15168), 1ý, m2: không đoán
+            if (Py.IsUpper(letters) && letters.Length <= 5 && Py.IsUpper(o)) return null;   // ký hiệu in hoa đổi sang ký hiệu khác (NĐ13, QĐ1)
+            if (Py.IsUpper(letters) && !IsSyllable(letters)) return null;                   // chữ viết tắt dài
+            if (parts.Any(t => Py.IsAscii(t) && !ViSyllable.IsMatch(t.ToLowerInvariant()))) return null;   // Covid19, h0i: tiếng Anh, ký tự rác
+            if (Py.IsAscii(letters) && letters.Length <= 2) return null;                    // a1, to2: quá ngắn để đoán
+            return false;
+        }
+
         /// <summary>true = tự sửa, false = tô vàng, null = bỏ qua. ruleMade = chỗ sửa do luật cụm cố định của ProtonX.
         /// Có từ điển: không đổi từ đúng thành từ không có trong từ điển; từ ghép với từ bên cạnh quyết định khi phân vân.</summary>
         static bool? Decide(Change c, string line, int lineStart, bool ruleMade)
         {
-            if (ruleMade) return true;
             string s = c.Old, o = c.New;
+            // Luật cụm cố định chỉ sửa chữ; chỗ sửa gộp cả số mô hình đã đổi (đứng sát chỗ luật sửa) thì chỉ tô vàng.
+            if (ruleMade) return DigitRuns(s) == DigitRuns(o) ? true : (bool?)false;
             if (c.Kind == "khac" || s.Length < 2) return null;
+            if (s.Any(IsPyDigit) && !IsMisreadLetter(s, o)) return IsYearFix(s, o) ? false : DecideDigits(s, o);
             int a = lineStart + c.S, b = lineStart + c.E;
             var dict = Dict;
             bool useDict = UseDict;
@@ -317,7 +365,6 @@ namespace OcrTiengViet
             bool newComp = useDict && InCompound(dict, prev, o, next);
             if (c.Kind == "dau")
             {
-                if (s.Any(char.IsDigit)) return null;
                 if (useDict)
                 {
                     if (srcOk && !newOk) return null;          // mô hình đổi từ đúng thành từ không có trong từ điển

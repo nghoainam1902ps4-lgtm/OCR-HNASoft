@@ -497,6 +497,10 @@ namespace HnaVB.Core.Serialization
 				}
 				dictionary["rule_pack_configs"] = list4;
 			}
+			if (UsesShared)
+			{
+				dictionary["kieu_da_chuyen"] = true;          // các quy chuẩn ở trên đã nằm trong cấu hình chung: lần mở sau không chuyển lại
+			}
 			dictionary["first_run_guide_dismissed"] = personalization.FirstRunGuideDismissed;
 			if (personalization.FirstUseDate.HasValue)
 			{
@@ -678,7 +682,7 @@ namespace HnaVB.Core.Serialization
 					"exported_at_utc",
 					DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
 				},
-				{ "app_version", "1.1.3" },
+				{ "app_version", "1.1.4" },
 				{
 					"personalization",
 					BuildPersonalizationDictionary(personalization)
@@ -785,7 +789,7 @@ namespace HnaVB.Core.Serialization
 			{
 				if (!ImportKinds(text, out _, out _))                                                          // bản sao lưu của bản đầu tiên chưa có phần «kieu»
 				{
-					KieuBridge.Save(userPersonalization.RulePackConfigs);
+					KieuBridge.SaveOld(userPersonalization.RulePackConfigs);
 				}
 			}
 			SavePersonalization(userPersonalization);
@@ -1087,6 +1091,7 @@ namespace HnaVB.Core.Serialization
 						{ RulePackId = item5.ContainsKey("rule_pack_id") ? GetString(item5, "rule_pack_id") : string.Empty });
 				}
 			}
+			userPersonalization.KindsMigrated = dictionary.ContainsKey("kieu_da_chuyen");
 			if (dictionary.ContainsKey("rule_pack_configs") && dictionary["rule_pack_configs"] is ArrayList arrayList9)
 			{
 				userPersonalization.RulePackConfigs.Clear();

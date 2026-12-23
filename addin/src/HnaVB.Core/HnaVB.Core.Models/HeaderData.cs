@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace HnaVB.Core.Models
 {
 	public class HeaderData
@@ -21,6 +23,10 @@ namespace HnaVB.Core.Models
 		public string DispatchSubject { get; set; }
 
 		public bool HasExtractedAgency { get; set; }
+
+		/// <summary>Dòng «Kính gửi» (và các dòng kế tiếp cùng ô) nằm trong bảng tiêu đề có sẵn: bảng dựng lại không có chỗ cho chúng,
+		/// phải đặt lại ngay dưới bảng chứ không được bỏ.</summary>
+		public List<string> RecipientLines { get; } = new List<string>();
 
 		public HeaderData()
 		{

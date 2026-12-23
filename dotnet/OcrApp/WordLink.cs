@@ -55,10 +55,13 @@ namespace OcrTiengViet.App
         /// <summary>Đường dẫn tệp tạm để giao cho Word (Word mở xong thì add-in xóa).</summary>
         public static string TempFile(string name)
         {
-            string dir = Path.Combine(Path.Combine(Path.GetTempPath(), "ocr_tieng_viet"), "word_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            string dir = Path.Combine(OcrTemp.Root, "word_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, name + ".docx");
         }
+
+        /// <summary>Xoá tệp tạm của TempFile (cả thư mục word_… của nó) khi không giao được cho Word.</summary>
+        public static void Discard(string path) { OcrTemp.Remove(Path.GetDirectoryName(path)); }
 
         /// <summary>Giao tệp cho Word; false nếu Word đã đóng.</summary>
         public static bool Send(string command, string path, string name)

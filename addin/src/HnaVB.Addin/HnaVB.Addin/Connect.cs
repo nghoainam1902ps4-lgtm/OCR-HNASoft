@@ -593,6 +593,22 @@ namespace HnaVB.Addin
 
 		public void OnConnection(object Application, ext_ConnectMode ConnectMode, object AddInInst, ref Array custom)
 		{
+			// DLL phụ thuộc bị thiếu hay bị cách ly thì .NET ném lỗi ngay lúc biên dịch (JIT) hàm dùng tới nó, trước khi vào được try của
+			// chính hàm đó: thân hàm nằm ở OnConnectionCore để ở đây ghi được nhật ký. Ném lại, Word vẫn nhận lỗi như trước.
+			try
+			{
+				OnConnectionCore(Application, AddInInst);
+			}
+			catch (Exception ex)
+			{
+				LogOnConnectionError(ex);
+				throw;
+			}
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		private void OnConnectionCore(object Application, object AddInInst)
+		{
 			try
 			{
 				Instance = this;
@@ -628,6 +644,23 @@ namespace HnaVB.Addin
 			catch (Exception ex)
 			{
 				Trace.WriteLine("OnConnection Error: " + ex.Message);
+				LogOnConnectionError(ex);
+			}
+		}
+
+		private static void LogOnConnectionError(Exception ex)
+		{
+			try
+			{
+				string text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HnaVB");
+				if (!Directory.Exists(text))
+				{
+					Directory.CreateDirectory(text);
+				}
+				File.AppendAllText(Path.Combine(text, "hnavb_debug.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [OnConnection] {ex}\r\n");
+			}
+			catch
+			{
 			}
 		}
 
@@ -4034,7 +4067,7 @@ namespace HnaVB.Addin
 			}
 			catch (Exception)
 			{
-				ShowModernInfo("HNA Văn bản 1.1.3\n\nHNA Soft - Nguyễn Hoài Nam\nZalo/Số ĐT: 0972.173.064", "Thông tin phần mềm");
+				ShowModernInfo("HNA Văn bản 1.1.4\n\nHNA Soft - Nguyễn Hoài Nam\nZalo/Số ĐT: 0972.173.064", "Thông tin phần mềm");
 			}
 		}
 

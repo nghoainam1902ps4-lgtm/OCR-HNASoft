@@ -11,7 +11,7 @@
     <RootNamespace>HnaVB.KhoiDong</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\..\dotnet\OcrApp\app.ico</ApplicationIcon>
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <Company>HNA Soft</Company>
     <Product>HNA Văn bản</Product>
     <Copyright>HNA Soft - Nguyễn Hoài Nam</Copyright>

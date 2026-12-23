@@ -72,6 +72,7 @@ namespace OcrTiengViet.App
             ticker.Tick += (s, e) => UpdateStatus();
             if (fromWord) LinkWord();
             FormClosing += OnClosing;
+            ThreadPool.QueueUserWorkItem(_ => OcrTemp.Sweep());      // ảnh trang của lần chạy trước bị tắt ngang
         }
 
         // ================================================================== bố cục
@@ -609,7 +610,7 @@ namespace OcrTiengViet.App
                 JoinLines = joinLines.Checked, Spell = spellBox.Enabled && spellBox.Checked, PageBreak = pageBreak.Checked, Tables = tablesBox.Checked,
             };
             var j = new OcrJob { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(todo[0]), Options = o };
-            j.Dir = Path.Combine(Path.Combine(Path.GetTempPath(), "ocr_tieng_viet"), j.Id);
+            j.Dir = OcrTemp.JobDir(j.Id);
             try
             {
                 foreach (string f in todo)
@@ -631,6 +632,8 @@ namespace OcrTiengViet.App
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Directory.CreateDirectory(j.Dir);
+            // Ảnh xem trước của lần OCR trước: không còn ai đọc (danh sách trang đổi sang lần mới) hay ghi (luồng OCR cũ đã xong – Busy).
+            if (job != null) OcrTemp.Remove(job.Dir);
             job = j;
             pageList.Items.Clear();
             foreach (var p in j.Pages) pageList.Items.Add(PageTitle(p));
@@ -756,7 +759,8 @@ namespace OcrTiengViet.App
             }
             ticker.Stop();
             try { SpellCorrector.Shutdown(); } catch { }
-            if (job != null) try { Directory.Delete(job.Dir, true); } catch { }
+            if (job != null) OcrTemp.Remove(job.Dir);
+            OcrTemp.Sweep();
         }
 
         static bool Usable(OcrPage p) { return (p.Status == "done" || p.Status == "cancelled") && p.Text.Trim().Length > 0; }
@@ -923,9 +927,15 @@ namespace OcrTiengViet.App
                 if (insert || Value(wordStyleBox) == "plain") DocxExport.Build(job.Pages.Where(Usable).Select(OcrPipeline.MarkedText).ToList(), path, job.Options.PageBreak);
                 else OcrPipeline.BuildNd30(job, path, KieuChoice());
             }
-            catch (Exception ex) { MessageBox.Show(this, "Không tạo được nội dung cho Word: " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            catch (Exception ex)
+            {
+                WordLink.Discard(path);
+                MessageBox.Show(this, "Không tạo được nội dung cho Word: " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
             if (!WordLink.Send(insert ? "chen" : "tai_lieu_moi", path, name))
             {
+                WordLink.Discard(path);                 // Word không nhận: không để bản Word tạm lại trong %TEMP%
                 MessageBox.Show(this, "Word đã đóng. Dùng «Lưu ra tệp» để lưu kết quả.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }

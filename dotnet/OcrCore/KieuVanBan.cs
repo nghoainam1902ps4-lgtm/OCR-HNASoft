@@ -122,7 +122,21 @@ namespace OcrTiengViet
                 using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var r = new StreamReader(f, Encoding.UTF8)) text = r.ReadToEnd();
             });
+            if (string.IsNullOrWhiteSpace(text)) return new Dictionary<string, object>();
             return Json.Parse(text) as Dictionary<string, object> ?? new Dictionary<string, object>();
+        }
+
+        /// <summary>Tệp của người dùng hỏng (mất điện lúc đang ghi, sửa tay sai): đổi tên để giữ lại, coi như chưa có gì – không thì
+        /// mọi lần xuất Word và cả màn hình cài đặt đều báo lỗi, không tự sửa được.</summary>
+        static Dictionary<string, object> ReadUser(string path)
+        {
+            try { return Read(path); }
+            catch (FormatException)
+            {
+                try { File.Move(path, path + ".hong-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)); }
+                catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return new Dictionary<string, object>();
+            }
         }
 
         static Dictionary<string, object> BuiltinFile()
@@ -203,36 +217,42 @@ namespace OcrTiengViet
             public readonly List<Dictionary<string, object>> Fields, Builtin, Saved;
             public string DuPhong;
             readonly List<string> daNhap;
+            /// <summary>Mức sửa chữa dữ liệu cũ đã ghi vào tệp (sua_chua): mỗi mức chỉ làm một lần, sau đó người dùng sửa sao giữ vậy.</summary>
+            const int SuaChua = 1;
 
             public Store()
             {
                 Fields = Dicts(Definition, "truong");
                 Builtin = Dicts(Definition, "kieu").Where(k => Json.Str(k, "id").Length > 0).ToList();
                 bool existed = File.Exists(UserPath);
-                var data = Read(UserPath);
+                var data = ReadUser(UserPath);
                 Saved = Dicts(data, "kieu").Where(k => Json.Str(k, "id").Length > 0).ToList();
                 DuPhong = ReadFallback(data);
                 daNhap = ((Value(data, "da_nhap") as IEnumerable<object>) ?? new object[0]).Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToList();
-                RepairImported();
+                if (Json.Int(data, "sua_chua") < SuaChua) RepairImported();
                 // kiểu tự tạo của phiên bản cũ nằm trong thư mục app: chuyển một lần sang tệp chung
                 string oldPath = Path.Combine(Dir, UserFile);
                 if (string.Equals(Path.GetFullPath(oldPath), Path.GetFullPath(UserPath), StringComparison.OrdinalIgnoreCase) || !File.Exists(oldPath)) return;
-                var old = Read(oldPath);
+                var old = ReadUser(oldPath);
                 if (!Import(Dicts(old, "kieu"))) return;
                 if (!existed) DuPhong = ReadFallback(old);
                 try { Write(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
 
-            /// <summary>Add-in đến bản 1.1.2 chuyển quy chuẩn có sẵn từ cấu hình cũ sang tệp chung mà để trống tên cơ quan cấp trên,
-            /// nên tên Agribank không còn được ngắt thành hai dòng: lấy lại giá trị của quy chuẩn có sẵn.</summary>
+            /// <summary>Add-in đến bản 1.1.3 chuyển quy chuẩn có sẵn từ cấu hình cũ sang tệp chung mà để trống tên cơ quan cấp trên
+            /// (tên Agribank không còn được ngắt thành hai dòng) và từ khoá nhận biết (tự nhận diện không còn nhận ra văn bản Công an,
+            /// Công đoàn...): lấy lại giá trị của quy chuẩn có sẵn. Lần ghi kế tiếp lưu kết quả kèm sua_chua, từ đó không sửa nữa.</summary>
             void RepairImported()
             {
                 foreach (var k in Saved)
                 {
                     string id = Json.Str(k, "id");
                     var b = Find(Builtin, id);
-                    if (b == null || !daNhap.Contains(id) || Json.Str(k, "co_quan_tren_chu").Trim().Length > 0) continue;
-                    if (Json.Str(b, "co_quan_tren_chu").Trim().Length > 0) k["co_quan_tren_chu"] = Json.Str(b, "co_quan_tren_chu");
+                    if (b == null || !daNhap.Contains(id)) continue;
+                    if (Json.Str(k, "co_quan_tren_chu").Trim().Length == 0 && Json.Str(b, "co_quan_tren_chu").Trim().Length > 0) k["co_quan_tren_chu"] = Json.Str(b, "co_quan_tren_chu");
+                    var mine = Value(k, "nhan_biet") as IEnumerable<object>;
+                    var std = Value(b, "nhan_biet") as IEnumerable<object>;
+                    if ((mine == null || !mine.Any()) && std != null && std.Any()) k["nhan_biet"] = std.ToList();
                 }
             }
 
@@ -268,7 +288,9 @@ namespace OcrTiengViet
             {
                 kind = Upgrade(kind);
                 string id = Json.Str(kind, "id"), goc = Value(kind, "goc") as string;
-                if (goc == null || !IsBuiltin(goc)) goc = IsBuiltin(id) ? id : MacDinh;
+                var own = Find(Builtin, id);
+                if (own != null) goc = Value(own, "goc") as string ?? id;          // quy chuẩn có sẵn không đổi được gốc (add-in cũ từng ghi nd30 cho Agribank)
+                if (goc == null || !IsBuiltin(goc)) goc = own != null ? id : MacDinh;
                 var bas = Find(Builtin, id) ?? Find(Builtin, goc) ?? new Dictionary<string, object>();
                 var o = new Dictionary<string, object> { { "id", id }, { "co_san", IsBuiltin(id) } };
                 foreach (var f in Fields)
@@ -346,7 +368,8 @@ namespace OcrTiengViet
                 var data = new Dictionary<string, object>
                 {
                     { "ghi_chu", "Quy chuẩn thể thức tự tạo / đã chỉnh sửa, dùng chung cho OCR Python, OCR .NET và add-in Word HNA Văn bản." },
-                    { "phien_ban", 3.0 }, { "du_phong", FallbackId }, { "da_nhap", daNhap.Cast<object>().ToList() }, { "kieu", kinds },
+                    { "phien_ban", 3.0 }, { "du_phong", FallbackId }, { "da_nhap", daNhap.Cast<object>().ToList() },
+                    { "sua_chua", (double)SuaChua }, { "kieu", kinds },
                 };
                 string path = UserPath, tmp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
                 File.WriteAllText(tmp, Json.Serialize(data), new UTF8Encoding(false));

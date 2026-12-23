@@ -20,6 +20,16 @@ if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "OS64=1"
 if defined PROCESSOR_ARCHITEW6432 set "OS64=1"
 set "VIEW="
 if defined OS64 set "VIEW=/reg:64"
+rem Công cụ của Windows gọi theo đường dẫn đầy đủ: máy có find, sort khác đứng trước trong PATH (Git, Cygwin) vẫn chạy đúng.
+rem Không đặt biến tên MORE: more.com đọc biến MORE làm tham số.
+set "SYS=%SystemRoot%\System32"
+set "REG=%SYS%\reg.exe"
+set "FIND=%SYS%\find.exe"
+set "FINDSTR=%SYS%\findstr.exe"
+set "TASKLIST=%SYS%\tasklist.exe"
+set "MORE_COM=%SYS%\more.com"
+rem «HnaVB.Loader» / «hnavb.loader» viết theo UTF-16, dạng hex như reg query in ra: mục Word chặn add-in này trong Resiliency\DisabledItems
+set "CHAN_HEX=48006E006100560042002E004C006F006100640065007200 68006E006100760062002E006C006F006100640065007200"
 
 if /i "%~1"=="/bat" goto :dong_bat
 if /i "%~1"=="/tat" goto :dong_tat
@@ -159,11 +169,10 @@ goto :menu
 
 :dong_bat
 call :bat
-if errorlevel 1 (
-  echo %LOI% 1>&2
-  exit /b 1
-)
-exit /b 0
+if not errorlevel 1 exit /b 0
+rem không đặt trong khối ( ): lời báo có dấu ngoặc đơn sẽ làm vỡ khối
+echo %LOI% 1>&2
+exit /b 1
 
 :dong_tat
 call :tat
@@ -181,7 +190,9 @@ rem ------------------------------------------------------------ trạng thái
 call :doc "%LOP%\CLSID\%CLS_ADDIN%\InprocServer32"
 set "DANG=%VAL%"
 set "NAP="
-reg query "%KADDIN%" /v LoadBehavior %VIEW% 2>nul | find "0x3" >nul && set "NAP=1"
+"%REG%" query "%KADDIN%" /v LoadBehavior %VIEW% 2>nul | "%FIND%" "0x3" >nul && set "NAP=1"
+rem Word chặn hẳn add-in sau một lần Word sập: LoadBehavior vẫn là 3 nhưng Word không nạp
+for %%v in (14.0 15.0 16.0) do "%REG%" query "HKCU\Software\Microsoft\Office\%%v\Word\Resiliency\DisabledItems" %VIEW% 2>nul | "%FINDSTR%" /i "%CHAN_HEX%" >nul && set "NAP="
 if defined OS64 (set "BN=HnaVB.Loader64.dll") else (set "BN=HnaVB.Loader32.dll")
 if not defined DANG goto :tt_chua
 if not defined NAP goto :tt_word_tat
@@ -208,14 +219,14 @@ rem đọc giá trị mặc định (REG_SZ) của một khoá vào VAL; khoá k
 :doc
 set "VAL="
 set "DONG="
-for /f "delims=" %%l in ('reg query "%~1" /ve %VIEW% 2^>nul ^| find "REG_SZ"') do set "DONG=%%l"
+for /f "delims=" %%l in ('^""%REG%" query "%~1" /ve %VIEW% 2^>nul ^| "%FIND%" "REG_SZ"^"') do set "DONG=%%l"
 if not defined DONG goto :eof
 set "VAL=%DONG:*REG_SZ=%"
 for /f "tokens=* delims= " %%v in ("%VAL%") do set "VAL=%%v"
 goto :eof
 
 :word_dang_mo
-tasklist /fi "imagename eq WINWORD.EXE" /nh 2>nul | find /i "winword.exe" >nul
+"%TASKLIST%" /fi "imagename eq WINWORD.EXE" /nh 2>nul | "%FIND%" /i "winword.exe" >nul
 goto :eof
 
 :hien_word
@@ -360,7 +371,7 @@ rem đọc một giá trị chuỗi của khoá vào HW_X (rỗng nếu không c
 :tw_doc
 set "HW_X="
 set "HW_LN="
-for /f "delims=" %%l in ('reg query "%~1" %2 %3 %HW_V% 2^>nul ^| findstr /c:"REG_SZ" /c:"REG_EXPAND_SZ"') do set "HW_LN=%%l"
+for /f "delims=" %%l in ('^""%REG%" query "%~1" %2 %3 %HW_V% 2^>nul ^| "%FINDSTR%" /c:"REG_SZ" /c:"REG_EXPAND_SZ"^"') do set "HW_LN=%%l"
 if not defined HW_LN goto :eof
 set "HW_X=%HW_LN:*_SZ=%"
 for /f "tokens=* delims= " %%v in ("%HW_X%") do set "HW_X=%%v"
@@ -386,7 +397,7 @@ set "HW_F="
 for %%d in ("%HW_O:~0,-1%") do set "HW_F=%%~nxd"
 if /i "%HW_F:~0,6%"=="Office" set "HW_SN=%HW_F:~6%"
 if not defined HW_SN goto :them_so
-echo %HW_SN%| findstr /r "^[0-9][0-9]*$" >nul || set "HW_SN="
+echo %HW_SN%| "%FINDSTR%" /r "^[0-9][0-9]*$" >nul || set "HW_SN="
 :them_so
 if not defined HW_SN set "HW_SN=%HW_VH%"
 if not defined HW_SN set "HW_SN=0"
@@ -480,7 +491,7 @@ goto :eof
 
 rem đổi tên ngắn kiểu C:\PROGRA~2\MICROS~2 (khai báo của Office hay dùng) sang tên dài để hiện và nhận ra số bit
 :dai
-echo %HW_X%| find "~" >nul || goto :eof
+echo %HW_X%| "%FIND%" "~" >nul || goto :eof
 set "HW_RS=%HW_X:\=|%"
 set "HW_AC="
 :dai_1
@@ -497,7 +508,7 @@ if defined HW_AC goto :dai_2
 set "HW_AC=%HW_C1%"
 goto :dai_1
 :dai_2
-echo %HW_C1%| find "~" >nul || goto :dai_3
+echo %HW_C1%| "%FIND%" "~" >nul || goto :dai_3
 for /d %%n in ("%HW_AC%\%HW_C1%?") do set "HW_C1=%%~nxn"
 :dai_3
 set "HW_AC=%HW_AC%\%HW_C1%"
@@ -518,8 +529,10 @@ rem ------------------------------------------------------------ bật
 
 :bat
 set "LOI="
+rem reg.exe bị chặn (chính sách của máy, AppLocker) thì mọi lệnh đọc registry đều rỗng: báo đúng nguyên nhân, không đổ cho .NET
+"%REG%" query "HKCU\Software" %VIEW% >nul 2>&1 || goto :bat_chan
 set "REL=0"
-for /f "tokens=3" %%r in ('reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release %VIEW% 2^>nul ^| find "Release"') do set /a REL=%%r
+for /f "tokens=3" %%r in ('^""%REG%" query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release %VIEW% 2^>nul ^| "%FIND%" "Release"^"') do set /a REL=%%r
 if %REL% LSS 528040 (
   set "LOI=Máy chưa có .NET Framework 4.8. Hãy nhờ quản trị cài từ Windows Update."
   exit /b 1
@@ -541,11 +554,11 @@ call :ghi "%KADDIN%" /v Description /d "Chuẩn hóa thể thức văn bản và
 call :ghi "%KADDIN%" /v LoadBehavior /t REG_DWORD /d 3
 call :ghi "%KADDIN%" /v CommandLineSafe /t REG_DWORD /d 0
 for %%v in (14.0 15.0 16.0) do call :phuc_hoi %%v
-if defined HONG (
-  set "LOI=Không ghi được vào registry của người dùng (HKCU). Máy có thể đang chặn reg.exe: hãy dùng gói HNA-VanBan-exe.zip (HNA-VanBan.exe) hoặc nhờ quản trị."
-  exit /b 1
-)
+if defined HONG goto :bat_chan
 exit /b 0
+:bat_chan
+set "LOI=Không ghi được vào registry của người dùng (HKCU). Máy có thể đang chặn reg.exe: hãy dùng gói HNA-VanBan-exe.zip (HNA-VanBan.exe) hoặc nhờ quản trị."
+exit /b 1
 :bat_thieu
 set "LOI=Thiếu tệp trong thư mục Thu_vien. Hãy giải nén lại cả thư mục, không chạy thẳng trong tệp .zip."
 exit /b 1
@@ -560,7 +573,7 @@ call :ghi_cls %1 "%CLS_PANE%" "%PANE%" "%PANE%" %2
 goto :eof
 
 :ghi_cls
-reg delete "%~1\CLSID\%~2" /f %VIEW% >nul 2>&1
+"%REG%" delete "%~1\CLSID\%~2" /f %VIEW% >nul 2>&1
 call :ghi "%~1\CLSID\%~2" /ve /d "%~4"
 call :ghi "%~1\CLSID\%~2\InprocServer32" /ve /d "%LIB%\%~5"
 call :ghi "%~1\CLSID\%~2\InprocServer32" /v ThreadingModel /d Both
@@ -570,23 +583,22 @@ call :ghi "%~1\%~3\CLSID" /ve /d "%~2"
 goto :eof
 
 :ghi
-reg add %* /f %VIEW% >nul 2>&1 || set "HONG=1"
+"%REG%" add %* /f %VIEW% >nul 2>&1 || set "HONG=1"
 goto :eof
 
 rem Word từng chặn chính add-in này (sau một lần Word sập): bỏ mục chặn của nó, các mục khác giữ nguyên.
 rem Word 2013 trở lên: như bấm «Always enable this add-in» (Word hay tự tắt add-in khởi động quá 1 giây).
 :phuc_hoi
 set "RES=HKCU\Software\Microsoft\Office\%1\Word\Resiliency"
-for /f "tokens=1,3" %%a in ('reg query "%RES%\DisabledItems" %VIEW% 2^>nul ^| find "REG_BINARY"') do call :bo_chan "%%a" "%%b"
+for /f "tokens=1,3" %%a in ('^""%REG%" query "%RES%\DisabledItems" %VIEW% 2^>nul ^| "%FIND%" "REG_BINARY"^"') do call :bo_chan "%%a" "%%b"
 if "%1"=="14.0" goto :eof
-reg query "HKCU\Software\Microsoft\Office\%1\Word" %VIEW% >nul 2>&1 || goto :eof
+"%REG%" query "HKCU\Software\Microsoft\Office\%1\Word" %VIEW% >nul 2>&1 || goto :eof
 call :ghi "%RES%\DoNotDisableAddinList" /v %PROGID% /t REG_DWORD /d 1
 goto :eof
 
 :bo_chan
-rem «HnaVB.Loader» / «hnavb.loader» viết theo UTF-16
-echo %~2| findstr /i "48006E006100560042002E004C006F006100640065007200 68006E006100760062002E006C006F006100640065007200" >nul || goto :eof
-reg delete "%RES%\DisabledItems" /v %~1 /f %VIEW% >nul 2>&1
+echo %~2| "%FINDSTR%" /i "%CHAN_HEX%" >nul || goto :eof
+"%REG%" delete "%RES%\DisabledItems" /v %~1 /f %VIEW% >nul 2>&1
 goto :eof
 
 rem Gói .zip tải từ mạng: tệp giải nén mang dấu «tải từ Internet», .NET không nạp DLL có dấu này.
@@ -600,7 +612,7 @@ for /r "%~1" %%f in (*) do call :bo_dau "%%f"
 goto :eof
 
 :bo_dau
-(more < "%~1:Zone.Identifier") >nul 2>&1 || goto :eof
+("%MORE_COM%" < "%~1:Zone.Identifier") >nul 2>&1 || goto :eof
 (echo [ZoneTransfer]& echo ZoneId=0)> "%~1:Zone.Identifier"
 goto :eof
 
@@ -608,11 +620,11 @@ rem ------------------------------------------------------------ gỡ
 
 :tat
 for %%g in ("%LOP%" "%LOP32%") do (
-  reg delete "%%~g\CLSID\%CLS_ADDIN%" /f %VIEW% >nul 2>&1
-  reg delete "%%~g\CLSID\%CLS_PANE%" /f %VIEW% >nul 2>&1
-  reg delete "%%~g\%PROGID%" /f %VIEW% >nul 2>&1
-  reg delete "%%~g\%PANE%" /f %VIEW% >nul 2>&1
+  "%REG%" delete "%%~g\CLSID\%CLS_ADDIN%" /f %VIEW% >nul 2>&1
+  "%REG%" delete "%%~g\CLSID\%CLS_PANE%" /f %VIEW% >nul 2>&1
+  "%REG%" delete "%%~g\%PROGID%" /f %VIEW% >nul 2>&1
+  "%REG%" delete "%%~g\%PANE%" /f %VIEW% >nul 2>&1
 )
-reg delete "%KADDIN%" /f %VIEW% >nul 2>&1
-for %%v in (14.0 15.0 16.0) do reg delete "HKCU\Software\Microsoft\Office\%%v\Word\Resiliency\DoNotDisableAddinList" /v %PROGID% /f %VIEW% >nul 2>&1
+"%REG%" delete "%KADDIN%" /f %VIEW% >nul 2>&1
+for %%v in (14.0 15.0 16.0) do "%REG%" delete "HKCU\Software\Microsoft\Office\%%v\Word\Resiliency\DoNotDisableAddinList" /v %PROGID% /f %VIEW% >nul 2>&1
 exit /b 0

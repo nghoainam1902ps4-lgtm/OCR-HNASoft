@@ -509,6 +509,24 @@ namespace HnaVB.WordEngine.Builders
 				{
 					return false;
 				}
+				if (IsMultiSignerTable(tbl))
+				{
+					return false;          // bảng nhiều người ký: chỉ định dạng (FormatMultiSignerTable), không dựng lại
+				}
+				// Khối chữ ký là bảng hai cột (nơi nhận | người ký). Bảng từ ba cột trở lên mà không có «Nơi nhận» là bảng nội dung
+				// có nhắc chức danh (danh sách thành viên, bảng phân công...): không đụng tới.
+				if (!text2.Contains("NOI NHAN"))
+				{
+					int columns = 0;
+					foreach (Cell cell in tbl.Range.Cells)
+					{
+						columns = Math.Max(columns, cell.ColumnIndex);
+					}
+					if (columns > 2)
+					{
+						return false;
+					}
+				}
 				if (doc != null)
 				{
 					int end = doc.Content.End;
@@ -821,6 +839,29 @@ namespace HnaVB.WordEngine.Builders
 			return MultiSignerRoleLine.IsMatch(ConvertToUnsigned(text2).ToUpperInvariant().Trim());
 		}
 
+		/// <summary>Dòng chỉ gồm một chức danh ký (GIÁM ĐỐC, KT. GIÁM ĐỐC, KẾ TOÁN TRƯỞNG...).</summary>
+		public static bool IsSignerTitleLine(string text)
+		{
+			string line = ConvertToUnsigned((text ?? "").Trim()).ToUpperInvariant().Trim();
+			if (line.Length == 0 || line.Length > 85 || line.StartsWith("NOI NHAN") || line.EndsWith(".") || line.EndsWith(";") || line.EndsWith(":") || line.EndsWith("?") || line.EndsWith("!"))
+			{
+				return false;
+			}
+			if (StrongSignatureLine.IsMatch(line))
+			{
+				return true;
+			}
+			string[] signerTitleLines = SignerTitleLines;
+			foreach (string title in signerTitleLines)
+			{
+				if (line == title || line.StartsWith(title + " ") || line.EndsWith(" " + title))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		public static bool IsMultiSignerTable(Table tbl)
 		{
 			if (tbl == null)
@@ -838,12 +879,19 @@ namespace HnaVB.WordEngine.Builders
 				{
 					return false;
 				}
+				// Từ hai ô ở hàng đầu là vai trò hoặc chức danh ký («NGƯỜI LẬP BIỂU | KẾ TOÁN TRƯỞNG | GIÁM ĐỐC»): mỗi cột một người ký.
+				// Trước đây chỉ tính vai trò (thư ký, chủ toạ, bên A...), nên bảng ký của kế toán bị coi là khối chữ ký một người,
+				// bị dựng lại và hai người ký đầu biến thành «Nơi nhận».
 				int num = 0;
 				foreach (Cell cell in tbl.Range.Cells)
 				{
-					if (cell.RowIndex == 1 && IsMultiSignerRoleLine(FirstNonEmptyLine(cell.Range.Text)))
+					if (cell.RowIndex == 1)
 					{
-						num++;
+						string line = FirstNonEmptyLine(cell.Range.Text);
+						if (IsMultiSignerRoleLine(line) || IsSignerTitleLine(line))
+						{
+							num++;
+						}
 					}
 				}
 				return num >= 2;
@@ -1068,7 +1116,7 @@ namespace HnaVB.WordEngine.Builders
 						return null;
 					}
 				}
-				else if (HnaVB.WordEngine.Interop.DocMark.Is(text, "HNA_SignatureTemplate") && HasAtLeastTwoColumns(table))
+				else if (HnaVB.WordEngine.Interop.DocMark.Is(text, "HNA_SignatureTemplate") && HasAtLeastTwoColumns(table) && !IsMultiSignerTable(table))
 				{
 					return table;
 				}

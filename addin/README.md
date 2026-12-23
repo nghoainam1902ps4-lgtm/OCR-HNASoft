@@ -56,6 +56,18 @@ Add-in không phụ thuộc và không đụng tới add-in nào khác: tên, Pr
 
 `HNA-VanBan.exe` (và `Bat-Tat-HNA-VanBan.bat`) chỉ ghi vài khóa của chính add-in trong HKCU (Word bắt buộc có khai báo này mới nạp add-in), không đổi thiết lập bảo mật của Word.
 
+## Khi add-in không nạp được
+
+Word không báo gì khi một add-in nạp hỏng (thiếu DLL, DLL bị phần mềm diệt virus cách ly hay bị chính sách máy chặn, thiếu
+.NET Framework 4.8): nó chỉ tự tắt add-in. Hai tệp nhật ký trong `%APPDATA%\HnaVB` cho biết lý do:
+
+- `loader.log` – bộ nạp (`HnaVB.Loader32/64.dll`) ghi một dòng cho mỗi lần nạp hỏng: thời điểm, bước hỏng, mã lỗi, Word 32 hay
+  64-bit, thư mục đang nạp và lỗi của .NET. `HNA-VanBan.exe` hiện dòng cuối ngay dưới lời nhắc «Word đã tự tắt add-in».
+- `hnavb_debug.log` – lỗi phát sinh khi add-in đã vào được Word (mục `[OnConnection]` là lỗi lúc kết nối).
+
+Word từng sập và người dùng đồng ý tắt add-in thì Word ghi add-in vào danh sách chặn mà không đổi trạng thái «đang bật»;
+cả `HNA-VanBan.exe` lẫn `Bat-Tat-HNA-VanBan.bat` đều nhận ra trường hợp này, báo «Word đã tự tắt add-in» và gỡ chặn khi bật lại.
+
 ## Lưu ý khi phát triển
 
 - **Chỉ dùng hàm có từ Word 2010.** Kiểu Word nhúng trong mã là bản 2013; gọi hàm không có trong Word 2010 làm sập Word, `try/catch` không bắt được. `Window.Hwnd` là một hàm như vậy: luôn lấy qua `WordWindow.Hwnd()`. Hàm mới hơn phải được chặn bằng `WordWindow.MajorVersion()` và tách ra hàm riêng `NoInlining`.

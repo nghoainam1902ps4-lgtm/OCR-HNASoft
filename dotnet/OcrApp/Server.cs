@@ -59,6 +59,28 @@ namespace OcrTiengViet.App
             Directory.CreateDirectory(outputDir);
         }
 
+        /// <summary>Thoát app: xoá bản sao file tải lên và ảnh xem trước (uploads). File Word trong outputs thì giữ.</summary>
+        public void Cleanup()
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(uploadDir, "*", SearchOption.AllDirectories)) try { File.Delete(f); } catch { }
+                Directory.Delete(uploadDir, true);
+            }
+            catch { }
+        }
+
+        /// <summary>Tác vụ đã chạy xong / đã huỷ: xoá bản sao file tải lên (src_N.*) – không bước nào đọc lại. Ảnh xem trước còn
+        /// dùng cho trang kết quả nên giữ tới khi thoát app.</summary>
+        static void DropSources(OcrJob job)
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(job.Dir, "src_*")) try { File.Delete(f); } catch { }
+            }
+            catch { }
+        }
+
         public void Run()
         {
             new Thread(Worker) { IsBackground = true, Name = "ocr-worker" }.Start();
@@ -76,6 +98,7 @@ namespace OcrTiengViet.App
             foreach (var job in queue.GetConsumingEnumerable())
             {
                 OcrPipeline.Run(job, OutputPath(job));
+                DropSources(job);
                 Console.WriteLine("  Xong tac vu " + job.Id + " (" + job.Status + ")");
             }
         }
@@ -83,7 +106,8 @@ namespace OcrTiengViet.App
         // ------------------------------------------------------------------------------------------------
         // HTTP
         // ------------------------------------------------------------------------------------------------
-        static Request ReadRequest(Stream s)
+        /// <summary>Đọc dòng yêu cầu và các tiêu đề (chưa đọc phần thân).</summary>
+        static Request ReadHead(Stream s)
         {
             var head = new MemoryStream();
             int last4 = 0;
@@ -108,26 +132,45 @@ namespace OcrTiengViet.App
                 int c = l.IndexOf(':');
                 if (c > 0) req.Headers[l.Substring(0, c).Trim()] = l.Substring(c + 1).Trim();
             }
-            string len;
-            if (req.Headers.TryGetValue("Content-Length", out len))
-            {
-                long n = long.Parse(len, CultureInfo.InvariantCulture);
-                var body = new byte[n];
-                int read = 0;
-                while (read < n)
-                {
-                    int r = s.Read(body, read, (int)Math.Min(n - read, 1 << 20));
-                    if (r <= 0) break;
-                    read += r;
-                }
-                req.Body = body;
-            }
             return req;
+        }
+
+        /// <summary>Đọc phần thân theo Content-Length. keep = false: đọc bỏ (yêu cầu bị từ chối), để trình khách vẫn nhận được trả lời.</summary>
+        static void ReadBody(Stream s, Request req, bool keep)
+        {
+            string len;
+            if (!req.Headers.TryGetValue("Content-Length", out len)) return;
+            long n = long.Parse(len, CultureInfo.InvariantCulture);
+            var body = new byte[keep ? n : Math.Min(n, 1 << 16)];
+            long read = 0;
+            while (read < n)
+            {
+                int r = keep ? s.Read(body, (int)read, (int)Math.Min(n - read, 1 << 20)) : s.Read(body, 0, (int)Math.Min(n - read, body.Length));
+                if (r <= 0) break;
+                read += r;
+            }
+            if (keep) req.Body = body;
+        }
+
+        const string NotLocal = "Chỉ nhận yêu cầu từ chính trang của app trên máy này.";
+
+        /// <summary>Yêu cầu không đến từ trang của app (bản Python cùng quy tắc). Máy chủ chỉ nghe 127.0.0.1, nhưng trang web lạ đang
+        /// mở trong trình duyệt vẫn gửi được biểu mẫu tới đây (không qua bước hỏi trước CORS), hoặc trỏ tên miền của nó về
+        /// 127.0.0.1 (DNS rebinding) để gửi cả JSON. Lạ khi: Host không phải 127.0.0.1:cổng / localhost:cổng; có Origin mà không
+        /// phải http:// + một trong hai địa chỉ đó; hoặc trình duyệt báo Sec-Fetch-Site: cross-site. Trang web không tự đặt được
+        /// ba tiêu đề này. Không có Origin lẫn Sec-Fetch-Site (curl, kiểm thử đóng gói) thì vẫn nhận.</summary>
+        bool Foreign(Request req)
+        {
+            string[] hosts = { "127.0.0.1:" + port, "localhost:" + port };
+            string host, origin, site;
+            if (!req.Headers.TryGetValue("Host", out host) || !hosts.Contains(host.ToLowerInvariant())) return true;
+            if (req.Headers.TryGetValue("Origin", out origin) && !hosts.Any(h => origin == "http://" + h)) return true;
+            return req.Headers.TryGetValue("Sec-Fetch-Site", out site) && site.ToLowerInvariant() == "cross-site";
         }
 
         static void Send(Stream s, int code, string contentType, byte[] body, string extraHeaders = "")
         {
-            string reason = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 400 ? "Bad Request" : code == 500 ? "Internal Server Error" : "Error";
+            string reason = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : code == 500 ? "Internal Server Error" : "Error";
             var head = "HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + contentType + "\r\nContent-Length: " + body.Length +
                        "\r\nCache-Control: no-store\r\nConnection: close\r\n" + extraHeaders + "\r\n";
             var hb = Encoding.UTF8.GetBytes(head);
@@ -158,8 +201,11 @@ namespace OcrTiengViet.App
             {
                 try
                 {
-                    var req = ReadRequest(s);
+                    var req = ReadHead(s);
                     if (req == null) return;
+                    bool foreign = Foreign(req);                  // xét trước khi nhận phần thân và định tuyến
+                    ReadBody(s, req, !foreign);
+                    if (foreign) throw new HttpError(403, NotLocal);
                     Route(req, s);
                 }
                 catch (HttpError e) { try { SendJson(s, new Dictionary<string, object> { { "detail", e.Message } }, e.Code); } catch { } }
@@ -277,7 +323,8 @@ namespace OcrTiengViet.App
         }
 
         /// <summary>POST JSON {"loai": "dung"|"sai", "tu": "...", "xoa": true|false}. Chỉ nhận Content-Type application/json
-        /// (trang web lạ không gửi được kiểu này tới 127.0.0.1 nếu không qua bước hỏi trước CORS, mà máy chủ không trả lời bước đó).</summary>
+        /// (trang web lạ không gửi được kiểu này tới 127.0.0.1 nếu không qua bước hỏi trước CORS, mà máy chủ không trả lời bước đó;
+        /// yêu cầu từ trang web khác còn bị Foreign chặn trước khi tới đây).</summary>
         static Dictionary<string, object> JsonBody(Request req)
         {
             string ct;
@@ -447,10 +494,17 @@ namespace OcrTiengViet.App
                     }
                 }
             }
-            catch (ArgumentException ex) { throw new HttpError(400, ex.Message); }
-            catch (InvalidDataException ex) { throw new HttpError(400, ex.Message); }
-            catch (Exception ex) { throw new HttpError(400, "Không đọc được file: " + ex.Message); }
-            if (job.Pages.Count == 0) throw new HttpError(400, "Không có trang nào để xử lý.");
+            catch (Exception ex)
+            {
+                try { Directory.Delete(job.Dir, true); } catch { }      // không nhận tác vụ: không giữ file vừa tải lên
+                if (ex is ArgumentException || ex is InvalidDataException) throw new HttpError(400, ex.Message);
+                throw new HttpError(400, "Không đọc được file: " + ex.Message);
+            }
+            if (job.Pages.Count == 0)
+            {
+                try { Directory.Delete(job.Dir, true); } catch { }
+                throw new HttpError(400, "Không có trang nào để xử lý.");
+            }
             jobs[job.Id] = job;
             queue.Add(job);
             return job;

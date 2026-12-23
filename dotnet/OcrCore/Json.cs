@@ -13,7 +13,11 @@ namespace OcrTiengViet
         public static object Parse(string s)
         {
             int i = 0;
-            object v = ReadValue(s, ref i);
+            object v;
+            // chuỗi bị cắt giữa chừng (tệp ghi dở, dòng in dở): báo cùng một loại lỗi như JSON sai
+            try { v = ReadValue(s ?? "", ref i); }
+            catch (IndexOutOfRangeException) { throw new FormatException("JSON kết thúc bất ngờ"); }
+            catch (ArgumentOutOfRangeException) { throw new FormatException("JSON kết thúc bất ngờ"); }
             SkipWs(s, ref i);
             if (i != s.Length) throw new FormatException("JSON thừa ký tự ở vị trí " + i);
             return v;

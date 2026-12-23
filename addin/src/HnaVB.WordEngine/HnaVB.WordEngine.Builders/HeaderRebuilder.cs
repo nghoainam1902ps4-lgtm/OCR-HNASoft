@@ -28,6 +28,17 @@ namespace HnaVB.WordEngine.Builders
 			return Regex.Replace(text.Normalize(NormalizationForm.FormD), pattern, string.Empty).Replace('đ', 'd').Replace('Đ', 'D');
 		}
 
+		private static readonly Regex HeaderDateWords = new Regex("\\bNGAY\\b[^A-Z]{0,20}\\bTHANG\\b[^A-Z]{0,20}\\bNAM\\b[^A-Z\\r\\n\\v\\a]*(?=[\\r\\n\\v\\a]|$)");
+
+		/// <summary>Dòng địa danh, ngày tháng của khối tiêu đề («…, ngày 20 tháng 4 năm 2026», «ngày … tháng … năm 20…»): chữ không dấu.
+		/// Trích yếu hay câu văn chỉ nhắc tới ngày, năm («V/v hưởng ứng Ngày Pháp luật Việt Nam năm 2026», «… kế hoạch năm 2026, báo cáo
+		/// trước ngày 30/4/2026») thì không phải – trước đây bị lấy làm ngày tháng, câu văn dưới khối tiêu đề còn bị xoá.</summary>
+		public static bool IsHeaderDateText(string unsigned)
+		{
+			string text = (unsigned ?? "").ToUpperInvariant().TrimStart();
+			return !text.StartsWith("V/V") && HeaderDateWords.IsMatch(text);
+		}
+
 		public static bool IsDocumentTitle(string text)
 		{
 			if (string.IsNullOrEmpty(text))
@@ -1099,7 +1110,7 @@ namespace HnaVB.WordEngine.Builders
 				{
 					flag = true;
 				}
-				else if (!text2.Contains("NGAY ") || (!text2.Contains("THANG ") && !text2.Contains("NAM ")))
+				else if (!IsHeaderDateText(text2))
 				{
 					if (IsDocNumberLine(text) || RegexPatterns.AdminAgency.IsMatch(text) || RegexPatterns.PartyAgency.IsMatch(text) || RegexPatterns.MilitaryAgency.IsMatch(text) || RegexPatterns.YouthUnionAgency.IsMatch(text) || text2.StartsWith("SO:") || text2.StartsWith("SO :") || text2.StartsWith("V/V"))
 					{
@@ -1159,7 +1170,7 @@ namespace HnaVB.WordEngine.Builders
 					{
 						num3 = i;
 					}
-					else if (text2.Contains("NGAY ") && (text2.Contains("THANG ") || text2.Contains("NAM ")) && num4 < 0)
+					else if (IsHeaderDateText(text2) && num4 < 0)
 					{
 						num4 = i;
 					}
@@ -1717,7 +1728,7 @@ namespace HnaVB.WordEngine.Builders
 				string text6 = ConvertToUnsigned(text5).ToUpperInvariant();
 				bool flag2 = flag || text.Length > 0 || !string.IsNullOrEmpty(text2) || !string.IsNullOrEmpty(text3);
 				bool flag3 = RegexPatterns.DispatchSubject.IsMatch(text5) || text6.StartsWith("V/V ") || text6.StartsWith("V/V:") || text6.StartsWith("V/V.");
-				if (!IsNationalOrMottoText(text6) && (!flag || !Regex.IsMatch(text6, "^VIET\\s*NAM\\.?$")) && !IsDocNumberLine(text5) && (!text6.Contains("NGAY ") || !text6.Contains(" THANG ") || !text6.Contains(" NAM ")) && !IsSeparatorLine(text5) && !(flag2 && flag3) && (IsDocumentTitle(text6) || RegexPatterns.DocumentType.IsMatch(text5) || text6.StartsWith("VE VIEC") || text6.StartsWith("VE ") || text6.StartsWith("KINH GUI") || text6.StartsWith("KINH TRINH") || text6.StartsWith("NOI NHAN") || text6.StartsWith("CAN CU") || text6.StartsWith("THEO ") || SignatureRebuilder.IsSignatureOrRecipientBlock(text5) || (!flag2 && flag3)))
+				if (!IsNationalOrMottoText(text6) && (!flag || !Regex.IsMatch(text6, "^VIET\\s*NAM\\.?$")) && !IsDocNumberLine(text5) && !IsHeaderDateText(text6) && !IsSeparatorLine(text5) && !(flag2 && flag3) && (IsDocumentTitle(text6) || RegexPatterns.DocumentType.IsMatch(text5) || text6.StartsWith("VE VIEC") || text6.StartsWith("VE ") || text6.StartsWith("KINH GUI") || text6.StartsWith("KINH TRINH") || text6.StartsWith("NOI NHAN") || text6.StartsWith("CAN CU") || text6.StartsWith("THEO ") || SignatureRebuilder.IsSignatureOrRecipientBlock(text5) || (!flag2 && flag3)))
 				{
 					break;
 				}
@@ -1780,8 +1791,8 @@ namespace HnaVB.WordEngine.Builders
 				{
 					string text12 = ConvertToUnsigned(text7).ToUpperInvariant();
 					string text13 = ConvertToUnsigned(text8).ToUpperInvariant();
-					bool num5 = IsNationalOrMottoText(text12) || (text12.Contains("NGAY ") && (text12.Contains("THANG ") || text12.Contains("NAM ")));
-					bool flag5 = !IsNationalOrMottoText(text13) && (!text13.Contains("NGAY ") || (!text13.Contains("THANG ") && !text13.Contains("NAM "))) && (IsDocNumberLine(text8) || RegexPatterns.AdminAgency.IsMatch(text8) || RegexPatterns.PartyAgency.IsMatch(text8) || RegexPatterns.MilitaryAgency.IsMatch(text8) || RegexPatterns.YouthUnionAgency.IsMatch(text8));
+					bool num5 = IsNationalOrMottoText(text12) || (IsHeaderDateText(text12));
+					bool flag5 = !IsNationalOrMottoText(text13) && (!IsHeaderDateText(text13)) && (IsDocNumberLine(text8) || RegexPatterns.AdminAgency.IsMatch(text8) || RegexPatterns.PartyAgency.IsMatch(text8) || RegexPatterns.MilitaryAgency.IsMatch(text8) || RegexPatterns.YouthUnionAgency.IsMatch(text8));
 					if (num5 && flag5)
 					{
 						string text14 = text7;
@@ -1832,7 +1843,7 @@ namespace HnaVB.WordEngine.Builders
 					{
 						flag = true;
 					}
-					else if (text16.Contains("NGAY ") && (text16.Contains(" THANG ") || text16.Contains(" NAM ")))
+					else if (IsHeaderDateText(text16))
 					{
 						text3 = text8;
 					}
@@ -1850,7 +1861,7 @@ namespace HnaVB.WordEngine.Builders
 					num3 = i;
 					list.Add(i);
 				}
-				else if (text6.Contains("NGAY ") && text6.Contains(" THANG ") && text6.Contains(" NAM "))
+				else if (IsHeaderDateText(text6))
 				{
 					text3 = text5;
 					if (num2 < 0)
@@ -2784,7 +2795,7 @@ namespace HnaVB.WordEngine.Builders
 							continue;
 						}
 						string text8 = ConvertToUnsigned(text7).ToUpperInvariant();
-						if (text8.Contains("NGAY ") && (text8.Contains("THANG ") || text8.Contains("NAM ")))
+						if (IsHeaderDateText(text8))
 						{
 							if (string.IsNullOrEmpty(text6))
 							{
@@ -3301,7 +3312,7 @@ namespace HnaVB.WordEngine.Builders
 				for (int num18 = 1; num18 <= count2; num18++)
 				{
 					string text24 = ConvertToUnsigned((cell3.Range.Paragraphs[num18].Range.Text ?? "").Replace("\r", "").Replace("\a", "").Trim()).ToUpperInvariant();
-					if (text24.Contains("NGAY ") && (text24.Contains("THANG ") || text24.Contains("NAM ")))
+					if (IsHeaderDateText(text24))
 					{
 						num17 = num18;
 						break;
@@ -3354,7 +3365,7 @@ namespace HnaVB.WordEngine.Builders
 							paragraph5.Format.SpaceBefore = 0f;
 							paragraph5.Format.SpaceAfter = 0f;
 							paragraph5.Range.Font.Name = "Times New Roman";
-							if (num20 == num17 || (text29.Contains("NGAY ") && (text29.Contains("THANG ") || text29.Contains("NAM "))))
+							if (num20 == num17 || (IsHeaderDateText(text29)))
 							{
 								if (!text28.Contains("ngày"))
 								{
@@ -4029,6 +4040,7 @@ namespace HnaVB.WordEngine.Builders
 				data = ComponentDataExtractor.ExtractHeaderData(doc, existingTable, rulePack, allowPlaceholders);
 			}
 			int pos = 0;
+			bool tableDeleted = false;
 			if (existingTable != null)
 			{
 				if (HasVisualContent(doc, existingTable.Range, ignoreHorizontalLines: true))
@@ -4041,6 +4053,7 @@ namespace HnaVB.WordEngine.Builders
 					UnderlineFormatter.DeleteHeaderHorizontalLineShapes(doc, existingTable.Range);
 					pos = existingTable.Range.Start;
 					existingTable.Delete();
+					tableDeleted = true;
 				}
 				catch
 				{
@@ -4064,7 +4077,7 @@ namespace HnaVB.WordEngine.Builders
 								break;
 							}
 							string text2 = ConvertToUnsigned(text).ToUpperInvariant();
-							bool num2 = !string.IsNullOrEmpty(data.DateText) && (text == data.DateText.Trim() || (text2.Contains("NGAY ") && (text2.Contains("THANG ") || text2.Contains("NAM "))));
+							bool num2 = !string.IsNullOrEmpty(data.DateText) && (text == data.DateText.Trim() || (IsHeaderDateText(text2)));
 							bool flag = !string.IsNullOrEmpty(data.DocNumber) && (text == data.DocNumber.Trim() || IsDocNumberLine(text));
 							if (num2 || flag || IsSeparatorOrUnderlineParagraph(paragraph))
 							{
@@ -4111,7 +4124,7 @@ namespace HnaVB.WordEngine.Builders
 					{
 						break;
 					}
-					bool num7 = text4.Contains("CONG HOA XA HOI") || ContainsOrganizationTitle(text4) || IsMottoLine(text4) || IsDocNumberLine(text3) || (text4.Contains("NGAY ") && (text4.Contains("THANG ") || text4.Contains("NAM "))) || IsAsteriskLine(text3);
+					bool num7 = text4.Contains("CONG HOA XA HOI") || ContainsOrganizationTitle(text4) || IsMottoLine(text4) || IsDocNumberLine(text3) || (IsHeaderDateText(text4)) || IsAsteriskLine(text3);
 					bool flag2 = list.Count < 5 && (text3.Contains("\t") || text3.Contains("   ") || RegexPatterns.AdminAgency.IsMatch(text3) || RegexPatterns.PartyAgency.IsMatch(text3) || RegexPatterns.YouthUnionAgency.IsMatch(text3) || RegexPatterns.MilitaryAgency.IsMatch(text3) || RegexPatterns.DispatchSubject.IsMatch(text3) || text4.StartsWith("V/V ") || text4.StartsWith("V/V:"));
 					bool flag3 = num6 > 0 && IsSeparatorLine(text3);
 					if (num7 || flag2 || flag3)
@@ -4284,6 +4297,19 @@ namespace HnaVB.WordEngine.Builders
 			}
 			catch
 			{
+			}
+			if (tableDeleted && data.RecipientLines.Count > 0)
+			{
+				// Bảng tiêu đề cũ có cả dòng «Kính gửi»: đặt lại thành đoạn văn ngay dưới bảng mới.
+				try
+				{
+					object After = table.Range.End;
+					Range range9 = doc.Range(ref After, ref After);
+					range9.InsertBefore(string.Join("\r", data.RecipientLines.ToArray()) + "\r");
+				}
+				catch
+				{
+				}
 			}
 			return table;
 		}

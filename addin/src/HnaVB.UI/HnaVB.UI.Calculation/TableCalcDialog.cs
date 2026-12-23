@@ -623,7 +623,7 @@ public partial class TableCalcDialog : Window
 			cboRound.SelectedIndex = RoundChoices.IndexOf(plan.Writes.Count == 0 ? 0 : plan.Writes.Any(w => w.Places == null) ? null : plan.Writes.Max(w => w.Places));
 			ready = true;
 		}
-		lines = plan.Errors.Count > 0 ? new List<Line>() : plan.Writes.Select(w => new Line(w, w.Cell.Text, w == plan.Total ? totalTicked ?? (!w.Conflict || plan.Writes.Any(x => x != w && x.Conflict && IsOn(x))) : IsOn(w), w == plan.Total && w.Conflict && RightAfterFix())).ToList();
+		lines = plan.Errors.Count > 0 ? new List<Line>() : plan.Writes.Select(w => new Line(w, w.Cell.Text, w == plan.Total ? totalTicked ?? (column ? IsOn(w) : !w.Conflict || plan.Writes.Any(x => x != w && x.Conflict && IsOn(x))) : IsOn(w), w == plan.Total && w.Conflict && RightAfterFix())).ToList();
 		lstLines.ItemsSource = lines;
 		pnlLines.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 		int conflicts = lines.Count(x => x.Write.Conflict), right = lines.Count(x => x.Write.AlreadyRight), fresh = lines.Count - conflicts - right;
@@ -709,7 +709,7 @@ public partial class TableCalcDialog : Window
 		}
 		if (op == 's')
 		{
-			return calc.SumColumns(columns, target == NewRow ? null : target, columns.Contains(cellColumn) ? cellColumn : columns.Last(), places, automatic);
+			return calc.SumColumns(columns, target == NewRow ? null : target, columns.Contains(cellColumn) ? cellColumn : -1, places, automatic);        // -1: «Bằng chữ» theo cột số tiền cuối, không theo cột tỷ lệ, đơn giá
 		}
 		if (target < 0)
 		{

@@ -113,6 +113,19 @@ namespace HnaVB.KhoiDong
             var b = Tim<Button>("NutChinh"); b.Content = nut; b.IsEnabled = duoc;
         }
 
+        /// <summary>Dòng cuối của tệp nhật ký bộ nạp (%APPDATA%\HnaVB\loader.log: bộ nạp ghi một dòng mỗi lần Word nạp add-in hỏng), kèm lời dẫn,
+        /// để người dùng báo lại cho người hỗ trợ; "" nếu chưa có.</summary>
+        static string LoiNap(string tep)
+        {
+            try
+            {
+                string dong = File.Exists(tep) ? File.ReadAllLines(tep).LastOrDefault(d => d.Trim().Length > 0) : null;
+                return dong == null ? "" : "\nLần nạp hỏng gần nhất (loader.log): " + (dong.Length > 400 ? dong.Substring(0, 400) + "…" : dong);
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+        }
+
         /// <summary>Vẽ lại theo trạng thái hiện tại; trả về lời nhắc (null: không có).</summary>
         string VeChinh()
         {
@@ -124,7 +137,7 @@ namespace HnaVB.KhoiDong
                 bat ? "Mở Word, thẻ «HNA Văn bản» nằm trên thanh công cụ. Word chạy add-in ngay từ thư mục này; nếu dời thư mục đi thì mở lại tệp này và bấm «Bật trong Word»."
                 : khac == null && vuaGo ? "Word sẽ không còn thẻ HNA Văn bản từ lần mở sau. Thư mục add-in, cấu hình và từ điển của bạn vẫn giữ nguyên; muốn dùng lại thì bấm «Bật trong Word»."
                 : khac == null ? "Bấm «Bật trong Word» để dùng, Word sẽ tự mở. Không cài đặt, không cần quyền quản trị."
-                : tuTat ? "Bấm «Bật trong Word» để bật lại."
+                : tuTat ? "Bấm «Bật trong Word» để bật lại." + LoiNap(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HnaVB", "loader.log"))
                 : "Word đang dùng bản ở:\n" + khac + "\nBấm «Dùng bản này» để chuyển sang bản trong thư mục này.",
                 bat ? MoDuocWord ? "Mở Word" : "Đóng" : khac != null && !tuTat ? "Dùng bản này" : "Bật trong Word", true);
             string canh = !word ? null : bat ? "Word đang mở. Nếu chưa thấy thẻ «HNA Văn bản», hãy lưu tài liệu, đóng hết cửa sổ Word rồi mở lại." : "Word đang mở. Sau khi bật hoặc gỡ, hãy đóng hết cửa sổ Word rồi mở lại.";

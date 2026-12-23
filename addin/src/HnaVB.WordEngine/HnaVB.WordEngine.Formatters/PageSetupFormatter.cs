@@ -52,7 +52,9 @@ namespace HnaVB.WordEngine.Formatters
 					{
 						comObj2 = comObj[i];
 						comObj3 = comObj2.PageSetup;
-						bool flag = pageSetup.Orientation == PaperOrientation.Landscape || (comObj3.Orientation == WdOrientation.wdOrientLandscape && comObj2.Range.Tables.Count > 0);
+						// Phần sau (phụ lục) đang để ngang thì giữ ngang, dù trong đó là bảng, biểu đồ hay chữ; phần đầu để ngang mà không có bảng
+						// mới coi là đặt nhầm và xoay dọc lại.
+						bool flag = pageSetup.Orientation == PaperOrientation.Landscape || (comObj3.Orientation == WdOrientation.wdOrientLandscape && (i > 1 || comObj2.Range.Tables.Count > 0));
 						string text = (pageSetup.PaperSizeName ?? "A4").Trim().ToUpperInvariant();
 						WdPaperSize targetPaper;
 						float num;
