@@ -769,6 +769,27 @@ namespace HnaVB.Core.Merge
             return kieu != null && Regex.IsMatch((string)kieu.Attribute(Val) ?? "", "grid|liBang", RegexOptions.IgnoreCase);
         }
 
+        /// <summary>Mẫu .docm, .dotm: kết quả là .docx, còn mang phần macro (vbaProject, vbaData) thì Word không mở.</summary>
+        void BoMacro(string thuMuc)
+        {
+            var bo = new List<string>();
+            foreach (var r in rels.Elements().Where(r => ((string)r.Attribute("Type") ?? "").EndsWith("/vbaProject")).ToList())
+            {
+                string p = Goi.Noi(thuMuc, (string)r.Attribute("Target") ?? ""), rel = Goi.ThuMuc(p) + "/_rels/" + Goi.Ten(p) + ".rels";
+                byte[] con;
+                if (tep.TryGetValue(rel, out con)) bo.AddRange(Goi.Parse(con).Elements().Select(x => Goi.Noi(Goi.ThuMuc(p), (string)x.Attribute("Target") ?? "")));
+                bo.Add(p);
+                bo.Add(rel);
+                r.Remove();
+            }
+            if (bo.Count == 0) return;
+            foreach (string p in bo) tep.Remove(p);
+            tep[tepRel] = Goi.Ghi(rels);
+            var ct = Goi.Parse(tep["[Content_Types].xml"]);
+            ct.Elements().Where(x => bo.Contains(((string)x.Attribute("PartName") ?? "").TrimStart('/'))).Remove();
+            tep["[Content_Types].xml"] = Goi.Ghi(ct);
+        }
+
         TronVanBan(byte[] mau)
         {
             try
@@ -786,6 +807,7 @@ namespace HnaVB.Core.Merge
             string thuMuc = Goi.ThuMuc(chinh);
             tepRel = thuMuc + "/_rels/" + Goi.Ten(chinh) + ".rels";
             rels = tep.ContainsKey(tepRel) ? Goi.Parse(tep[tepRel]) : new XElement(PR + "Relationships");
+            BoMacro(thuMuc);
             foreach (var r in rels.Elements())
             {
                 string loai = Goi.Ten((string)r.Attribute("Type") ?? ""), p = Goi.Noi(thuMuc, (string)r.Attribute("Target") ?? "");
@@ -1031,10 +1053,14 @@ namespace HnaVB.Core.Merge
                 if (x == null) c.Hangs.Add(x = new HangBang { Ma = t.Hang });
                 x.Truong.Add(t.Chu);
                 int n;
-                x.Lap |= ng.Value.Loai == "stt" || ng.Value.Loai == "cot" && (c.Khac[t.Pv].ContainsKey(ng.Value.Cot) && !HangCong(c, t.Hang) && soO.TryGetValue(t.Hang, out n) && n > 1 || c.Gom_.ContainsKey(MaBang(t.Hang)) && GiongHangMau(c, t.Hang));
+                // cả danh sách trong một văn bản thì cột nào cũng có nhiều giá trị: chỉ tự nhận hàng của bảng kê, không nhân hàng của khung tiêu đề, bảng thông tin
+                x.Lap |= ng.Value.Loai == "stt" || ng.Value.Loai == "cot" && (c.Khac[t.Pv].ContainsKey(ng.Value.Cot) && !HangCong(c, t.Hang) && soO.TryGetValue(t.Hang, out n) && n > 1 && (!ca || GiongHangMau(c, t.Hang)) || c.Gom_.ContainsKey(MaBang(t.Hang)) && GiongHangMau(c, t.Hang));
             }
             var lap = o != null && o.TryGetValue("lap", out v) ? v as Dictionary<string, object> : null;
             if (lap != null) foreach (var x in c.Hangs) if (lap.TryGetValue(x.Ma, out v)) x.Lap = Equals(v, true);
+            // theo bảng và số hàng trong bảng: mẫu vừa được sửa thì mã hàng có thể đã đổi
+            var lapKhoa = o != null && o.TryGetValue("lap_khoa", out v) ? v as Dictionary<string, object> : null;
+            if (lapKhoa != null) foreach (var x in c.Hangs) if (lapKhoa.TryGetValue(khoaBang[MaBang(x.Ma)] + "." + x.Ma.Substring(x.Ma.LastIndexOf('.') + 1), out v)) x.Lap = Equals(v, true);
             c.Lap = new HashSet<string>(c.Hangs.Where(x => x.Lap).Select(x => x.Ma));
             string hn = Str(o, "hom_nay");
             var ngay = string.IsNullOrEmpty(hn) ? DateTime.Today : DateTime.ParseExact(hn, "yyyy-MM-dd", CultureInfo.InvariantCulture);

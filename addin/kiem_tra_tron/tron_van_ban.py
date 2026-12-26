@@ -643,6 +643,22 @@ class Mau:
         thu_muc, ten = posixpath.split(self.chinh)
         self.tep_rel = f"{thu_muc}/_rels/{ten}.rels"
         self.rels = _parse(self.tep[self.tep_rel]) if self.tep_rel in self.tep else etree.Element(PR + "Relationships")
+        bo = []                                          # mẫu .docm, .dotm: kết quả là .docx, còn mang phần macro thì Word không mở
+        for r in [r for r in self.rels if (r.get("Type") or "").endswith("/vbaProject")]:
+            p = posixpath.normpath(posixpath.join("/" + thu_muc, r.get("Target") or "")).lstrip("/")
+            rel = f"{posixpath.dirname(p)}/_rels/{posixpath.basename(p)}.rels"
+            if rel in self.tep:
+                bo += [posixpath.normpath(posixpath.join("/" + posixpath.dirname(p), x.get("Target") or "")).lstrip("/") for x in _parse(self.tep[rel])]
+            bo += [p, rel]
+            self.rels.remove(r)
+        if bo:
+            for p in bo:
+                self.tep.pop(p, None)
+            self.tep[self.tep_rel] = _ghi(self.rels)
+            ct = _parse(self.tep["[Content_Types].xml"])
+            for x in [x for x in ct if (x.get("PartName") or "").lstrip("/") in bo]:
+                ct.remove(x)
+            self.tep["[Content_Types].xml"] = _ghi(ct)
         self.phan = {self.chinh: goc}
         self.rel_dau_trang: dict[str, str] = {}          # rId -> phần đầu trang, chân trang
         for r in self.rels:
@@ -727,7 +743,7 @@ def _ghi(root) -> bytes:
 # ----------------------------------------------------------------------------------------------- trộn
 class Tron:
     """Mẫu và tệp dữ liệu đã nạp. Tuỳ chọn (dict): trang, dong_tieu_de (0 = tự tìm), gom_theo (tên cột, "" = mỗi dòng
-    một văn bản, "*" = cả danh sách một văn bản), ten_tep (vd "[SoHDTD]"), lap ({mã hàng: bật/tắt} – đổi so với tự nhận), bo (các khoá được chọn, thiếu = tất cả),
+    một văn bản, "*" = cả danh sách một văn bản), ten_tep (vd "[SoHDTD]"), lap ({mã hàng: bật/tắt} – đổi so với tự nhận), lap_khoa (như lap, khoá là «khoá bảng.số hàng»), bo (các khoá được chọn, thiếu = tất cả),
     hom_nay ("2026-12-25")."""
 
     def __init__(self, mau: bytes, du_lieu: bytes, ten_du_lieu: str):
@@ -817,10 +833,14 @@ class Tron:
             if h and tach[t] and tach[t][0] in ("stt", "cot"):         # hàng chỉ có [TỔNG: …], [HÔM NAY]: không có gì để lặp
                 x = hang.setdefault(h, {"ma": h, "truong": [], "lap": False})
                 x["truong"].append(t)
-                x["lap"] = x["lap"] or tach[t][0] == "stt" or tach[t][0] == "cot" and (tach[t][1] in khac[lap] and not self._hang_cong(tach, h) and self.mau.so_o.get(h, 0) > 1 or ma_bang(h) in gom_bang and self._giong_hang_mau(tach, h))
+                x["lap"] = x["lap"] or tach[t][0] == "stt" or tach[t][0] == "cot" and (tach[t][1] in khac[lap] and not self._hang_cong(tach, h) and self.mau.so_o.get(h, 0) > 1 and (not ca or self._giong_hang_mau(tach, h)) or ma_bang(h) in gom_bang and self._giong_hang_mau(tach, h))
         for h, v in (o.get("lap") or {}).items():
             if h in hang:
                 hang[h]["lap"] = bool(v)
+        for h, x in hang.items():                        # theo bảng và số hàng trong bảng: mẫu vừa được sửa thì mã hàng có thể đã đổi
+            v = (o.get("lap_khoa") or {}).get(f"{self.mau.khoa_bang[ma_bang(h)]}.{h.rpartition('.')[2]}")
+            if v is not None:
+                x["lap"] = v is True
         hom_nay = o.get("hom_nay")
         ngay = datetime.strptime(hom_nay, "%Y-%m-%d") if hom_nay else datetime.combine(date.today(), datetime.min.time())
         ten = o.get("ten_tep") or (f"[{bang.cot[ig]}]" if ig >= 0 else "Ca danh sach" if ca else "[STT]")

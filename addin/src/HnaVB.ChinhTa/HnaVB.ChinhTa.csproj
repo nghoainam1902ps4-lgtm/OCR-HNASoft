@@ -10,7 +10,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>HnaVB.ChinhTa</AssemblyName>
     <RootNamespace>HnaVB.ChinhTa</RootNamespace>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <Company>HNA Soft</Company>
     <Product>HNA Văn bản</Product>
     <Authors>HNA Soft - Nguyễn Hoài Nam</Authors>

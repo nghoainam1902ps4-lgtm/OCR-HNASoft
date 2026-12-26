@@ -341,6 +341,47 @@ def kiem_tra(check) -> None:
           and [r[0] for r in a[0][:-1]] == [str(i + 1) for i in range(n)] and len(a[2]) == 5 and a[2][0][2] == "277.500.000" and a[0][-1][2] == a[2][-1][2],
           "không gom: cả danh sách vào một văn bản", f"{x['bo']} {x['gom_theo']} {a}")
 
+    # cả danh sách: hàng của bảng thông tin (không kẻ, hai cột) không tự nhân lên; hàng của bảng kê vẫn nhân; lap_khoa đổi được theo bảng và số hàng
+    d = Document()
+    b2 = d.add_table(1, 2)
+    b2.cell(0, 0).text, b2.cell(0, 1).text = "Khách hàng: [Tên khách hàng]", "Địa chỉ: [Địa chỉ]"
+    d.add_paragraph("")
+    _bang(d, [["Khách", "Giải ngân", "Dư nợ"], ["[Tên khách hàng]", "[Số giải ngân]", "[Dư nợ]"]], [3, 3, 3])
+    f = io.BytesIO()
+    d.save(f)
+    t2 = tron.Tron(f.getvalue(), dl, "a.xlsx")
+    t2.mau_goc = f.getvalue()
+    lap = lambda o: [(h["ma"], h["lap"]) for h in t2.xem(o)["hang"]]
+    check(lap({"gom_theo": "*"}) == [("1.1", False), ("2.2", True)] and lap({"gom_theo": "Ngày áp dụng"}) == [("1.1", True), ("2.2", True)]
+          and lap({"gom_theo": "*", "lap_khoa": {"Khách|Giải ngân|Dư nợ#1.2": False, "Khách|Giải ngân|Dư nợ#1.9": True}}) == [("1.1", False), ("2.2", False)],
+          "cả danh sách: chỉ hàng của bảng kê tự nhân lên; lap_khoa theo bảng và số hàng", f"{lap({'gom_theo': '*'})} {lap({'gom_theo': 'Ngày áp dụng'})} {t2.xem({})['hang']}")
+
+    # mẫu .docm: kết quả là .docx không còn phần macro
+    def co_macro(m: bytes) -> bytes:
+        with zipfile.ZipFile(io.BytesIO(m)) as z:
+            tep = {i.filename: z.read(i.filename) for i in z.infolist()}
+        dau = b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        tep["word/vbaProject.bin"] = b"\xd0\xcf\x11\xe0" + bytes(60)
+        tep["word/vbaData.xml"] = dau + b'<wne:vbaSuppData xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml"/>'
+        tep["word/_rels/vbaProject.bin.rels"] = dau + b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.microsoft.com/office/2006/relationships/wordVbaData" Target="vbaData.xml"/></Relationships>'
+        tep["word/_rels/document.xml.rels"] = tep["word/_rels/document.xml.rels"].replace(b"</Relationships>", b'<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>')
+        tep["[Content_Types].xml"] = tep["[Content_Types].xml"].replace(b"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", b"application/vnd.ms-word.document.macroEnabled.main+xml").replace(
+            b"</Types>", b'<Override PartName="/word/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/><Override PartName="/word/vbaData.xml" ContentType="application/vnd.ms-word.vbaData+xml"/></Types>')
+        assert b"rIdVba" in tep["word/_rels/document.xml.rels"] and b"macroEnabled" in tep["[Content_Types].xml"]
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            for k, v in tep.items():
+                z.writestr(k, v)
+        return f.getvalue()
+    docm = co_macro(mau)
+    tm = tron.Tron(docm, dl, "a.xlsx")
+    sot = []
+    for v in [*dict(tm.tung_tep({})).values(), tm.mot_tep({})]:
+        with zipfile.ZipFile(io.BytesIO(v)) as z:
+            sot += [n for n in z.namelist() if "vba" in n.lower()] + [n for n in ("[Content_Types].xml", "word/_rels/document.xml.rels") if re.search(rb"vba|macroEnabled", z.read(n), re.I)]
+            Document(io.BytesIO(v))
+    check(not sot, "mẫu .docm: văn bản trộn ra không còn phần macro", str(sot[:6]))
+
     # tên cột nào được cộng khi nhiều dòng ghi chung một hàng
     ten = {"DuNo": 1, "Số tiền": 1, "DISB_AMT": 1, "Phí": 1, "Nam_TEXT": 0, "MaKH": 0, "LaiSuat_Cu": 0, "SoGiaiNgan": 0, "Tiền lãi suất": 0, "Kỳ": 0}
     d = Document()
@@ -368,6 +409,8 @@ def kiem_tra(check) -> None:
         for i in range(12):
             dk = ["Ghi chú = ", "Ghi chú <> ;đồng", "Ghi chú = 1234567; 10,5", "Dư nợ > 1", "Dư nợ <= 0,5", "Lạ tên >= 50%", "Ghi chú = 31/12/2026", "Địa chỉ chứa khoảng trắng", "Ngày HĐTD < 10/12/2025", "Lãi suất hiện tại = 46037", "Số HĐTD = HĐ/1; hđ/1", "Tên khách hàng = tên a"][i]
             viec.append((f"lọc khó «{dk}»", loc([("Phần", dk), ("", "STT > 9")]), du_lieu_kho(100 + i), "xlsx", {"dong_tieu_de": 2, "gom_theo": "Mã khách hàng"}))
+        viec.append(("mẫu có macro", docm, dl, "xlsx", {}))
+        viec.append(("bảng thông tin, cả danh sách", t2.mau_goc, dl, "xlsx", {"gom_theo": "*", "lap_khoa": {"Khách|Giải ngân|Dư nợ#1.2": False}}))
         for i in range(8):
             viec.append((f"cả danh sách {i}", [ba_bang, mau][i % 2], dl if i < 4 else du_lieu_kho(300 + i), "xlsx", dict({"gom_theo": "*", "gom_bang": gb if i % 4 < 2 else {}}, **({} if i < 4 else {"dong_tieu_de": 2}))))
         for i in range(18):

@@ -197,6 +197,10 @@ namespace HnaVB.Addin
 			{
 				doc.Content.InsertAfter("\r" + close);
 			}
+			else if (doc.Range(end, end).Tables.Count > 0)
+			{
+				doc.Range(end - 1, end - 1).InsertAfter("\r" + close);          // ngay sau là bảng: chèn ở end thì chữ rơi vào ô đầu của bảng
+			}
 			else
 			{
 				doc.Range(end, end).InsertBefore(close + "\r");

@@ -50,6 +50,9 @@ cl /nologo /LD /O2 /MT /W3 /EHsc /GS /utf-8 /DUNICODE /D_WIN32_WINNT=0x0601 /I "
             print(r.stdout[-3000:], r.stderr[-1000:]); sys.exit("[LOI] dung bo nap that bai")
 
 
+MAU_TRON = ("mau_tron_danh_sach.xlsx", "mau_tron_dieu_chinh_lai_suat.docx")
+
+
 def stage():
     if STAGE.exists():
         shutil.rmtree(STAGE)
@@ -72,7 +75,12 @@ def stage():
     shutil.copytree(HERE / "templates", STAGE / "templates")
     shutil.copytree(HERE / "SpellCheck", STAGE / "SpellCheck")
     shutil.copytree(HERE / "docs", STAGE / "docs")
-    shutil.copytree(HERE / "mau_tron", STAGE / "mau_tron", ignore=shutil.ignore_patterns("*_gop_*", "Tron_*", "~$*"))  # kết quả trộn thử để lại ở đó có thể chứa dữ liệu thật
+    (STAGE / "mau_tron").mkdir()                 # chỉ hai tệp dữ liệu giả; tệp khác để ở đó (kết quả trộn thử, mẫu, danh sách thật) không bao giờ vào gói
+    for n in MAU_TRON:
+        shutil.copy2(HERE / "mau_tron" / n, STAGE / "mau_tron" / n)
+    la = [f.name for f in (HERE / "mau_tron").iterdir() if f.name not in MAU_TRON]
+    if la:
+        print(f"  [..] mau_tron: bo qua {len(la)} tep, thu muc khong thuoc goi")
     shutil.copytree(NET / "licenses", STAGE / "licenses")
     roi = [f.name for f in STAGE.iterdir() if f.is_file() and f.name not in ("HNA-VanBan.exe", "Bat-Tat-HNA-VanBan.bat")]
     assert not roi, f"tep roi o thu muc goc: {roi}"

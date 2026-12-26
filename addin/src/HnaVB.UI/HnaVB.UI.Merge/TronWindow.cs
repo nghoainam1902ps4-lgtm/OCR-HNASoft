@@ -80,20 +80,38 @@ namespace HnaVB.UI.Merge
         void GhiNho()
         {
             nho["mau"] = mauTep ?? "";
-            nho["du_lieu"] = duLieuTep ?? "";
-            nho["trang"] = trang.SelectedItem as string ?? "";
-            nho["gom_theo"] = GomTheo;
-            nho["ten_tep"] = tenTep.Text;
+            if (duLieuTep != null) nho["du_lieu"] = duLieuTep;
             nho["mot_tep"] = motTep.IsChecked == true;
             nho["thu_muc"] = thuMuc.Text;
-            nho["gom_bang"] = gomBang;
-            nho["gom_bang_cua"] = tenMau;
-            if (xem != null) { nho["cot"] = xem["cot"]; nho["dong_tieu_de"] = xem["dong_tieu_de"]; }
+            if (xem != null)          // chưa đọc được mẫu hay danh sách thì giữ lựa chọn đã nhớ, không ghi đè bằng ô trống
+            {
+                nho["trang"] = trang.SelectedItem as string ?? "";
+                nho["gom_theo"] = GomTheo;
+                nho["ten_tep"] = tenTep.Text;
+                nho["cot"] = xem["cot"];
+                nho["dong_tieu_de"] = xem["dong_tieu_de"];
+            }
+            var tat = GomMoiMau();
+            foreach (string k in tat.Keys.Where(k => !(tat[k] is Dictionary<string, object>) || ((Dictionary<string, object>)tat[k]).Count == 0).ToList()) tat.Remove(k);
+            if (tenMau != null && gomBang.Count > 0) tat[tenMau] = gomBang;
             try { Directory.CreateDirectory(Path.GetDirectoryName(TepNho)); File.WriteAllText(TepNho, Json.Serialize(nho), new UTF8Encoding(false)); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Trace.WriteLine("tron.json: " + ex.Message); }
         }
 
         readonly Dictionary<string, object> nho = DocNho();
+
+        /// <summary>Cột gom riêng của các bảng, nhớ cho từng mẫu: tên tệp mẫu -> {khoá bảng -> {gom, kieu}}.</summary>
+        Dictionary<string, object> GomMoiMau()
+        {
+            object v;
+            var tat = nho.TryGetValue("gom_bang_mau", out v) ? v as Dictionary<string, object> : null;
+            if (tat == null) nho["gom_bang_mau"] = tat = new Dictionary<string, object>();
+            string cu = Json.Str(nho, "gom_bang_cua");          // tron.json kiểu cũ chỉ nhớ được một mẫu
+            if (!string.IsNullOrEmpty(cu) && !tat.ContainsKey(cu) && nho.TryGetValue("gom_bang", out v) && v is Dictionary<string, object>) tat[cu] = v;
+            nho.Remove("gom_bang");
+            nho.Remove("gom_bang_cua");
+            return tat;
+        }
         readonly IWordTron word;
 
         string tenMau;                                // cột gom của từng bảng nhớ theo tên mẫu
@@ -103,7 +121,7 @@ namespace HnaVB.UI.Merge
         TronVanBan tron, danhSachDaDoc;
         List<string> cots = new List<string>();
         bool dangSuaMau;                              // hộp hàng mẫu đang mở: chưa đọc lại mẫu
-        bool tuChonGom, tuDatTen;                     // người dùng đã tự chọn: mẫu đổi thì giữ, không đoán lại
+        readonly Dictionary<string, object> tuChonLap = new Dictionary<string, object>();          // hàng người dùng tự đánh dấu, bỏ dấu «nhân lên»: «khoá bảng.số hàng» -> bật/tắt; mẫu được sửa thì vẫn giữ
         Dictionary<string, object> xem;
         bool dangNap, dangChay, dung;
 
@@ -156,7 +174,8 @@ namespace HnaVB.UI.Merge
             var khung = new Border { BorderBrush = Mau("#CBD5E1"), BorderThickness = new Thickness(1), Child = hai };
             Content = khung;
             StateChanged += (s, e) => khung.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
-            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && !dangChay) { if (DangChen) VeManHinhTron(); else Close(); } };
+            // KeyDown chứ không phải PreviewKeyDown: ô chọn đang xổ xuống nhận Esc trước để tự thu lại
+            KeyDown += (s, e) => { if (e.Key == Key.Escape && !dangChay) { e.Handled = true; if (DangChen) VeManHinhTron(); else Close(); } };
             Activated += (s, e) => { if (!DangChen && !dangSuaMau) DocLaiMau(); };
             Closing += (s, e) => { if (dangChay) { e.Cancel = true; dung = true; } else GhiNho(); };
             AllowDrop = true;
@@ -165,9 +184,8 @@ namespace HnaVB.UI.Merge
 
             cho.Tick += (s, e) => { cho.Stop(); CapNhat(false); };
             trang.SelectionChanged += (s, e) => { if (!dangNap) { tieuDe.Text = ""; CapNhat(true); } };
-            gom.SelectionChanged += (s, e) => { if (!dangNap) { dangNap = true; tuChonGom = true; tuDatTen = false; tenTep.Text = ""; dangNap = false; CapNhat(false); } };
+            gom.SelectionChanged += (s, e) => { if (!dangNap) { dangNap = true; tenTep.Text = ""; dangNap = false; CapNhat(false); } };
             foreach (var t in new[] { tieuDe, tenTep }) t.TextChanged += (s, e) => { if (!dangNap) { cho.Stop(); cho.Start(); } };
-            tenTep.TextChanged += (s, e) => { if (!dangNap) tuDatTen = tenTep.Text.Trim() != ""; };
             loc.TextChanged += (s, e) => Loc();
             foreach (var t in new[] { tuSo, denSo }) t.TextChanged += (s, e) => { if (!dangNap) ChonKhoang(); };
             foreach (var r in new[] { tungTep, motTep }) r.Checked += (s, e) => NhanNut();
@@ -367,10 +385,9 @@ namespace HnaVB.UI.Merge
             if (tenMau != tenCu)
             {
                 object gb;
-                gomBang = Json.Str(nho, "gom_bang_cua") == tenMau && nho.TryGetValue("gom_bang", out gb) && gb is Dictionary<string, object> ? (Dictionary<string, object>)gb : new Dictionary<string, object>();
+                gomBang = GomMoiMau().TryGetValue(tenMau, out gb) && gb is Dictionary<string, object> ? (Dictionary<string, object>)gb : new Dictionary<string, object>();
             }
             if (giu) { tron = null; CapNhat(false); return; }
-            tuChonGom = tuDatTen = false;
             if (string.IsNullOrEmpty(tm) || !Directory.Exists(tm)) tm = Json.Str(nho, "thu_muc");
             thuMuc.Text = Directory.Exists(tm) ? tm : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             tron = null;
@@ -386,7 +403,6 @@ namespace HnaVB.UI.Merge
             duLieuChu.Text = Path.GetFileName(f);
             duLieuChu.ToolTip = f;
             tron = danhSachDaDoc = null;
-            tuChonGom = tuDatTen = false;
             dangNap = true;
             trang.ItemsSource = null;
             tieuDe.Text = tenTep.Text = "";
@@ -528,7 +544,7 @@ namespace HnaVB.UI.Merge
             }
             if (cots.Count == 0) return;                  // trạng thái ở cuối cửa sổ đã nói vì sao chưa đọc được danh sách
             if (mauTep != null)
-                try { word.Mo(mauTep); ChonMau(null); }
+                try { word.Mo(mauTep); ChonMau(null, true); }          // vẫn là mẫu đó: giữ cột tách, tên tệp, thư mục lưu, các bộ đã chọn
                 catch (Exception ex) { BaoLoi("Không mở được mẫu trong Word: " + ex.Message); return; }
             WindowState = WindowState.Normal;
             khungCu = new Rect(Left, Top, Width, Height);
@@ -564,10 +580,10 @@ namespace HnaVB.UI.Merge
             var o = new Dictionary<string, object> { { "trang", trang.SelectedItem as string ?? (nhoCu ? Json.Str(nho, "trang") : "") }, { "dong_tieu_de", 0 } };
             int n;
             if (int.TryParse(tieuDe.Text.Trim(), out n) && n > 0) o["dong_tieu_de"] = n;
-            if (mauDoi) { if (tuChonGom) o["gom_theo"] = GomTheo; if (tuDatTen) o["ten_tep"] = tenTep.Text.Trim(); }
-            else if (!moi) o["gom_theo"] = GomTheo;
+            // mẫu vừa sửa hay chỉ đổi một lựa chọn: giữ cột tách và tên tệp đang hiện (kể cả khi chúng được nạp từ lần trước); ô chọn chưa có gì thì để phần trộn đoán
+            if (mauDoi || !moi) { if (gom.SelectedIndex >= 0) o["gom_theo"] = GomTheo; if (tenTep.Text.Trim() != "") o["ten_tep"] = tenTep.Text.Trim(); }
             else if (nhoCu && nho.ContainsKey("gom_theo")) { o["gom_theo"] = Json.Str(nho, "gom_theo"); o["ten_tep"] = Json.Str(nho, "ten_tep"); }
-            if (!moi && tenTep.Text.Trim() != "") o["ten_tep"] = tenTep.Text.Trim();
+            if (moi && mauDoi) o["lap_khoa"] = new Dictionary<string, object>(tuChonLap);
             o["gom_bang"] = gomBang;
             o["lap"] = moi ? new Dictionary<string, object>() : hangLap.Children.OfType<CheckBox>().ToDictionary(c => (string)c.Tag, c => (object)(c.IsChecked == true));
             return o;
@@ -587,8 +603,15 @@ namespace HnaVB.UI.Merge
                 {
                     tron = tron ?? (danhSachDaDoc != null ? new TronVanBan(mau, danhSachDaDoc) : new TronVanBan(mau, duLieu, duLieuTep));
                     danhSachDaDoc = tron;
-                    try { xem = tron.Xem(TuyChon(moi, nhoCu, mauDoi)); }
-                    catch (LoiTron) when (nhoCu) { xem = tron.Xem(new Dictionary<string, object>()); }      // tệp đã đổi so với lần trước
+                    var o = TuyChon(moi, nhoCu, mauDoi);
+                    try { xem = tron.Xem(o); }
+                    catch (LoiTron)
+                    {
+                        string g = Json.Str(o, "gom_theo");
+                        if (nhoCu) xem = tron.Xem(new Dictionary<string, object>());      // tệp đã đổi so với lần trước
+                        else if (!string.IsNullOrEmpty(g) && g != TronVanBan.CaDanhSach) { o.Remove("gom_theo"); o.Remove("ten_tep"); xem = tron.Xem(o); }      // cột tách không còn (vừa đổi hàng tiêu đề): đoán lại
+                        else throw;
+                    }
                 }
                 catch (LoiTron ex) { loi = ex.Message; }
                 catch (Exception ex) { loi = "Không đọc được: " + ex.Message; }
@@ -597,14 +620,14 @@ namespace HnaVB.UI.Merge
             var boChon = new HashSet<string>(moi && !mauDoi ? new string[0] : bos.Where(b => !b.Chon).Select(b => b.Khoa));
             var khoaCu = bos.Select(b => b.Khoa).ToList();
             bos = new List<BoHoSo>();
-            if (moi && !mauDoi) XoaKhoang();
+            if (moi && !mauDoi) { XoaKhoang(); tuChonLap.Clear(); }
             if (xem != null)
             {
                 dangNap = true;
                 if (trang.ItemsSource == null) trang.ItemsSource = Chuoi("trang");
                 trang.SelectedItem = xem["trang_chon"];
                 if (!tieuDe.IsKeyboardFocused) tieuDe.Text = Convert.ToString(xem["dong_tieu_de"]);
-                if (moi || gom.Items.Count != Chuoi("cot").Count + 2) gom.ItemsSource = new[] { CaDs, MoiDong }.Concat(Chuoi("cot")).ToList();
+                if (moi || !gom.Items.Cast<string>().Skip(2).SequenceEqual(Chuoi("cot"))) gom.ItemsSource = new[] { CaDs, MoiDong }.Concat(Chuoi("cot")).ToList();
                 string g = (string)xem["gom_theo"];
                 gom.SelectedIndex = g == TronVanBan.CaDanhSach ? 0 : g == "" ? 1 : Chuoi("cot").IndexOf(g) + 2;
                 if (!tenTep.IsKeyboardFocused) tenTep.Text = (string)xem["ten_tep"];
@@ -664,7 +687,8 @@ namespace HnaVB.UI.Merge
                     Style = (Style)FindResource("KCheckBox"), Tag = ma, IsChecked = Equals(h["lap"], true), Margin = new Thickness(0, 0, 0, 4), ToolTip = "Hàng " + ma.Substring(ma.LastIndexOf('.') + 1) + " của bảng: " + cot + "\nBỏ dấu thì hàng này chỉ ghi một lần, không nhân lên",
                     Content = new TextBlock { Text = ten + (hang.Count > 1 ? ", hàng " + ma.Substring(ma.LastIndexOf('.') + 1) : "") + ": " + cot, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 312 },
                 };
-                c.Click += (s, e) => CapNhat(false);
+                string khoaHang = Json.Str(h, "khoa") + "." + ma.Substring(ma.LastIndexOf('.') + 1);
+                c.Click += (s, e) => { tuChonLap[khoaHang] = c.IsChecked == true; CapNhat(false); };
                 hangLap.Children.Add(c);
             }
             string khoa = Json.Str(hang[0], "khoa"), gomCua = Json.Str(hang[0], "gom"), loc = string.Join("; ", ((List<object>)hang[0]["loc"]).Cast<string>());
@@ -715,6 +739,7 @@ namespace HnaVB.UI.Merge
             if (dangNap || dangChay) return;
             if (cot == "") gomBang.Remove(khoa); else gomBang[khoa] = new Dictionary<string, object> { { "gom", cot }, { "kieu", gop ? "gop" : "" } };
             var ma = new HashSet<string>(hang.Select(h => Json.Str(h, "ma")));
+            foreach (string k in tuChonLap.Keys.Where(k => k.StartsWith(khoa + ".", StringComparison.Ordinal) && !Equals(tuChonLap[k], true)).ToList()) tuChonLap.Remove(k);
             // vẽ lại sau khi ô chọn đóng xong; hàng nào nhân lên thì tính lại cho bảng này
             Dispatcher.BeginInvoke(new Action(() => { foreach (var c in hangLap.Children.OfType<CheckBox>().Where(c => ma.Contains((string)c.Tag) && c.IsChecked != true).ToList()) c.Tag = "-" + c.Tag; CapNhat(false); GhiNho(); }));
         }
@@ -947,8 +972,8 @@ namespace HnaVB.UI.Merge
 
         void GanVao(IntPtr cuaSoWord)
         {
-            if (cuaSoWord == IntPtr.Zero || !IsWindow(cuaSoWord)) return;
             var h = new WindowInteropHelper(this);
+            if (cuaSoWord == IntPtr.Zero || cuaSoWord == h.Handle || !IsWindow(cuaSoWord)) return;          // không gắn vào chính nó (hộp hàng mẫu mở từ cửa sổ này gọi lại)
             if (cuaSoWord != chuWord) h.Owner = chuWord = cuaSoWord;
             SetWindowPos(h.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x13);          // lên trên cùng, giữ chỗ, giữ cỡ, không giành bàn phím
         }
