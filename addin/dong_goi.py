@@ -6,7 +6,7 @@ Gói:  HNA-VanBan.exe (bật / tắt add-in trong Word ngay tại thư mục gi�
       hoặc Bat-Tat-HNA-VanBan.bat (gói -bat; cùng việc, cho máy chặn chạy tệp .exe: chỉ dùng reg.exe của Windows)
       Thu_vien\\ (HnaVB.Loader32/64.dll – Word nạp; HnaVB.*.dll – add-in .NET, AnyCPU)
       OCR\\ (nguyên app OCR-TiengViet .NET 64-bit, kèm HnaVB.ChinhTa.exe – tiến trình chính tả dùng chung thư viện, mô hình)
-      templates\\  SpellCheck\\  docs\\
+      templates\\  SpellCheck\\  docs\\  mau_tron\\
 Chạy kiem_tra_dong_bo.py trước (ba bản lệch nhau thì dừng) và dựng lại app OCR từ mã nguồn hiện tại."""
 import json, os, shutil, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
@@ -72,6 +72,7 @@ def stage():
     shutil.copytree(HERE / "templates", STAGE / "templates")
     shutil.copytree(HERE / "SpellCheck", STAGE / "SpellCheck")
     shutil.copytree(HERE / "docs", STAGE / "docs")
+    shutil.copytree(HERE / "mau_tron", STAGE / "mau_tron", ignore=shutil.ignore_patterns("*_gop_*", "Tron_*", "~$*"))  # kết quả trộn thử để lại ở đó có thể chứa dữ liệu thật
     shutil.copytree(NET / "licenses", STAGE / "licenses")
     roi = [f.name for f in STAGE.iterdir() if f.is_file() and f.name not in ("HNA-VanBan.exe", "Bat-Tat-HNA-VanBan.bat")]
     assert not roi, f"tep roi o thu muc goc: {roi}"

@@ -35,6 +35,9 @@ HNA-VanBan\
 | `src/HnaVB.ChinhTa` | Tiến trình chính tả 64-bit dùng `dotnet/OcrCore`, nói chuyện với add-in bằng JSON qua stdin/stdout |
 | `icon_ribbon` | Hình vẽ icon trên ribbon (`icons.js`); sửa xong chạy `ve_icon.py` để vẽ lại ảnh nhúng trong `src/HnaVB.Addin/icon` |
 | `src/HnaVB.Core/HnaVB.Core.Calculation` | Phần tính của nút «Tính Toán»: đọc số kiểu Việt Nam, biểu thức, cộng và nhân trong bảng; không phụ thuộc Word. Nối với Word: `WordCalc.cs`, `RibbonCalc.cs` |
+| `src/HnaVB.Addin/HnaVB.Addin/RibbonTron.cs` | Nhóm «Trộn Văn Bản»: chèn trường, thêm hàng mẫu và điều kiện lọc dòng của từng bảng, mở cửa sổ `HnaVB.UI.Merge/TronWindow.cs` (chọn cột tách văn bản, cột gom riêng của từng bảng); phần trộn là `HnaVB.Core.Merge/TronVanBan.cs`, không phụ thuộc Word. Tính năng của riêng add-in, app OCR không có |
+| `kiem_tra_tron` | Kiểm thử phần trộn, chạy trong `kiem_tra_dong_bo.py`: DLL của add-in phải trộn ra giống `tron_van_ban.py` (bản viết lại độc lập, chỉ để đối chiếu) |
+| `mau_tron` | Mẫu và danh sách để thử trộn, dữ liệu giả (dựng lại: `kiem_tra_tron\kiem_tra_tron.py --mau`) |
 | `kiem_tra_tinh_toan.ps1` | Kiểm thử phần tính, chạy trong `kiem_tra_dong_bo.py` |
 | `kiem_tra_addin.ps1` | Phần add-in của `kiem_tra_dong_bo.py` |
 | `docs`, `templates`, `SpellCheck` | Hướng dẫn, biểu mẫu, dữ liệu đi kèm |

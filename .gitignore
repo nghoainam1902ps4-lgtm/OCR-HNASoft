@@ -54,3 +54,8 @@ kieu_van_ban/kieu_tu_tao.json*
 
 # Mô hình sửa chính tả ProtonX cho bản .NET (~100 MB) – dựng lại bằng installer\protonx_onnx.py
 models/protonx/
+
+# Kết quả trộn thử của add-in có thể chứa dữ liệu khách hàng thật – chỉ giữ mẫu và danh sách giả
+addin/mau_tron/*
+!addin/mau_tron/mau_tron_danh_sach.xlsx
+!addin/mau_tron/mau_tron_dieu_chinh_lai_suat.docx

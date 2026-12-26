@@ -10,7 +10,7 @@
     <RootNamespace>OcrTiengViet.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.4</Version>
+    <Version>1.1.6</Version>
     <Product>OCR tiếng Việt (.NET)</Product>
   </PropertyGroup>
   <ItemGroup>

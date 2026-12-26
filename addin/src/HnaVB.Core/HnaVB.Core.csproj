@@ -14,6 +14,7 @@
   <ItemGroup>
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
     <!-- cấu hình thể thức dùng chung với app OCR: cùng mã nguồn, cùng tệp định nghĩa -->

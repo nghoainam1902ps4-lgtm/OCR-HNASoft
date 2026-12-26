@@ -12,6 +12,7 @@ Kiểm tra gì:
      bảng mẫu, bảng ngẫu nhiên), đủ chữ của file Word trên một trang tính.
   5. Add-in (nếu có thư mục addin): mọi thông số đi qua RulePackConfig rồi về lại nguyên vẹn; định nghĩa nhúng trong
      HnaVB.Core.dll đúng là tệp kieu_co_san.json hiện tại.
+  6. Trộn văn bản, tính năng riêng của add-in (addin/kiem_tra_tron): kết quả đúng ở mẫu, ở các mẫu khó sinh ngẫu nhiên giống bản đối chiếu.
 """
 from __future__ import annotations
 
@@ -411,6 +412,9 @@ def main() -> int:
                                 "-KieuJson", str(tmp / "addin.json"), "-Ra", str(tmp / "addin_ra.json")],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", env={k: v for k, v in os.environ.items() if k != "KIEU_VAN_BAN_DIR"})
             res = json.loads((tmp / "addin_ra.json").read_text(encoding="utf-8-sig")) if (tmp / "addin_ra.json").is_file() else {}
+            sys.path.insert(1, str(ROOT / "addin" / "kiem_tra_tron"))
+            import kiem_tra_tron
+            kiem_tra_tron.kiem_tra(check)
             now = (ROOT / "kieu_van_ban" / "kieu_co_san.json").read_text(encoding="utf-8")
             check(res.get("dinh_nghia", "").replace("\r\n", "\n") == now, "add-in nhúng đúng định nghĩa hiện tại", (r.stderr or r.stdout)[-800:])
             back = res.get("kieu", [])

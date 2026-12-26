@@ -6,6 +6,7 @@ lon btnSpellCheck
 lon btnGenerateQrCode
 lon btnNumberToVnd
 lon btnCalcMain
+lon btnTronMain
 lon btnPageNum
 lon btnDeleteAuditCommentsMain
 lon mnuSystemOps
@@ -36,6 +37,8 @@ nho btnCalcSumRow
 nho btnCalcProduct
 nho btnCalcCheck
 nho btnCalcQuick
+nho mnuTronFields
+nho btnTronRow
 nho btnDeleteAuditComments
 nho btnDeleteAllComments
 nho btnFormatBlockManager

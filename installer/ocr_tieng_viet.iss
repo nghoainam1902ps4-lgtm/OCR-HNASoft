@@ -8,7 +8,7 @@
 ; Cài cho riêng tài khoản đang dùng (PrivilegesRequired=lowest): không cần quyền quản trị, không hiện UAC.
 
 #define AppName "OCR tiếng Việt"
-#define AppVersion "1.1.4"
+#define AppVersion "1.1.6"
 #define Stage "..\build\stage"
 
 [Setup]
